@@ -185,7 +185,7 @@ export function TemplatesView({
           <button
             type="button"
             onClick={handleExport}
-            className="btn-tactile flex min-h-[48px] items-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 text-sm font-extrabold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
+            className="btn-tactile bball-surface flex min-h-[48px] items-center gap-2 rounded-full px-5 text-sm font-extrabold"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>Save Backup ({sessions.length})</span>
@@ -398,7 +398,7 @@ export function TemplatesView({
               <button
                 type="button"
                 onClick={handleAddDrillToLastBlock}
-                className="btn-tactile sm:col-span-2 min-h-[44px] rounded-xl bg-[var(--accent-primary)] px-3 text-xs font-bold text-[var(--accent-on-primary)]"
+                className="btn-tactile bball-surface sm:col-span-2 min-h-[44px] rounded-xl px-3 text-xs font-bold"
               >
                 Add Shot
               </button>

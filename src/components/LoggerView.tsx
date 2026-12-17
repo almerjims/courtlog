@@ -184,7 +184,7 @@ export function LoggerView({
         >
           <div
             className={`progress-fill h-full rounded-full ${
-              progressPct >= 100 ? 'bg-[var(--make-solid)]' : 'bg-[var(--accent-primary)]'
+              progressPct >= 100 ? 'bg-[var(--make-solid)]' : 'bball-surface'
             }`}
             style={{ width: `${progressPct}%` }}
           />
@@ -202,7 +202,7 @@ export function LoggerView({
           <button
             type="button"
             onClick={onOpenWorkouts}
-            className="btn-tactile flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent-primary)] px-5 text-sm font-bold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
+            className="btn-tactile bball-surface flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-2xl px-5 text-sm font-bold"
           >
             <span>Open Workouts</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -144,7 +144,7 @@ export function HistoryView({
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--bg-well)] border border-[var(--border-subtle)]" />
             <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/35" />
             <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/70" />
-            <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]" />
+            <span className="h-3.5 w-3.5 rounded-md bball-surface" />
             <span>200+</span>
           </div>
         </div>
@@ -159,7 +159,7 @@ export function HistoryView({
                     ? 'bg-[#FF6B2B]/35 border-[#FF6B2B]/40'
                     : day.makes < 200
                       ? 'bg-[#FF6B2B]/70 border-[#FF6B2B]/75'
-                      : 'bg-[#FF6B2B] border-[#FF9457]';
+                      : 'bball-surface border-[#FF9457]/70';
               return (
                 <button
                   key={day.date}

@@ -523,7 +523,7 @@ function DirectionRow({
             <span className="font-bold text-white">{formatPct(right.pct, 0)}</span>
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/5">
-            <div className="h-full rounded-full bg-[#FF6B2B]" style={{ width: `${right.pct ?? 0}%` }} />
+            <div className="h-full rounded-full bball-surface" style={{ width: `${right.pct ?? 0}%` }} />
           </div>
           <div className="mt-1 text-[11px] text-[var(--text-muted)]">
             {right.makes} of {right.attempts}

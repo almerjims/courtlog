@@ -109,8 +109,8 @@ export function WorkoutsView({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      blockDone ? 'bg-[var(--make-solid)]' : 'bg-[var(--accent-primary)]'
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                      blockDone ? 'bg-[var(--make-solid)]' : 'bball-surface'
                     }`}
                     aria-hidden="true"
                   />
@@ -277,7 +277,7 @@ export function WorkoutsView({
             aria-label="Workout progress"
           >
             <div
-              className="progress-fill h-full bg-[var(--accent-primary)]"
+              className="progress-fill bball-surface h-full"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -299,7 +299,7 @@ export function WorkoutsView({
           <button
             type="button"
             onClick={handleSave}
-            className="btn-tactile flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-bold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
+            className="btn-tactile bball-surface flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-5 text-sm font-bold"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{editingSessionId ? 'Update' : 'Save Workout'}</span>
