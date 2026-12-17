@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { DEFAULT_TEMPLATE } from '../data/defaultTemplate.ts';
+import {
+  computeDirectionalSplit,
+  computeDrillRankings,
+  computeSessionSummary,
+  computeStreaks,
+  drillDelta,
+} from './stats.ts';
+import { createEmptyDraft, parseBackupJSON } from './storage.ts';
+
+// 1. Default template totals exactly 200 makes (25 + 40 + 40 + 40 + 50 + 5)
+const emptyDraft = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-10');
+const emptySummary = computeSessionSummary(emptyDraft, DEFAULT_TEMPLATE);
+assert.equal(emptySummary.grandTotal.targetMakes, 200, 'Default routine target must equal 200');
+assert.equal(emptySummary.grandTotal.pct, null, 'Empty session pct must be null');
+
+// 2. Populated session math (Mid-Range, 3PT, Jump Shots = Mid + 3PT, Grand Total)
+const s1 = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-10');
+s1.id = 's1';
+s1.drills['form-shooting'] = { drillId: 'form-shooting', makes: 25, attempts: 30, targetMakes: 25 };
+s1.drills['rw-going-left'] = { drillId: 'rw-going-left', makes: 10, attempts: 15, targetMakes: 10 };
+s1.drills['lw-going-right'] = { drillId: 'lw-going-right', makes: 10, attempts: 20, targetMakes: 10 };
+s1.drills['3pt-left-corner'] = { drillId: '3pt-left-corner', makes: 10, attempts: 25, targetMakes: 10 };
+s1.drills['3pt-right-corner'] = { drillId: '3pt-right-corner', makes: 10, attempts: 20, targetMakes: 10 };
+s1.drills['free-throws'] = { drillId: 'free-throws', makes: 5, attempts: 5, targetMakes: 5 };
+
+const sum1 = computeSessionSummary(s1, DEFAULT_TEMPLATE);
+assert.equal(sum1.midRange.makes, 20);
+assert.equal(sum1.midRange.attempts, 35);
+assert.equal(sum1.threePoint.makes, 20);
+assert.equal(sum1.threePoint.attempts, 45);
+assert.equal(sum1.jumpShots.makes, 40);
+assert.equal(sum1.jumpShots.attempts, 80);
+assert.equal(sum1.jumpShots.pct, 50);
+assert.equal(sum1.grandTotal.makes, 70);
+assert.equal(sum1.grandTotal.attempts, 115);
+
+// 3. Delta calculation
+const s2 = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-11');
+s2.id = 's2';
+s2.drills['rw-going-left'] = { drillId: 'rw-going-left', makes: 10, attempts: 12, targetMakes: 10 };
+const d = drillDelta(s2.drills['rw-going-left'], s1.drills['rw-going-left'], false, false);
+assert.ok(d !== null && Math.abs(d - (83.3333 - 66.6667)) < 0.01);
+
+// 4. Streaks (consecutive days including yesterday)
+const streaks = computeStreaks([s1, s2], '2026-12-12');
+assert.equal(streaks.current, 2);
+assert.equal(streaks.best, 2);
+assert.equal(streaks.totalMakes, 80);
+
+// 5. Directional split & drill rankings
+const split = computeDirectionalSplit([s1], DEFAULT_TEMPLATE);
+assert.equal(split.midLeft.makes, 10);
+assert.equal(split.midRight.makes, 10);
+assert.equal(split.threeLeft.makes, 10);
+assert.equal(split.threeRight.makes, 10);
+
+const rankings = computeDrillRankings([s1], DEFAULT_TEMPLATE);
+assert.equal(rankings.hottest[0].drillId, 'free-throws');
+assert.equal(rankings.coldest[0].drillId, '3pt-left-corner');
+
+// 6. Backup validation rejects attempts < makes
+assert.throws(
+  () =>
+    parseBackupJSON(
+      JSON.stringify({
+        version: 1,
+        templates: [DEFAULT_TEMPLATE],
+        sessions: [
+          {
+            ...s1,
+            drills: {
+              'form-shooting': { drillId: 'form-shooting', makes: 10, attempts: 5, targetMakes: 25 },
+            },
+          },
+        ],
+      }),
+    ),
+  /attempts cannot be less than makes/,
+);
+
+console.log('All CourtLog stats & storage self-checks passed.');

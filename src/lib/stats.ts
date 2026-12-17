@@ -1,0 +1,332 @@
+import type {
+  DrillLog,
+  StatLine,
+  TemplateDrill,
+  WorkoutSession,
+  WorkoutTemplate,
+} from '../types.ts';
+
+export function todayISO(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function calcPct(makes: number, attempts: number | null): number | null {
+  if (attempts === null || attempts <= 0) return null;
+  return (makes / attempts) * 100;
+}
+
+export function formatPct(pct: number | null, decimals = 1): string {
+  return pct === null ? '—' : `${pct.toFixed(decimals)}%`;
+}
+
+export function formatDelta(delta: number | null): string {
+  if (delta === null) return '';
+  const sign = delta > 0 ? '+' : '';
+  return `${sign}${delta.toFixed(1)}%`;
+}
+
+export function flattenDrills(template: WorkoutTemplate): TemplateDrill[] {
+  return template.blocks.flatMap((b) => b.drills);
+}
+
+export function sumLogs(
+  drills: TemplateDrill[],
+  logs: Record<string, DrillLog>,
+  makesOnly: boolean,
+): StatLine {
+  let makes = 0;
+  let attempts = 0;
+  let targetMakes = 0;
+  let hasTrackedAttempts = false;
+
+  for (const drill of drills) {
+    const log = logs[drill.id];
+    targetMakes += log?.targetMakes ?? drill.targetMakes;
+    if (!log) continue;
+    makes += log.makes;
+    if (!makesOnly && log.attempts !== null && log.attempts > 0) {
+      attempts += log.attempts;
+      hasTrackedAttempts = true;
+    }
+  }
+
+  return {
+    makes,
+    attempts,
+    targetMakes,
+    pct: hasTrackedAttempts ? calcPct(makes, attempts) : null,
+  };
+}
+
+export interface SessionSummary {
+  byBlock: Record<string, StatLine>;
+  midRange: StatLine;
+  threePoint: StatLine;
+  jumpShots: StatLine; // Mid-Range + 3PT
+  freeThrows: StatLine;
+  warmup: StatLine;
+  grandTotal: StatLine;
+}
+
+export function computeSessionSummary(
+  session: Pick<WorkoutSession, 'drills' | 'makesOnly'>,
+  template: WorkoutTemplate,
+): SessionSummary {
+  const allDrills = flattenDrills(template);
+  const byBlock: Record<string, StatLine> = {};
+
+  for (const block of template.blocks) {
+    byBlock[block.id] = sumLogs(block.drills, session.drills, session.makesOnly);
+  }
+
+  const midDrills = allDrills.filter((d) => d.category === 'midrange');
+  const threeDrills = allDrills.filter((d) => d.category === 'three');
+  const ftDrills = allDrills.filter((d) => d.category === 'freethrow');
+  const warmupDrills = allDrills.filter((d) => d.category === 'warmup');
+
+  return {
+    byBlock,
+    midRange: sumLogs(midDrills, session.drills, session.makesOnly),
+    threePoint: sumLogs(threeDrills, session.drills, session.makesOnly),
+    jumpShots: sumLogs([...midDrills, ...threeDrills], session.drills, session.makesOnly),
+    freeThrows: sumLogs(ftDrills, session.drills, session.makesOnly),
+    warmup: sumLogs(warmupDrills, session.drills, session.makesOnly),
+    grandTotal: sumLogs(allDrills, session.drills, session.makesOnly),
+  };
+}
+
+/** Find the most recent completed session strictly before the given date (or before a session's date/time). */
+export function findPreviousSession(
+  sessions: WorkoutSession[],
+  currentDate: string,
+  excludeId?: string,
+): WorkoutSession | null {
+  const candidates = sessions
+    .filter((s) => s.id !== excludeId && s.date <= currentDate)
+    .sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date)));
+  // Prefer strictly earlier date; fall back to earlier same-day session if backfilling multiple
+  return candidates.find((s) => s.date < currentDate) ?? candidates[0] ?? null;
+}
+
+export function drillDelta(
+  current: DrillLog | undefined,
+  previous: DrillLog | undefined,
+  currentMakesOnly: boolean,
+  previousMakesOnly: boolean,
+): number | null {
+  if (!current || !previous || currentMakesOnly || previousMakesOnly) return null;
+  const curPct = calcPct(current.makes, current.attempts);
+  const prevPct = calcPct(previous.makes, previous.attempts);
+  if (curPct === null || prevPct === null) return null;
+  return curPct - prevPct;
+}
+
+/** Compute consecutive day streak ending today or yesterday, plus best streak. */
+export function computeStreaks(sessions: WorkoutSession[], refDate = todayISO()): {
+  current: number;
+  best: number;
+  weeklyMakes: number;
+  totalMakes: number;
+} {
+  const uniqueDates = Array.from(new Set(sessions.map((s) => s.date))).sort();
+
+  const totalMakes = sessions.reduce(
+    (sum, s) => sum + Object.values(s.drills).reduce((ds, l) => ds + l.makes, 0),
+    0,
+  );
+
+  const refMs = Date.parse(`${refDate}T00:00:00Z`);
+  const sevenDaysAgoMs = refMs - 6 * 86_400_000;
+  const weeklyMakes = sessions.reduce((sum, s) => {
+    const ms = Date.parse(`${s.date}T00:00:00Z`);
+    if (ms >= sevenDaysAgoMs && ms <= refMs) {
+      return sum + Object.values(s.drills).reduce((ds, l) => ds + l.makes, 0);
+    }
+    return sum;
+  }, 0);
+
+  if (uniqueDates.length === 0) {
+    return { current: 0, best: 0, weeklyMakes, totalMakes };
+  }
+
+  let best = 1;
+  let run = 1;
+  for (let i = 1; i < uniqueDates.length; i++) {
+    const prev = Date.parse(`${uniqueDates[i - 1]}T00:00:00Z`);
+    const cur = Date.parse(`${uniqueDates[i]}T00:00:00Z`);
+    if (cur - prev === 86_400_000) {
+      run += 1;
+      if (run > best) best = run;
+    } else {
+      run = 1;
+    }
+  }
+
+  const lastDate = uniqueDates[uniqueDates.length - 1];
+  const diffFromRef = refMs - Date.parse(`${lastDate}T00:00:00Z`);
+  let current = 0;
+  if (diffFromRef === 0 || diffFromRef === 86_400_000) {
+    current = 1;
+    for (let i = uniqueDates.length - 2; i >= 0; i--) {
+      const next = Date.parse(`${uniqueDates[i + 1]}T00:00:00Z`);
+      const prev = Date.parse(`${uniqueDates[i]}T00:00:00Z`);
+      if (next - prev === 86_400_000) current += 1;
+      else break;
+    }
+  }
+
+  return { current, best, weeklyMakes, totalMakes };
+}
+
+export interface RankedDrillStat {
+  drillId: string;
+  name: string;
+  category: TemplateDrill['category'];
+  makes: number;
+  attempts: number;
+  pct: number;
+}
+
+export function computeDrillRankings(
+  sessions: WorkoutSession[],
+  template: WorkoutTemplate,
+): { hottest: RankedDrillStat[]; coldest: RankedDrillStat[] } {
+  const drills = flattenDrills(template);
+  const agg = new Map<string, { makes: number; attempts: number }>();
+
+  for (const s of sessions) {
+    if (s.makesOnly) continue;
+    for (const [id, log] of Object.entries(s.drills)) {
+      if (log.attempts === null || log.attempts <= 0) continue;
+      const cur = agg.get(id) ?? { makes: 0, attempts: 0 };
+      cur.makes += log.makes;
+      cur.attempts += log.attempts;
+      agg.set(id, cur);
+    }
+  }
+
+  const ranked: RankedDrillStat[] = [];
+  for (const d of drills) {
+    const row = agg.get(d.id);
+    if (!row || row.attempts <= 0) continue;
+    ranked.push({
+      drillId: d.id,
+      name: d.name,
+      category: d.category,
+      makes: row.makes,
+      attempts: row.attempts,
+      pct: (row.makes / row.attempts) * 100,
+    });
+  }
+
+  const sortedDesc = [...ranked].sort((a, b) => b.pct - a.pct);
+  const hottest = sortedDesc.slice(0, 3);
+  const coldest = [...ranked].sort((a, b) => a.pct - b.pct).slice(0, 3);
+  return { hottest, coldest };
+}
+
+export interface DirectionalSplit {
+  midLeft: StatLine;
+  midRight: StatLine;
+  threeLeft: StatLine;
+  threeRight: StatLine;
+  overallLeft: StatLine;
+  overallRight: StatLine;
+}
+
+export function computeDirectionalSplit(
+  sessions: WorkoutSession[],
+  template: WorkoutTemplate,
+): DirectionalSplit {
+  const drills = flattenDrills(template);
+  const tally = (
+    catFilter: (d: TemplateDrill) => boolean,
+    dir: 'left' | 'right',
+  ): StatLine => {
+    const matching = new Set(
+      drills.filter((d) => d.direction === dir && catFilter(d)).map((d) => d.id),
+    );
+    let makes = 0;
+    let attempts = 0;
+    for (const s of sessions) {
+      if (s.makesOnly) continue;
+      for (const [id, log] of Object.entries(s.drills)) {
+        if (!matching.has(id) || log.attempts === null || log.attempts <= 0) continue;
+        makes += log.makes;
+        attempts += log.attempts;
+      }
+    }
+    return { makes, attempts, targetMakes: 0, pct: calcPct(makes, attempts) };
+  };
+
+  return {
+    midLeft: tally((d) => d.category === 'midrange', 'left'),
+    midRight: tally((d) => d.category === 'midrange', 'right'),
+    threeLeft: tally((d) => d.category === 'three', 'left'),
+    threeRight: tally((d) => d.category === 'three', 'right'),
+    overallLeft: tally((d) => d.category === 'midrange' || d.category === 'three', 'left'),
+    overallRight: tally((d) => d.category === 'midrange' || d.category === 'three', 'right'),
+  };
+}
+
+export function buildTextSummary(
+  session: WorkoutSession,
+  template: WorkoutTemplate,
+  previous: WorkoutSession | null,
+): string {
+  const summary = computeSessionSummary(session, template);
+  const prevSummary = previous ? computeSessionSummary(previous, template) : null;
+  const lines: string[] = [];
+
+  const grandDelta =
+    summary.grandTotal.pct !== null && prevSummary?.grandTotal.pct != null
+      ? ` (${formatDelta(summary.grandTotal.pct - prevSummary.grandTotal.pct)} vs prev)`
+      : '';
+
+  lines.push(`CourtLog — ${session.date} (${session.templateName})`);
+  lines.push(
+    `Grand Total: ${summary.grandTotal.makes}${
+      session.makesOnly ? ' makes' : `/${summary.grandTotal.attempts} (${formatPct(summary.grandTotal.pct)})${grandDelta}`
+    }`,
+  );
+  lines.push(
+    `Jump Shots: ${summary.jumpShots.makes}${
+      session.makesOnly ? '' : `/${summary.jumpShots.attempts} (${formatPct(summary.jumpShots.pct)})`
+    } | Mid: ${formatPct(summary.midRange.pct)} | 3PT: ${formatPct(summary.threePoint.pct)}`,
+  );
+
+  if (session.moodTags.length > 0) {
+    lines.push(`Feel: ${session.moodTags.join(', ')}`);
+  }
+
+  lines.push('');
+  for (const block of template.blocks) {
+    const bStat = summary.byBlock[block.id];
+    lines.push(
+      `[${block.name}] ${bStat.makes}${
+        session.makesOnly ? '' : `/${bStat.attempts} (${formatPct(bStat.pct)})`
+      }`,
+    );
+    for (const drill of block.drills) {
+      const log = session.drills[drill.id];
+      if (!log || (log.makes === 0 && !log.attempts)) continue;
+      const pct = session.makesOnly ? '' : ` (${formatPct(calcPct(log.makes, log.attempts))})`;
+      const d = drillDelta(log, previous?.drills[drill.id], session.makesOnly, previous?.makesOnly ?? true);
+      const dStr = d !== null ? ` [${formatDelta(d)}]` : '';
+      lines.push(
+        `  - ${drill.name}: ${log.makes}${session.makesOnly ? '' : `/${log.attempts ?? 0}`}${pct}${dStr}`,
+      );
+    }
+  }
+
+  if (session.notes.trim()) {
+    lines.push('');
+    lines.push(`Notes: ${session.notes.trim()}`);
+  }
+
+  return lines.join('\n');
+}

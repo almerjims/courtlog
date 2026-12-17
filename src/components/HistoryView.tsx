@@ -1,0 +1,464 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CalendarDays,
+  Check,
+  Copy,
+  Flame,
+  Pencil,
+  Trash2,
+  Trophy,
+  X,
+} from 'lucide-react';
+import {
+  buildTextSummary,
+  calcPct,
+  computeSessionSummary,
+  computeStreaks,
+  drillDelta,
+  findPreviousSession,
+  formatDelta,
+  formatPct,
+  todayISO,
+} from '../lib/stats.ts';
+import type { WorkoutSession, WorkoutTemplate } from '../types.ts';
+
+interface HistoryViewProps {
+  sessions: WorkoutSession[];
+  templates: WorkoutTemplate[];
+  onEditSession: (session: WorkoutSession) => void;
+  onDeleteSession: (sessionId: string) => void;
+}
+
+export function HistoryView({
+  sessions,
+  templates,
+  onEditSession,
+  onDeleteSession,
+}: HistoryViewProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedId(null);
+        setConfirmDeleteId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedId]);
+
+  const streaks = useMemo(() => computeStreaks(sessions), [sessions]);
+  const getTemplate = (id: string) => templates.find((t) => t.id === id) ?? templates[0];
+
+  const heatmapDays = useMemo(() => {
+    const makesByDate = new Map<string, { makes: number; sessionId: string }>();
+    for (const s of sessions) {
+      const m = Object.values(s.drills).reduce((sum, d) => sum + d.makes, 0);
+      const cur = makesByDate.get(s.date);
+      makesByDate.set(s.date, {
+        makes: (cur?.makes ?? 0) + m,
+        sessionId: cur?.sessionId ?? s.id,
+      });
+    }
+
+    const days: { date: string; makes: number; sessionId?: string }[] = [];
+    const end = new Date(`${todayISO()}T00:00:00`);
+    for (let i = 83; i >= 0; i--) {
+      const d = new Date(end);
+      d.setDate(end.getDate() - i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate(),
+      ).padStart(2, '0')}`;
+      const hit = makesByDate.get(iso);
+      days.push({ date: iso, makes: hit?.makes ?? 0, sessionId: hit?.sessionId });
+    }
+    return days;
+  }, [sessions]);
+
+  const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
+  const selectedTemplate = selectedSession ? getTemplate(selectedSession.templateId) : null;
+  const selectedPrev = selectedSession
+    ? findPreviousSession(sessions, selectedSession.date, selectedSession.id)
+    : null;
+
+  const handleCopy = async (session: WorkoutSession) => {
+    const tpl = getTemplate(session.templateId);
+    const prev = findPreviousSession(sessions, session.date, session.id);
+    const text = buildTextSummary(session, tpl, prev);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(session.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      window.prompt('Copy workout summary:', text);
+    }
+  };
+
+  return (
+    <div className="space-y-5 pb-24 lg:pb-12">
+      {/* Friendly Streak & Totals */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <MetricTile
+          icon={<Flame className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />}
+          label="Day Streak"
+          value={`${streaks.current}`}
+          sub={`Best: ${streaks.best} days`}
+        />
+        <MetricTile
+          icon={<CalendarDays className="h-5 w-5 text-[#38BDF8]" aria-hidden="true" />}
+          label="This Week"
+          value={streaks.weeklyMakes.toLocaleString()}
+          sub="shots made"
+        />
+        <MetricTile
+          icon={<Trophy className="h-5 w-5 text-[var(--make-text)]" aria-hidden="true" />}
+          label="All-Time Makes"
+          value={streaks.totalMakes.toLocaleString()}
+          sub={`${sessions.length} workout${sessions.length === 1 ? '' : 's'}`}
+        />
+        <MetricTile
+          icon={<Check className="h-5 w-5 text-[#F59E0B]" aria-hidden="true" />}
+          label="Full 200s"
+          value={String(
+            sessions.filter(
+              (s) => Object.values(s.drills).reduce((acc, d) => acc + d.makes, 0) >= 200,
+            ).length,
+          )}
+          sub="completed"
+        />
+      </section>
+
+      {/* Simple Practice Calendar */}
+      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-white">Practice Calendar</h2>
+            <p className="text-xs text-[var(--text-muted)]">Brighter orange = more shots made</p>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <span>Rest</span>
+            <span className="h-3.5 w-3.5 rounded-md bg-[var(--bg-well)] border border-[var(--border-subtle)]" />
+            <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/35" />
+            <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/70" />
+            <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]" />
+            <span>200+</span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto pb-1">
+          <div className="grid grid-flow-col grid-rows-7 gap-1.5 w-max sm:w-full sm:grid-cols-12">
+            {heatmapDays.map((day) => {
+              const tone =
+                day.makes === 0
+                  ? 'bg-[var(--bg-well)] border-[var(--border-subtle)]'
+                  : day.makes < 100
+                    ? 'bg-[#FF6B2B]/35 border-[#FF6B2B]/40'
+                    : day.makes < 200
+                      ? 'bg-[#FF6B2B]/70 border-[#FF6B2B]/75'
+                      : 'bg-[#FF6B2B] border-[#FF9457]';
+              return (
+                <button
+                  key={day.date}
+                  type="button"
+                  disabled={!day.sessionId}
+                  onClick={() => day.sessionId && setSelectedId(day.sessionId)}
+                  title={`${day.date}: ${day.makes} shots made`}
+                  aria-label={`${day.date}: ${day.makes} shots made`}
+                  className={`h-5 w-5 sm:h-6 sm:w-full rounded-md border transition-opacity ${tone} ${
+                    day.sessionId ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Saved Workouts */}
+      <section className="space-y-3">
+        <h2 className="text-base sm:text-lg font-bold text-white">Saved Workouts</h2>
+
+        {sessions.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center">
+            <p className="text-base font-bold text-white">No workouts saved yet</p>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Go to <strong>Today</strong>, tap a few shots, and hit <strong>Save Workout</strong>.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {sessions.map((session) => {
+              const tpl = getTemplate(session.templateId);
+              const sum = computeSessionSummary(session, tpl);
+              const prev = findPreviousSession(sessions, session.date, session.id);
+              const prevSum = prev ? computeSessionSummary(prev, tpl) : null;
+              const grandDelta =
+                sum.grandTotal.pct !== null && prevSum?.grandTotal.pct != null
+                  ? sum.grandTotal.pct - prevSum.grandTotal.pct
+                  : null;
+
+              return (
+                <button
+                  key={session.id}
+                  type="button"
+                  onClick={() => setSelectedId(session.id)}
+                  className="btn-tactile w-full rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 text-left hover:border-[var(--border-strong)]"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base font-bold text-white tabular">
+                          {session.date}
+                        </span>
+                        <span className="truncate text-xs font-medium text-[var(--text-muted)]">
+                          {session.templateName}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-sm text-[var(--text-secondary)] tabular">
+                        <strong className="text-white">{sum.grandTotal.makes}</strong> made
+                        {!session.makesOnly && ` out of ${sum.grandTotal.attempts} shots`}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1 shrink-0 tabular">
+                      <span className="text-2xl font-extrabold leading-none text-[var(--accent-primary)]">
+                        {session.makesOnly
+                          ? `${sum.grandTotal.makes}`
+                          : formatPct(sum.grandTotal.pct, 0)}
+                      </span>
+                      {grandDelta !== null && (
+                        <span
+                          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${
+                            grandDelta >= 0
+                              ? 'bg-[var(--make-bg)] text-[var(--make-text)]'
+                              : 'bg-[var(--miss-bg)] text-[var(--miss-text)]'
+                          }`}
+                        >
+                          {grandDelta >= 0 ? '↑' : '↓'} {formatDelta(grandDelta)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {session.moodTags.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {session.moodTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full bg-[var(--bg-well)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Workout Detail Sheet */}
+      {selectedSession && selectedTemplate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="session-detail-title"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
+          onClick={() => {
+            setSelectedId(null);
+            setConfirmDeleteId(null);
+          }}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+              <div>
+                <h3 id="session-detail-title" className="text-xl font-extrabold text-white tabular">
+                  {selectedSession.date}
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {selectedSession.templateName}
+                  {selectedPrev ? ` · Compared to ${selectedPrev.date}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedId(null);
+                  setConfirmDeleteId(null);
+                }}
+                aria-label="Close"
+                className="btn-tactile flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopy(selectedSession)}
+                className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white"
+              >
+                {copiedId === selectedSession.id ? (
+                  <>
+                    <Check className="h-4 w-4 text-[var(--make-text)]" aria-hidden="true" />
+                    <span>Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                    <span>Copy Summary</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onEditSession(selectedSession);
+                  setSelectedId(null);
+                }}
+                className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                <span>Edit</span>
+              </button>
+
+              {confirmDeleteId === selectedSession.id ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteSession(selectedSession.id);
+                    setSelectedId(null);
+                    setConfirmDeleteId(null);
+                  }}
+                  className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--miss-solid)] px-4 text-xs font-bold text-white"
+                >
+                  Tap Again to Delete
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(selectedSession.id)}
+                  className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-4 text-xs font-bold text-[var(--miss-text)]"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Delete</span>
+                </button>
+              )}
+            </div>
+
+            <div className="mt-4 space-y-3.5">
+              {selectedTemplate.blocks.map((block) => {
+                const blockSum = computeSessionSummary(selectedSession, selectedTemplate).byBlock[
+                  block.id
+                ];
+                return (
+                  <div
+                    key={block.id}
+                    className="overflow-hidden rounded-2xl border border-[var(--border-subtle)]"
+                  >
+                    <div className="flex items-center justify-between bg-[var(--bg-well)] px-4 py-2.5 text-xs font-bold text-[var(--text-secondary)] tabular">
+                      <span>{block.name}</span>
+                      <span>
+                        {blockSum.makes}
+                        {!selectedSession.makesOnly &&
+                          `/${blockSum.attempts} · ${formatPct(blockSum.pct, 0)}`}
+                      </span>
+                    </div>
+                    <table className="w-full text-left text-xs sm:text-sm">
+                      <tbody className="divide-y divide-[var(--border-subtle)] tabular">
+                        {block.drills.map((drill) => {
+                          const log = selectedSession.drills[drill.id];
+                          const pct = selectedSession.makesOnly
+                            ? null
+                            : calcPct(log?.makes ?? 0, log?.attempts ?? null);
+                          const delta = drillDelta(
+                            log,
+                            selectedPrev?.drills[drill.id],
+                            selectedSession.makesOnly,
+                            selectedPrev?.makesOnly ?? true,
+                          );
+                          return (
+                            <tr key={drill.id}>
+                              <td className="px-4 py-2.5 text-white">{drill.name}</td>
+                              <td className="px-2 py-2.5 text-right text-[var(--text-secondary)] whitespace-nowrap">
+                                {log?.makes ?? 0}
+                                {!selectedSession.makesOnly && `/${log?.attempts ?? 0}`}
+                              </td>
+                              {!selectedSession.makesOnly && (
+                                <td className="px-2 py-2.5 text-right font-bold text-white whitespace-nowrap">
+                                  {formatPct(pct, 0)}
+                                </td>
+                              )}
+                              {!selectedSession.makesOnly && (
+                                <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                                  {delta !== null ? (
+                                    <span
+                                      className={`font-bold ${
+                                        delta >= 0
+                                          ? 'text-[var(--make-text)]'
+                                          : 'text-[var(--miss-text)]'
+                                      }`}
+                                    >
+                                      {delta >= 0 ? '↑' : '↓'} {formatDelta(delta)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[var(--text-muted)]">—</span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+
+              {selectedSession.notes.trim() && (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-4 text-sm text-[var(--text-secondary)]">
+                  <div className="text-xs font-bold text-[var(--text-muted)] mb-1">Notes</div>
+                  <p className="whitespace-pre-wrap">{selectedSession.notes}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MetricTile({
+  icon,
+  label,
+  value,
+  sub,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  sub: string;
+}) {
+  return (
+    <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-[var(--text-muted)]">{label}</span>
+        {icon}
+      </div>
+      <div className="mt-2 text-3xl font-extrabold leading-none text-white tabular">{value}</div>
+      <div className="mt-1 text-xs font-medium text-[var(--text-muted)] tabular">{sub}</div>
+    </div>
+  );
+}

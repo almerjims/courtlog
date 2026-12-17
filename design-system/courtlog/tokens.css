@@ -1,0 +1,45 @@
+:root {
+  /* Warm Charcoal Surfaces — calm, soft contrast, inviting */
+  --bg-canvas: #0e0f13;
+  --bg-surface: #171920;
+  --bg-elevated: #21242e;
+  --bg-well: #12141a;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+
+  /* Friendly High-Contrast Text */
+  --text-primary: #f7f8fa;
+  --text-secondary: #c4c8d4;
+  --text-muted: #8b91a3;
+
+  /* Joyful Athletic Accents */
+  --accent-primary: #ff6b2b;
+  --accent-primary-hover: #ff8047;
+  --accent-on-primary: #0e0f13;
+
+  --make-solid: #22c55e;
+  --make-bg: rgba(34, 197, 94, 0.14);
+  --make-border: rgba(34, 197, 94, 0.34);
+  --make-text: #4ade80;
+
+  --miss-solid: #f43f5e;
+  --miss-bg: rgba(244, 63, 94, 0.12);
+  --miss-border: rgba(244, 63, 94, 0.3);
+  --miss-text: #fb7185;
+
+  --chart-grand: #ff6b2b;
+  --chart-jump: #22c55e;
+  --chart-three: #38bdf8;
+  --chart-mid: #f59e0b;
+
+  /* Clean, Warm Single-Family Typography */
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+
+  /* Motion */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --duration-tap: 90ms;
+  --duration-ui: 180ms;
+  --duration-progress: 380ms;
+}
