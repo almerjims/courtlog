@@ -54,8 +54,7 @@ export interface WorkoutSession {
   updatedAt: number;
 }
 
-export type InputMode = 'numeric' | 'tap';
-export type NavTab = 'logger' | 'history' | 'analytics' | 'templates';
+export type NavTab = 'logger' | 'workouts' | 'history' | 'analytics' | 'templates';
 
 export interface StatLine {
   makes: number;

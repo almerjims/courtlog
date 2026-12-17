@@ -1,0 +1,403 @@
+import { useMemo, useState } from 'react';
+import { Check, ChevronDown, ChevronUp, Save } from 'lucide-react';
+import {
+  calcPct,
+  computeSessionSummary,
+  drillDelta,
+  findPreviousSession,
+  formatDelta,
+  formatPct,
+} from '../lib/stats.ts';
+import type { DrillLog, WorkoutSession, WorkoutTemplate } from '../types.ts';
+
+interface WorkoutsViewProps {
+  draft: WorkoutSession;
+  activeTemplate: WorkoutTemplate;
+  sessions: WorkoutSession[];
+  editingSessionId: string | null;
+  onUpdateDrillLog: (drillId: string, updater: (prev: DrillLog) => DrillLog) => void;
+  onMakesOnlyChange: (makesOnly: boolean) => void;
+  onSaveSession: () => { ok: boolean; error?: string };
+}
+
+export function WorkoutsView({
+  draft,
+  activeTemplate,
+  sessions,
+  editingSessionId,
+  onUpdateDrillLog,
+  onMakesOnlyChange,
+  onSaveSession,
+}: WorkoutsViewProps) {
+  const [collapsedBlocks, setCollapsedBlocks] = useState<Record<string, boolean>>({});
+  const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
+    null,
+  );
+
+  const summary = useMemo(
+    () => computeSessionSummary(draft, activeTemplate),
+    [draft, activeTemplate],
+  );
+
+  const previousSession = useMemo(
+    () => findPreviousSession(sessions, draft.date, editingSessionId ?? undefined),
+    [sessions, draft.date, editingSessionId],
+  );
+
+  const progressPct =
+    summary.grandTotal.targetMakes > 0
+      ? Math.min(100, (summary.grandTotal.makes / summary.grandTotal.targetMakes) * 100)
+      : 0;
+
+  const toggleBlock = (blockId: string) => {
+    setCollapsedBlocks((prev) => ({ ...prev, [blockId]: !prev[blockId] }));
+  };
+
+  const handleSave = () => {
+    const res = onSaveSession();
+    if (res.ok) {
+      setSaveFeedback({
+        type: 'ok',
+        msg: editingSessionId ? 'Workout updated!' : 'Workout saved!',
+      });
+      setTimeout(() => setSaveFeedback(null), 2800);
+    } else {
+      setSaveFeedback({ type: 'err', msg: res.error ?? 'Enter at least one shot first.' });
+      setTimeout(() => setSaveFeedback(null), 3200);
+    }
+  };
+
+  return (
+    <div className="space-y-4 pb-44 lg:pb-28">
+      {/* Minimalist Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div>
+          <h2 className="text-lg font-extrabold text-white">Workouts</h2>
+          <p className="text-xs text-[var(--text-muted)] tabular">
+            {draft.date} · Type your made &amp; total shots
+          </p>
+        </div>
+
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">
+          <input
+            type="checkbox"
+            checked={draft.makesOnly}
+            onChange={(e) => onMakesOnlyChange(e.target.checked)}
+            className="h-3.5 w-3.5 accent-[var(--accent-primary)] rounded"
+          />
+          <span>Makes only</span>
+        </label>
+      </div>
+
+      {/* Minimalist Drill Sections */}
+      <div className="space-y-3">
+        {activeTemplate.blocks.map((block) => {
+          const blockStat = summary.byBlock[block.id];
+          const isCollapsed = !!collapsedBlocks[block.id];
+          const blockDone = blockStat.targetMakes > 0 && blockStat.makes >= blockStat.targetMakes;
+
+          return (
+            <section
+              key={block.id}
+              className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            >
+              <button
+                type="button"
+                onClick={() => toggleBlock(block.id)}
+                aria-expanded={!isCollapsed}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-white/[0.02] transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      blockDone ? 'bg-[var(--make-solid)]' : 'bg-[var(--accent-primary)]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                    {block.name}
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0 tabular">
+                  <span
+                    className={`text-xs font-semibold ${
+                      blockDone ? 'text-[var(--make-text)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {blockStat.makes}/{blockStat.targetMakes}
+                    {!draft.makesOnly && blockStat.attempts > 0
+                      ? ` · ${formatPct(blockStat.pct, 0)}`
+                      : ''}
+                  </span>
+                  {isCollapsed ? (
+                    <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                  ) : (
+                    <ChevronUp className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                  )}
+                </div>
+              </button>
+
+              {!isCollapsed && (
+                <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+                  {block.drills.map((drill) => {
+                    const log: DrillLog = draft.drills[drill.id] ?? {
+                      drillId: drill.id,
+                      makes: 0,
+                      attempts: draft.makesOnly ? null : 0,
+                      targetMakes: drill.targetMakes,
+                    };
+                    const pct = draft.makesOnly ? null : calcPct(log.makes, log.attempts);
+                    const delta = drillDelta(
+                      log,
+                      previousSession?.drills[drill.id],
+                      draft.makesOnly,
+                      previousSession?.makesOnly ?? true,
+                    );
+                    const hitTarget = log.makes >= log.targetMakes;
+
+                    return (
+                      <div key={drill.id} className="px-4 py-3.5 sm:px-5">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          {/* Left: Drill Name & Target */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              {hitTarget && (
+                                <Check
+                                  className="h-4 w-4 shrink-0 text-[var(--make-text)]"
+                                  aria-label="Goal reached"
+                                />
+                              )}
+                              <span className="text-sm sm:text-[15px] font-semibold text-white">
+                                {drill.name}
+                              </span>
+                            </div>
+
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular">
+                              <span>Goal: {log.targetMakes}</span>
+
+                              {drill.editableTarget && (
+                                <div className="inline-flex items-center gap-1">
+                                  {[5, 30].map((preset) => (
+                                    <button
+                                      key={preset}
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateDrillLog(drill.id, (cur) => ({
+                                          ...cur,
+                                          targetMakes: preset,
+                                        }))
+                                      }
+                                      className={`btn-tactile rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+                                        log.targetMakes === preset
+                                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                                          : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white'
+                                      }`}
+                                    >
+                                      {preset}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {!draft.makesOnly && pct !== null && (
+                                <span className="font-semibold text-white">
+                                  · {Math.round(pct)}%
+                                </span>
+                              )}
+
+                              {delta !== null && (
+                                <span
+                                  className={`whitespace-nowrap font-semibold ${
+                                    delta >= 0
+                                      ? 'text-[var(--make-text)]'
+                                      : 'text-[var(--miss-text)]'
+                                  }`}
+                                >
+                                  ({delta >= 0 ? '↑' : '↓'} {formatDelta(delta)})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Right: Minimalist Type-Only Numeric Controls */}
+                          <MinimalNumericInputs
+                            drillName={drill.name}
+                            makes={log.makes}
+                            attempts={log.attempts}
+                            makesOnly={draft.makesOnly}
+                            onChangeMakes={(val) =>
+                              onUpdateDrillLog(drill.id, (cur) => ({
+                                ...cur,
+                                makes: val,
+                              }))
+                            }
+                            onChangeAttempts={(val) =>
+                              onUpdateDrillLog(drill.id, (cur) => ({
+                                ...cur,
+                                attempts: val,
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Toast */}
+      {saveFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-40 lg:bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border px-5 py-2.5 text-xs font-bold shadow-2xl ${
+            saveFeedback.type === 'ok'
+              ? 'border-[var(--make-border)] bg-[#0F2417] text-[var(--make-text)]'
+              : 'border-[var(--miss-border)] bg-[#291016] text-[var(--miss-text)]'
+          }`}
+        >
+          {saveFeedback.msg}
+        </div>
+      )}
+
+      {/* Minimalist Floating Save Bar */}
+      <div className="fixed bottom-[72px] lg:bottom-4 left-0 right-0 z-30 px-4 sm:px-6 pointer-events-none">
+        <div className="pointer-events-auto relative mx-auto flex max-w-4xl items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[#171920]/95 px-4 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+          <div
+            className="absolute left-0 right-0 top-0 h-[2px] bg-white/5"
+            role="progressbar"
+            aria-valuenow={Math.round(progressPct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Workout progress"
+          >
+            <div
+              className="progress-fill h-full bg-[var(--accent-primary)]"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+
+          <div className="min-w-0 tabular">
+            <span className="text-sm sm:text-base font-bold text-white">
+              {summary.grandTotal.makes}
+              <span className="text-[var(--text-muted)] font-normal">
+                /{summary.grandTotal.targetMakes} made
+              </span>
+            </span>
+            {!draft.makesOnly && summary.grandTotal.attempts > 0 && (
+              <span className="ml-2.5 text-xs font-semibold text-[var(--accent-primary)]">
+                {formatPct(summary.grandTotal.pct, 0)}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            className="btn-tactile flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-bold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
+          >
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>{editingSessionId ? 'Update' : 'Save Workout'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MinimalNumericInputs({
+  drillName,
+  makes,
+  attempts,
+  makesOnly,
+  onChangeMakes,
+  onChangeAttempts,
+}: {
+  drillName: string;
+  makes: number;
+  attempts: number | null;
+  makesOnly: boolean;
+  onChangeMakes: (val: number) => void;
+  onChangeAttempts: (val: number) => void;
+}) {
+  const [rawAttempts, setRawAttempts] = useState<string | null>(null);
+  const displayAttempts =
+    rawAttempts !== null ? rawAttempts : attempts === null || attempts === 0 ? '' : String(attempts);
+  const parsedDraft = rawAttempts !== null && rawAttempts !== '' ? parseInt(rawAttempts, 10) : null;
+  const belowMakes = parsedDraft !== null && !Number.isNaN(parsedDraft) && parsedDraft < makes;
+
+  return (
+    <div className="shrink-0">
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[46px] focus-within:border-[var(--accent-primary)]">
+          <span className="text-[11px] font-semibold text-[var(--text-muted)]">Made</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            aria-label={`${drillName} made`}
+            value={makes === 0 ? '' : makes}
+            placeholder="0"
+            onChange={(e) => {
+              const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+              onChangeMakes(Number.isNaN(val) ? 0 : Math.max(0, val));
+            }}
+            className="w-12 bg-transparent text-right text-base font-bold text-white tabular outline-none"
+          />
+        </label>
+
+        {!makesOnly && (
+          <>
+            <span className="text-sm font-semibold text-[var(--text-muted)]" aria-hidden="true">
+              /
+            </span>
+            <label
+              className={`flex items-center gap-2 rounded-xl border bg-[var(--bg-well)] px-3 min-h-[46px] ${
+                belowMakes
+                  ? 'border-[var(--miss-solid)]'
+                  : 'border-[var(--border-subtle)] focus-within:border-[var(--accent-primary)]'
+              }`}
+            >
+              <span className="text-[11px] font-semibold text-[var(--text-muted)]">Total</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={makes}
+                aria-label={`${drillName} total shots`}
+                aria-invalid={belowMakes}
+                value={displayAttempts}
+                placeholder={String(makes)}
+                onFocus={() =>
+                  setRawAttempts(attempts === null || attempts === 0 ? '' : String(attempts))
+                }
+                onChange={(e) => {
+                  setRawAttempts(e.target.value);
+                  const val = parseInt(e.target.value, 10);
+                  if (!Number.isNaN(val) && val >= makes) {
+                    onChangeAttempts(val);
+                  }
+                }}
+                onBlur={() => {
+                  const val = rawAttempts ? parseInt(rawAttempts, 10) : 0;
+                  onChangeAttempts(Number.isNaN(val) ? makes : Math.max(makes, val));
+                  setRawAttempts(null);
+                }}
+                className="w-12 bg-transparent text-right text-base font-bold text-white tabular outline-none"
+              />
+            </label>
+          </>
+        )}
+      </div>
+      {belowMakes && (
+        <p className="mt-1 text-[11px] text-[var(--miss-text)]">
+          Total must be at least {makes}.
+        </p>
+      )}
+    </div>
+  );
+}
