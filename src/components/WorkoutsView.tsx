@@ -38,7 +38,7 @@ interface WorkoutsViewProps {
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onToggleMood: (tag: MoodTag) => void;
   onNotesChange: (notes: string) => void;
-  onSaveSession: () => { ok: boolean; error?: string };
+  onSaveSession: () => { ok: boolean; error?: string; newPRs?: string[] };
 }
 
 export function WorkoutsView({
@@ -91,11 +91,13 @@ export function WorkoutsView({
   const handleSave = () => {
     const res = onSaveSession();
     if (res.ok) {
+      const prMsg =
+        res.newPRs && res.newPRs.length > 0 ? ` NEW PR: ${res.newPRs.join(' · ')}` : '';
       setSaveFeedback({
         type: 'ok',
-        msg: editingSessionId ? 'Workout updated!' : 'Workout saved!',
+        msg: `${editingSessionId ? 'Workout updated!' : 'Workout saved!'}${prMsg}`,
       });
-      setTimeout(() => setSaveFeedback(null), 2800);
+      setTimeout(() => setSaveFeedback(null), prMsg ? 4500 : 2800);
     } else {
       setSaveFeedback({ type: 'err', msg: res.error ?? 'Enter at least one shot first.' });
       setTimeout(() => setSaveFeedback(null), 3200);
@@ -419,12 +421,14 @@ export function WorkoutsView({
                             </div>
                           </div>
 
-                          {/* Right: Minimalist Type-Only Numeric Controls */}
+                          {/* Right: Minimalist Type-Only Numeric Controls (+ optional In-a-Row Streak) */}
                           <MinimalNumericInputs
                             drillName={drill.name}
                             makes={log.makes}
                             attempts={log.attempts}
                             makesOnly={draft.makesOnly}
+                            trackStreak={drill.trackStreak}
+                            bestStreak={log.bestStreak}
                             onChangeMakes={(val) =>
                               onUpdateDrillLog(drill.id, (cur) => ({
                                 ...cur,
@@ -435,6 +439,12 @@ export function WorkoutsView({
                               onUpdateDrillLog(drill.id, (cur) => ({
                                 ...cur,
                                 attempts: val,
+                              }))
+                            }
+                            onChangeStreak={(val) =>
+                              onUpdateDrillLog(drill.id, (cur) => ({
+                                ...cur,
+                                bestStreak: val,
                               }))
                             }
                           />
@@ -561,15 +571,21 @@ function MinimalNumericInputs({
   makes,
   attempts,
   makesOnly,
+  trackStreak,
+  bestStreak,
   onChangeMakes,
   onChangeAttempts,
+  onChangeStreak,
 }: {
   drillName: string;
   makes: number;
   attempts: number | null;
   makesOnly: boolean;
+  trackStreak?: boolean;
+  bestStreak?: number;
   onChangeMakes: (val: number) => void;
   onChangeAttempts: (val: number) => void;
+  onChangeStreak?: (val: number) => void;
 }) {
   const [rawAttempts, setRawAttempts] = useState<string | null>(null);
   const displayAttempts =
@@ -579,7 +595,7 @@ function MinimalNumericInputs({
 
   return (
     <div className="shrink-0">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[46px] focus-within:border-[var(--accent-primary)]">
           <span className="text-[11px] font-semibold text-[var(--text-muted)]">Made</span>
           <input
@@ -637,6 +653,26 @@ function MinimalNumericInputs({
               />
             </label>
           </>
+        )}
+
+        {trackStreak && onChangeStreak && (
+          <label className="flex items-center gap-2 rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--bg-well)] px-3 min-h-[46px] focus-within:border-[var(--accent-primary)]">
+            <span className="text-[11px] font-semibold text-[var(--accent-primary)]">In a row</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={makes || undefined}
+              aria-label={`${drillName} best streak in a row`}
+              value={!bestStreak ? '' : bestStreak}
+              placeholder="0"
+              onChange={(e) => {
+                const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                onChangeStreak(Number.isNaN(val) ? 0 : Math.max(0, val));
+              }}
+              className="w-10 bg-transparent text-right text-base font-bold text-white tabular outline-none"
+            />
+          </label>
         )}
       </div>
       {belowMakes && (

@@ -352,8 +352,9 @@ export function buildTextSummary(
       const pct = session.makesOnly ? '' : ` (${formatPct(calcPct(log.makes, log.attempts))})`;
       const d = drillDelta(log, previous?.drills[drill.id], session.makesOnly, previous?.makesOnly ?? true);
       const dStr = d !== null ? ` [${formatDelta(d)}]` : '';
+      const streakStr = log.bestStreak && log.bestStreak > 0 ? ` (${log.bestStreak} in a row)` : '';
       lines.push(
-        `  - ${drill.name}: ${log.makes}${session.makesOnly ? '' : `/${log.attempts ?? 0}`}${pct}${dStr}`,
+        `  - ${drill.name}: ${log.makes}${session.makesOnly ? '' : `/${log.attempts ?? 0}`}${pct}${dStr}${streakStr}`,
       );
     }
   }
@@ -364,4 +365,144 @@ export function buildTextSummary(
   }
 
   return lines.join('\n');
+}
+
+export interface PersonalRecords {
+  bestAccuracy: { pct: number; makes: number; attempts: number; date: string } | null;
+  bestThreePct: { pct: number; makes: number; attempts: number; date: string } | null;
+  mostMakes: { makes: number; date: string; templateName: string } | null;
+  bestMakeStreak: { streak: number; date: string } | null;
+  fastestGoal: { durationSeconds: number; date: string; templateName: string } | null;
+  longestDayStreak: number;
+}
+
+export function computePersonalRecords(
+  sessions: WorkoutSession[],
+  templates: WorkoutTemplate[],
+): PersonalRecords {
+  let bestAccuracy: PersonalRecords['bestAccuracy'] = null;
+  let bestThreePct: PersonalRecords['bestThreePct'] = null;
+  let mostMakes: PersonalRecords['mostMakes'] = null;
+  let bestMakeStreak: PersonalRecords['bestMakeStreak'] = null;
+  let fastestGoal: PersonalRecords['fastestGoal'] = null;
+
+  for (const s of sessions) {
+    const tpl = templates.find((t) => t.id === s.templateId) ?? templates[0];
+    if (!tpl) continue;
+    const sum = computeSessionSummary(s, tpl);
+
+    if (!s.makesOnly && sum.grandTotal.attempts >= 10 && sum.grandTotal.pct !== null) {
+      if (!bestAccuracy || sum.grandTotal.pct > bestAccuracy.pct) {
+        bestAccuracy = {
+          pct: sum.grandTotal.pct,
+          makes: sum.grandTotal.makes,
+          attempts: sum.grandTotal.attempts,
+          date: s.date,
+        };
+      }
+    }
+
+    if (!s.makesOnly && sum.threePoint.attempts >= 10 && sum.threePoint.pct !== null) {
+      if (!bestThreePct || sum.threePoint.pct > bestThreePct.pct) {
+        bestThreePct = {
+          pct: sum.threePoint.pct,
+          makes: sum.threePoint.makes,
+          attempts: sum.threePoint.attempts,
+          date: s.date,
+        };
+      }
+    }
+
+    if (sum.grandTotal.makes > 0 && (!mostMakes || sum.grandTotal.makes > mostMakes.makes)) {
+      mostMakes = {
+        makes: sum.grandTotal.makes,
+        date: s.date,
+        templateName: s.templateName,
+      };
+    }
+
+    for (const log of Object.values(s.drills)) {
+      if (log.bestStreak && log.bestStreak > 0) {
+        if (!bestMakeStreak || log.bestStreak > bestMakeStreak.streak) {
+          bestMakeStreak = { streak: log.bestStreak, date: s.date };
+        }
+      }
+    }
+
+    if (
+      s.durationSeconds &&
+      s.durationSeconds > 0 &&
+      sum.grandTotal.targetMakes > 0 &&
+      sum.grandTotal.makes >= sum.grandTotal.targetMakes
+    ) {
+      if (!fastestGoal || s.durationSeconds < fastestGoal.durationSeconds) {
+        fastestGoal = {
+          durationSeconds: s.durationSeconds,
+          date: s.date,
+          templateName: s.templateName,
+        };
+      }
+    }
+  }
+
+  return {
+    bestAccuracy,
+    bestThreePct,
+    mostMakes,
+    bestMakeStreak,
+    fastestGoal,
+    longestDayStreak: computeStreaks(sessions).best,
+  };
+}
+
+export function detectNewPRs(
+  candidate: WorkoutSession,
+  existingSessions: WorkoutSession[],
+  templates: WorkoutTemplate[],
+): string[] {
+  if (existingSessions.length === 0) return [];
+  const prev = computePersonalRecords(existingSessions, templates);
+  const tpl = templates.find((t) => t.id === candidate.templateId) ?? templates[0];
+  if (!tpl) return [];
+  const sum = computeSessionSummary(candidate, tpl);
+  const badges: string[] = [];
+
+  if (
+    !candidate.makesOnly &&
+    sum.grandTotal.attempts >= 10 &&
+    sum.grandTotal.pct !== null &&
+    (!prev.bestAccuracy || sum.grandTotal.pct > prev.bestAccuracy.pct)
+  ) {
+    badges.push(`Best Accuracy (${sum.grandTotal.pct.toFixed(1)}%)`);
+  }
+
+  if (
+    !candidate.makesOnly &&
+    sum.threePoint.attempts >= 10 &&
+    sum.threePoint.pct !== null &&
+    (!prev.bestThreePct || sum.threePoint.pct > prev.bestThreePct.pct)
+  ) {
+    badges.push(`Best 3PT (${sum.threePoint.pct.toFixed(1)}%)`);
+  }
+
+  if (prev.mostMakes && sum.grandTotal.makes > prev.mostMakes.makes) {
+    badges.push(`Most Makes (${sum.grandTotal.makes})`);
+  }
+
+  const maxStreak = Math.max(0, ...Object.values(candidate.drills).map((d) => d.bestStreak ?? 0));
+  if (maxStreak > 0 && (!prev.bestMakeStreak || maxStreak > prev.bestMakeStreak.streak)) {
+    badges.push(`Best Streak (${maxStreak} in a row)`);
+  }
+
+  if (
+    candidate.durationSeconds &&
+    candidate.durationSeconds > 0 &&
+    sum.grandTotal.makes >= sum.grandTotal.targetMakes &&
+    prev.fastestGoal &&
+    candidate.durationSeconds < prev.fastestGoal.durationSeconds
+  ) {
+    badges.push(`Fastest Routine (${formatDurationShort(candidate.durationSeconds)})`);
+  }
+
+  return badges;
 }

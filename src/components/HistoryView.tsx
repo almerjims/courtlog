@@ -6,10 +6,12 @@ import {
   Copy,
   Flame,
   Pencil,
+  Share2,
   Trash2,
   Trophy,
   X,
 } from 'lucide-react';
+import { shareWorkoutCardPNG } from '../lib/shareCard.ts';
 import {
   buildTextSummary,
   calcPct,
@@ -40,6 +42,7 @@ export function HistoryView({
 }: HistoryViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -115,6 +118,17 @@ export function HistoryView({
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
       window.prompt('Copy workout summary:', text);
+    }
+  };
+
+  const handleShareCard = async (session: WorkoutSession) => {
+    const tpl = getTemplate(session.templateId);
+    const prev = findPreviousSession(sessions, session.date, session.id);
+    setSharingId(session.id);
+    try {
+      await shareWorkoutCardPNG(session, tpl, prev, streaks.current);
+    } finally {
+      setSharingId(null);
     }
   };
 
@@ -339,6 +353,16 @@ export function HistoryView({
             <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={sharingId === selectedSession.id}
+                onClick={() => handleShareCard(selectedSession)}
+                className="btn-tactile bball-surface flex min-h-[44px] items-center gap-2 rounded-full px-4 text-xs font-bold disabled:opacity-60"
+              >
+                <Share2 className="h-4 w-4" aria-hidden="true" />
+                <span>{sharingId === selectedSession.id ? 'Creating...' : 'Share Card'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => handleCopy(selectedSession)}
                 className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white"
               >
@@ -424,7 +448,14 @@ export function HistoryView({
                           );
                           return (
                             <tr key={drill.id}>
-                              <td className="px-4 py-2.5 text-white">{drill.name}</td>
+                              <td className="px-4 py-2.5 text-white">
+                                <span>{drill.name}</span>
+                                {log?.bestStreak && log.bestStreak > 0 ? (
+                                  <span className="ml-2 inline-block rounded-full bg-[var(--accent-primary)]/15 px-2 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]">
+                                    {log.bestStreak} in a row
+                                  </span>
+                                ) : null}
+                              </td>
                               <td className="px-2 py-2.5 text-right text-[var(--text-secondary)] whitespace-nowrap">
                                 {log?.makes ?? 0}
                                 {!selectedSession.makesOnly && `/${log?.attempts ?? 0}`}

@@ -13,7 +13,7 @@ import {
   saveTemplates,
   saveTimer,
 } from '../lib/storage.ts';
-import { todayISO } from '../lib/stats.ts';
+import { detectNewPRs, todayISO } from '../lib/stats.ts';
 import type {
   DrillLog,
   MoodTag,
@@ -128,12 +128,22 @@ export function useTrackerStore() {
           attempts = null;
         }
         const targetMakes = Math.max(1, Math.floor(next.targetMakes || 1));
+        const bestStreak =
+          next.bestStreak !== undefined
+            ? Math.max(0, Math.min(makes, Math.floor(next.bestStreak || 0)))
+            : undefined;
         return {
           ...prev,
           updatedAt: Date.now(),
           drills: {
             ...prev.drills,
-            [drillId]: { drillId, makes, attempts, targetMakes },
+            [drillId]: {
+              drillId,
+              makes,
+              attempts,
+              targetMakes,
+              ...(bestStreak !== undefined ? { bestStreak } : {}),
+            },
           },
         };
       });
@@ -229,7 +239,7 @@ export function useTrackerStore() {
     setDraft(createEmptyDraft(activeTemplate, todayISO()));
   }, [activeTemplate]);
 
-  const saveCurrentSession = useCallback((): { ok: boolean; error?: string } => {
+  const saveCurrentSession = useCallback((): { ok: boolean; error?: string; newPRs?: string[] } => {
     const totalMakes = Object.values(draft.drills).reduce((s, d) => s + d.makes, 0);
     const totalAttempts = Object.values(draft.drills).reduce(
       (s, d) => s + (d.attempts ?? 0),
@@ -274,6 +284,9 @@ export function useTrackerStore() {
       updatedAt: now,
     };
 
+    const existingWithoutCurrent = sessions.filter((s) => s.id !== sessionToSave.id);
+    const newPRs = detectNewPRs(sessionToSave, existingWithoutCurrent, templates);
+
     setSessions((prev) => {
       const filtered = prev.filter((s) => s.id !== sessionToSave.id);
       return [sessionToSave, ...filtered].sort((a, b) =>
@@ -284,8 +297,8 @@ export function useTrackerStore() {
     setEditingSessionId(null);
     setTimer(IDLE_TIMER);
     setDraft(createEmptyDraft(activeTemplate, todayISO()));
-    return { ok: true };
-  }, [draft, editingSessionId, activeTemplate, timer]);
+    return { ok: true, newPRs };
+  }, [draft, editingSessionId, activeTemplate, timer, sessions, templates]);
 
   const startEditingSession = useCallback((session: WorkoutSession) => {
     setEditingSessionId(session.id);

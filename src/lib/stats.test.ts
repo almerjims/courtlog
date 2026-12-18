@@ -7,8 +7,10 @@ import {
 import {
   computeDirectionalSplit,
   computeDrillRankings,
+  computePersonalRecords,
   computeSessionSummary,
   computeStreaks,
+  detectNewPRs,
   drillDelta,
   formatClock,
   formatDurationShort,
@@ -146,5 +148,19 @@ assert.equal(setReport.shotCount, 4);
 assert.equal(setReport.bestShot?.shotNumber, 1);
 assert.equal(setReport.worstShot?.shotNumber, 4);
 assert.ok(setReport.fatigueNote && /follow-through shortened/.test(setReport.fatigueNote));
+
+// 10. Personal Records & New PR detection
+s1.drills['free-throws'] = { drillId: 'free-throws', makes: 5, attempts: 5, targetMakes: 5, bestStreak: 5 };
+const prs = computePersonalRecords([s1], [DEFAULT_TEMPLATE]);
+assert.equal(prs.mostMakes?.makes, 70);
+assert.equal(prs.bestMakeStreak?.streak, 5);
+const s3 = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-12');
+s3.id = 's3';
+s3.drills['free-throws'] = { drillId: 'free-throws', makes: 10, attempts: 10, targetMakes: 10, bestStreak: 10 };
+s3.drills['form-shooting'] = { drillId: 'form-shooting', makes: 65, attempts: 70, targetMakes: 25 };
+const newPRs = detectNewPRs(s3, [s1], [DEFAULT_TEMPLATE]);
+assert.ok(newPRs.some((b) => b.includes('Best Accuracy')));
+assert.ok(newPRs.some((b) => b.includes('Most Makes')));
+assert.ok(newPRs.some((b) => b.includes('Best Streak')));
 
 console.log('All CourtLog stats & storage self-checks passed.');

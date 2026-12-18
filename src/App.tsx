@@ -193,6 +193,7 @@ export default function App() {
           <AnalyticsView
             sessions={store.sessions}
             activeTemplate={store.activeTemplate}
+            templates={store.templates}
             subTab={statsSubTab}
             onSubTabChange={(next) => {
               setStatsSubTab(next);

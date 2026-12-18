@@ -43,7 +43,7 @@ interface LoggerViewProps {
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onSwitchTemplate: (templateId: string) => void;
   onResetDraft: () => void;
-  onSaveSession: () => { ok: boolean; error?: string };
+  onSaveSession: () => { ok: boolean; error?: string; newPRs?: string[] };
   onOpenWorkouts: (pickFirst?: boolean) => void;
   onOpenHistory: () => void;
   onPickRoutine: (templateId: string) => void;
@@ -128,11 +128,13 @@ export function LoggerView({
   const handleSave = () => {
     const res = onSaveSession();
     if (res.ok) {
+      const prMsg =
+        res.newPRs && res.newPRs.length > 0 ? ` NEW PR: ${res.newPRs.join(' · ')}` : '';
       setSaveFeedback({
         type: 'ok',
-        msg: editingSessionId ? 'Workout updated!' : 'Workout saved!',
+        msg: `${editingSessionId ? 'Workout updated!' : 'Workout saved!'}${prMsg}`,
       });
-      setTimeout(() => setSaveFeedback(null), 2800);
+      setTimeout(() => setSaveFeedback(null), prMsg ? 4500 : 2800);
     } else {
       setSaveFeedback({ type: 'err', msg: res.error ?? 'Enter at least one shot first.' });
       setTimeout(() => setSaveFeedback(null), 3200);

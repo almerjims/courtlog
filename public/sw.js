@@ -1,4 +1,4 @@
-const CACHE_NAME = 'courtlog-offline-v22';
+const CACHE_NAME = 'courtlog-offline-v23';
 const PRECACHE_URLS = /*__PRECACHE_URLS__*/ [
   './',
   './index.html',

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Camera, Flame, Snowflake, TrendingUp } from 'lucide-react';
+import { ArrowLeftRight, Camera, Flame, Snowflake, TrendingUp, Trophy } from 'lucide-react';
 import {
   CartesianGrid,
   Line,
@@ -13,7 +13,9 @@ import {
   calcPct,
   computeDirectionalSplit,
   computeDrillRankings,
+  computePersonalRecords,
   computeSessionSummary,
+  formatDurationShort,
   formatPct,
   todayISO,
 } from '../lib/stats.ts';
@@ -23,6 +25,7 @@ import type { StatLine, WorkoutSession, WorkoutTemplate, WorkoutTimerState } fro
 interface AnalyticsViewProps {
   sessions: WorkoutSession[];
   activeTemplate: WorkoutTemplate;
+  templates: WorkoutTemplate[];
   subTab: 'stats' | 'form';
   onSubTabChange: (tab: 'stats' | 'form') => void;
   returnToWorkout?: () => void;
@@ -37,6 +40,7 @@ type RangeKey = '7d' | '30d' | 'all';
 export function AnalyticsView({
   sessions,
   activeTemplate,
+  templates,
   subTab,
   onSubTabChange,
   returnToWorkout,
@@ -86,6 +90,11 @@ export function AnalyticsView({
   const split = useMemo(
     () => computeDirectionalSplit(filteredSessions, activeTemplate),
     [filteredSessions, activeTemplate],
+  );
+
+  const prs = useMemo(
+    () => computePersonalRecords(sessions, templates),
+    [sessions, templates],
   );
 
   const spotStats = useMemo(() => {
@@ -163,6 +172,59 @@ export function AnalyticsView({
         />
       ) : (
         <>
+          {/* Personal Records (PRs) Trophy Card */}
+          <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center gap-2 mb-3.5">
+              <Trophy className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide text-white">
+                Personal Records
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <PRTile
+                label="Best Accuracy"
+                value={prs.bestAccuracy ? formatPct(prs.bestAccuracy.pct, 1) : '—'}
+                sub={
+                  prs.bestAccuracy
+                    ? `${prs.bestAccuracy.makes}/${prs.bestAccuracy.attempts} · ${prs.bestAccuracy.date}`
+                    : 'Min 10 shots'
+                }
+              />
+              <PRTile
+                label="Best 3-Point"
+                value={prs.bestThreePct ? formatPct(prs.bestThreePct.pct, 1) : '—'}
+                sub={
+                  prs.bestThreePct
+                    ? `${prs.bestThreePct.makes}/${prs.bestThreePct.attempts} · ${prs.bestThreePct.date}`
+                    : 'Min 10 3PTs'
+                }
+              />
+              <PRTile
+                label="Most Makes"
+                value={prs.mostMakes ? String(prs.mostMakes.makes) : '—'}
+                sub={prs.mostMakes ? prs.mostMakes.date : 'Single workout'}
+              />
+              <PRTile
+                label="Best In a Row"
+                value={prs.bestMakeStreak ? `${prs.bestMakeStreak.streak}` : '—'}
+                sub={prs.bestMakeStreak ? prs.bestMakeStreak.date : 'Consecutive makes'}
+              />
+              <PRTile
+                label="Fastest Goal"
+                value={
+                  prs.fastestGoal ? formatDurationShort(prs.fastestGoal.durationSeconds) : '—'
+                }
+                sub={prs.fastestGoal ? prs.fastestGoal.date : 'Timed routine'}
+              />
+              <PRTile
+                label="Longest Streak"
+                value={`${prs.longestDayStreak}d`}
+                sub="Consecutive days"
+              />
+            </div>
+          </section>
+
           {/* Simple Time Filter */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4">
         <div className="flex items-center gap-2.5">
@@ -432,6 +494,16 @@ export function AnalyticsView({
       </section>
         </>
       )}
+    </div>
+  );
+}
+
+function PRTile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 tabular">
+      <div className="text-[11px] font-semibold text-[var(--text-muted)]">{label}</div>
+      <div className="mt-1 font-display text-3xl font-bold leading-none text-white">{value}</div>
+      <div className="mt-1 text-[11px] text-[var(--text-muted)] truncate">{sub}</div>
     </div>
   );
 }

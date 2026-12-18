@@ -19,6 +19,7 @@ export interface TemplateDrill {
   category: DrillCategory;
   direction: ShotDirection;
   editableTarget?: boolean;
+  trackStreak?: boolean;
 }
 
 export interface TemplateBlock {
@@ -39,6 +40,7 @@ export interface DrillLog {
   makes: number;
   attempts: number | null;
   targetMakes: number;
+  bestStreak?: number;
 }
 
 export interface WorkoutSession {
