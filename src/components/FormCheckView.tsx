@@ -131,16 +131,24 @@ export function FormCheckView({
       }
       stopCameraTracks();
 
+      const getCameraStream = async () => {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: nextFacing },
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+            },
+            audio: false,
+          });
+        } catch {
+          return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+      };
+
       const [landmarker, stream] = await Promise.all([
         getLivePoseLandmarker(),
-        navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: nextFacing,
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-          },
-          audio: false,
-        }),
+        getCameraStream(),
       ]);
 
       streamRef.current = stream;
@@ -151,6 +159,7 @@ export function FormCheckView({
         return;
       }
 
+      video.muted = true;
       video.srcObject = stream;
       await video.play();
       setLiveStatus('watching');

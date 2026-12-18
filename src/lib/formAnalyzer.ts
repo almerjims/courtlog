@@ -345,27 +345,43 @@ export const LM = {
   rAnkle: 28,
 } as const;
 
+const MEDIAPIPE_WASM_URL =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
+const POSE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
 let cachedImageLandmarker: unknown = null;
 let cachedVideoLandmarker: unknown = null;
 
-async function getPoseLandmarker() {
-  if (cachedImageLandmarker) return cachedImageLandmarker as {
-    detect: (image: HTMLCanvasElement) => { landmarks: Landmark2D[][] };
-  };
-
+async function createPoseLandmarker(runningMode: 'IMAGE' | 'VIDEO') {
   const vision = await import('@mediapipe/tasks-vision');
-  const fileset = await vision.FilesetResolver.forVisionTasks(
-    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm',
-  );
-  const landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
-    baseOptions: {
-      modelAssetPath:
-        'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-      delegate: 'GPU',
-    },
-    runningMode: 'IMAGE',
-    numPoses: 1,
-  });
+  const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+
+  // Try GPU first for speed; automatically fall back to CPU on devices where WebGL2 fails
+  for (const delegate of ['GPU', 'CPU'] as const) {
+    try {
+      return await vision.PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: POSE_MODEL_URL,
+          delegate,
+        },
+        runningMode,
+        numPoses: 1,
+      });
+    } catch (err) {
+      if (delegate === 'CPU') throw err;
+    }
+  }
+  throw new Error('Could not initialize pose tracker on this device.');
+}
+
+async function getPoseLandmarker() {
+  if (cachedImageLandmarker) {
+    return cachedImageLandmarker as {
+      detect: (image: HTMLCanvasElement) => { landmarks: Landmark2D[][] };
+    };
+  }
+  const landmarker = await createPoseLandmarker('IMAGE');
   cachedImageLandmarker = landmarker;
   return landmarker;
 }
@@ -376,20 +392,7 @@ export async function getLivePoseLandmarker() {
       detectForVideo: (video: HTMLVideoElement, timestampMs: number) => { landmarks: Landmark2D[][] };
     };
   }
-
-  const vision = await import('@mediapipe/tasks-vision');
-  const fileset = await vision.FilesetResolver.forVisionTasks(
-    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm',
-  );
-  const landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
-    baseOptions: {
-      modelAssetPath:
-        'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-      delegate: 'GPU',
-    },
-    runningMode: 'VIDEO',
-    numPoses: 1,
-  });
+  const landmarker = await createPoseLandmarker('VIDEO');
   cachedVideoLandmarker = landmarker;
   return landmarker;
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'courtlog-offline-v15';
+const CACHE_NAME = 'courtlog-offline-v16';
 const PRECACHE_URLS = /*__PRECACHE_URLS__*/ [
   '/',
   '/index.html',
@@ -46,29 +46,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets & Google Fonts: cache-first, populate cache on miss
+  // Static assets & Google Fonts: cache-first, never intercept cross-origin WASM/ML models
   const url = new URL(request.url);
   const isCacheable =
     url.origin === self.location.origin ||
     url.hostname === 'fonts.googleapis.com' ||
-    url.hostname === 'fonts.gstatic.com' ||
-    url.hostname === 'cdn.jsdelivr.net' ||
-    url.hostname === 'storage.googleapis.com';
+    url.hostname === 'fonts.gstatic.com';
 
   if (!isCacheable) return;
 
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
-      return fetch(request)
-        .then((res) => {
-          if (res && (res.status === 200 || res.type === 'opaque')) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('/index.html'));
+      return fetch(request).then((res) => {
+        if (res && (res.status === 200 || res.type === 'opaque')) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return res;
+      });
     }),
   );
 });
