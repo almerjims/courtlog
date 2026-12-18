@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Pause, Play, RotateCcw, Save, Square, X, Zap } from 'lucide-react';
+import { Calendar, Pause, Play, RotateCcw, Save, Square, X } from 'lucide-react';
 import { computeSessionSummary, formatClock, formatPct, formatTimeOfDay } from '../lib/stats.ts';
 import {
   MOOD_TAGS,
@@ -214,14 +214,14 @@ export function LoggerView({
         {!editingSessionId ? (
           <div className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 sm:p-4">
             {timer.status === 'idle' ? (
-              <div className="flex flex-col gap-2.5 sm:flex-row">
+              <div className="flex flex-col items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     onStartTimer();
                     onOpenWorkouts();
                   }}
-                  className="btn-tactile bball-surface flex-1 min-h-[50px] flex items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold"
+                  className="btn-tactile bball-surface w-full min-h-[54px] flex items-center justify-center gap-2 rounded-xl px-6 text-base font-bold tracking-wide"
                 >
                   <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                   <span>Start Workout</span>
@@ -230,10 +230,9 @@ export function LoggerView({
                 <button
                   type="button"
                   onClick={onOpenWorkouts}
-                  className="btn-tactile flex-1 min-h-[50px] flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm font-bold text-white hover:border-[var(--accent-primary)]"
+                  className="btn-tactile min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
                 >
-                  <Zap className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-                  <span>Quick Log (No Timer)</span>
+                  Manual log
                 </button>
               </div>
             ) : (

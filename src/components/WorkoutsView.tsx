@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Pause, Play, Save, Square } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Pause, Play, Save, Square } from 'lucide-react';
 import {
   calcPct,
   computeSessionSummary,
@@ -14,10 +14,14 @@ import type { DrillLog, WorkoutSession, WorkoutTemplate, WorkoutTimerState } fro
 interface WorkoutsViewProps {
   draft: WorkoutSession;
   activeTemplate: WorkoutTemplate;
+  templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
   editingSessionId: string | null;
   timer: WorkoutTimerState;
   elapsedSeconds: number;
+  showRoutinePicker: boolean;
+  onChooseRoutine: (templateId: string, withTimer: boolean) => void;
+  onBackToPicker: () => void;
   onStartTimer: () => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
@@ -29,10 +33,14 @@ interface WorkoutsViewProps {
 export function WorkoutsView({
   draft,
   activeTemplate,
+  templates,
   sessions,
   editingSessionId,
   timer,
   elapsedSeconds,
+  showRoutinePicker,
+  onChooseRoutine,
+  onBackToPicker,
   onStartTimer,
   onPauseTimer,
   onResumeTimer,
@@ -78,15 +86,99 @@ export function WorkoutsView({
     }
   };
 
+  if (showRoutinePicker) {
+    return (
+      <div className="space-y-4 pb-36 lg:pb-12">
+        <div className="px-1">
+          <h2 className="text-2xl font-bold uppercase tracking-wide text-white">
+            Choose Routine
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">
+            Pick a shooting routine to start with a timer or log manually
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {templates.map((tpl) => {
+            const totalMakes = tpl.blocks.reduce(
+              (sum, b) => sum + b.drills.reduce((ds, d) => ds + d.targetMakes, 0),
+              0,
+            );
+            const drillCount = tpl.blocks.reduce((sum, b) => sum + b.drills.length, 0);
+            const isCurrent = tpl.id === activeTemplate.id;
+
+            return (
+              <div
+                key={tpl.id}
+                className={`rounded-3xl border p-5 transition-colors ${
+                  isCurrent
+                    ? 'border-[var(--accent-primary)]/40 bg-[var(--bg-surface)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-xl font-bold uppercase tracking-wide text-white">
+                      {tpl.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
+                      {tpl.blocks.length} sections · {drillCount} drills · {totalMakes} makes goal
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-1 text-xs font-bold text-[var(--accent-primary)] tabular">
+                    {totalMakes} makes
+                  </span>
+                </div>
+
+                <div className="mt-4 flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onChooseRoutine(tpl.id, true)}
+                    className="btn-tactile bball-surface w-full min-h-[50px] flex items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold"
+                  >
+                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                    <span>Start Workout</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChooseRoutine(tpl.id, false)}
+                    className="btn-tactile min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
+                  >
+                    Manual log
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 pb-52 lg:pb-28">
       {/* Minimalist Top Bar + Live Timer Pill */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div>
-          <h2 className="text-xl font-bold uppercase tracking-wide text-white">Workouts</h2>
-          <p className="text-xs text-[var(--text-muted)] tabular">
-            {draft.date} · {timer.status === 'idle' ? 'Quick Log (no timer)' : 'Timer active'}
-          </p>
+        <div className="flex items-center gap-2.5 min-w-0">
+          {!editingSessionId && timer.status === 'idle' && (
+            <button
+              type="button"
+              onClick={onBackToPicker}
+              aria-label="Choose a different routine"
+              title="Change routine"
+              className="btn-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold uppercase tracking-wide text-white truncate">
+              {activeTemplate.name}
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] tabular">
+              {draft.date} · {timer.status === 'idle' ? 'Manual log' : 'Timer active'}
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

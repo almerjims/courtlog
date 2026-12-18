@@ -31,7 +31,20 @@ const NAV_ITEMS: {
 
 export default function App() {
   const [tab, setTab] = useState<NavTab>('logger');
+  const [routinePicked, setRoutinePicked] = useState(false);
   const store = useTrackerStore();
+
+  const hasActiveProgress =
+    store.timer.status !== 'idle' ||
+    store.editingSessionId !== null ||
+    Object.values(store.draft.drills).some((d) => d.makes > 0 || (d.attempts ?? 0) > 0);
+
+  const handleSelectNav = (nextTab: NavTab) => {
+    if (nextTab === 'workouts' && !hasActiveProgress) {
+      setRoutinePicked(false);
+    }
+    setTab(nextTab);
+  };
 
   return (
     <div className="min-h-screen text-[var(--text-primary)]">
@@ -66,7 +79,7 @@ export default function App() {
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setTab(id)}
+                  onClick={() => handleSelectNav(id)}
                   aria-current={active ? 'page' : undefined}
                   className={`btn-tactile flex min-h-[38px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
                     active
@@ -109,7 +122,10 @@ export default function App() {
             onSwitchTemplate={store.switchDraftTemplate}
             onResetDraft={store.resetDraft}
             onSaveSession={store.saveCurrentSession}
-            onOpenWorkouts={() => setTab('workouts')}
+            onOpenWorkouts={() => {
+              setRoutinePicked(true);
+              setTab('workouts');
+            }}
           />
         )}
 
@@ -117,10 +133,22 @@ export default function App() {
           <WorkoutsView
             draft={store.draft}
             activeTemplate={store.activeTemplate}
+            templates={store.templates}
             sessions={store.sessions}
             editingSessionId={store.editingSessionId}
             timer={store.timer}
             elapsedSeconds={store.elapsedSeconds}
+            showRoutinePicker={!routinePicked && !hasActiveProgress}
+            onChooseRoutine={(templateId, withTimer) => {
+              if (templateId !== store.activeTemplate.id) {
+                store.switchDraftTemplate(templateId);
+              }
+              if (withTimer && store.timer.status === 'idle') {
+                store.startTimer();
+              }
+              setRoutinePicked(true);
+            }}
+            onBackToPicker={() => setRoutinePicked(false)}
             onStartTimer={store.startTimer}
             onPauseTimer={store.pauseTimer}
             onResumeTimer={store.resumeTimer}
@@ -136,6 +164,7 @@ export default function App() {
             templates={store.templates}
             onEditSession={(session) => {
               store.startEditingSession(session);
+              setRoutinePicked(true);
               setTab('workouts');
             }}
             onDeleteSession={store.deleteSession}
