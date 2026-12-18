@@ -117,13 +117,18 @@ export default function App() {
             onResetTimer={store.resetTimer}
             onDateChange={store.setDraftDate}
             onMakesOnlyChange={store.setDraftMakesOnly}
-            onToggleMood={store.toggleMoodTag}
-            onNotesChange={store.setDraftNotes}
             onSwitchTemplate={store.switchDraftTemplate}
             onResetDraft={store.resetDraft}
             onSaveSession={store.saveCurrentSession}
             onOpenWorkouts={(pickFirst = false) => {
               setRoutinePicked(!pickFirst);
+              setTab('workouts');
+            }}
+            onPickRoutine={(templateId) => {
+              if (templateId !== store.activeTemplate.id) {
+                store.switchDraftTemplate(templateId);
+              }
+              setRoutinePicked(true);
               setTab('workouts');
             }}
           />
@@ -163,6 +168,8 @@ export default function App() {
             onResumeTimer={store.resumeTimer}
             onUpdateDrillLog={store.updateDrillLog}
             onMakesOnlyChange={store.setDraftMakesOnly}
+            onToggleMood={store.toggleMoodTag}
+            onNotesChange={store.setDraftNotes}
             onSaveSession={store.saveCurrentSession}
           />
         )}

@@ -9,7 +9,14 @@ import {
   formatDelta,
   formatPct,
 } from '../lib/stats.ts';
-import type { DrillLog, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
+import {
+  MOOD_TAGS,
+  type DrillLog,
+  type MoodTag,
+  type WorkoutSession,
+  type WorkoutTemplate,
+  type WorkoutTimerState,
+} from '../types.ts';
 
 interface WorkoutsViewProps {
   draft: WorkoutSession;
@@ -29,6 +36,8 @@ interface WorkoutsViewProps {
   onResumeTimer: () => void;
   onUpdateDrillLog: (drillId: string, updater: (prev: DrillLog) => DrillLog) => void;
   onMakesOnlyChange: (makesOnly: boolean) => void;
+  onToggleMood: (tag: MoodTag) => void;
+  onNotesChange: (notes: string) => void;
   onSaveSession: () => { ok: boolean; error?: string };
 }
 
@@ -50,6 +59,8 @@ export function WorkoutsView({
   onResumeTimer,
   onUpdateDrillLog,
   onMakesOnlyChange,
+  onToggleMood,
+  onNotesChange,
   onSaveSession,
 }: WorkoutsViewProps) {
   const [collapsedBlocks, setCollapsedBlocks] = useState<Record<string, boolean>>({});
@@ -437,6 +448,44 @@ export function WorkoutsView({
           );
         })}
       </div>
+
+      {/* End-of-Workout Feel & Notes */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3.5">
+        <div>
+          <h3 className="text-sm font-bold text-white">How did this workout feel?</h3>
+          <p className="text-xs text-[var(--text-muted)]">Optional — add before saving</p>
+        </div>
+
+        <div className="flex flex-wrap gap-2" role="group" aria-label="How this workout felt">
+          {MOOD_TAGS.map((tag) => {
+            const active = draft.moodTags.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => onToggleMood(tag)}
+                aria-pressed={active}
+                className={`btn-tactile min-h-[38px] rounded-xl border px-3.5 text-xs font-semibold ${
+                  active
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
+                }`}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+
+        <textarea
+          rows={3}
+          value={draft.notes}
+          onChange={(e) => onNotesChange(e.target.value)}
+          placeholder="Quick notes about your shooting today..."
+          aria-label="Workout notes"
+          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm text-white placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+        />
+      </section>
 
       {/* Toast */}
       {saveFeedback && (

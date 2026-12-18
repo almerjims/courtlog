@@ -1,13 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Pause, Play, RotateCcw, Save, Square, Trash2, X } from 'lucide-react';
+import { Calendar, ChevronRight, Pause, Play, RotateCcw, Save, Square, Trash2, X } from 'lucide-react';
 import { computeSessionSummary, formatClock, formatPct, formatTimeOfDay } from '../lib/stats.ts';
-import {
-  MOOD_TAGS,
-  type MoodTag,
-  type WorkoutSession,
-  type WorkoutTemplate,
-  type WorkoutTimerState,
-} from '../types.ts';
+import type { WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
 interface LoggerViewProps {
   draft: WorkoutSession;
@@ -22,12 +16,11 @@ interface LoggerViewProps {
   onResetTimer: () => void;
   onDateChange: (date: string) => void;
   onMakesOnlyChange: (makesOnly: boolean) => void;
-  onToggleMood: (tag: MoodTag) => void;
-  onNotesChange: (notes: string) => void;
   onSwitchTemplate: (templateId: string) => void;
   onResetDraft: () => void;
   onSaveSession: () => { ok: boolean; error?: string };
   onOpenWorkouts: (pickFirst?: boolean) => void;
+  onPickRoutine: (templateId: string) => void;
 }
 
 function getGoalMessage(pct: number, makes: number): string {
@@ -51,12 +44,11 @@ export function LoggerView({
   onResetTimer: _onResetTimer,
   onDateChange,
   onMakesOnlyChange,
-  onToggleMood,
-  onNotesChange,
   onSwitchTemplate,
   onResetDraft,
   onSaveSession,
   onOpenWorkouts,
+  onPickRoutine,
 }: LoggerViewProps) {
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
@@ -358,83 +350,94 @@ export function LoggerView({
         </div>
       </section>
 
-      {/* Section Progress Summary (tap any block to jump to Workouts) */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold text-white">Workout Breakdown</h2>
-          <button
-            type="button"
-            onClick={() => onOpenWorkouts(false)}
-            className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-          >
-            Edit all →
-          </button>
-        </div>
+      {/* Active Workout Breakdown OR All Routines (never locked to one routine) */}
+      {timer.status !== 'idle' ||
+      editingSessionId !== null ||
+      summary.grandTotal.makes > 0 ||
+      summary.grandTotal.attempts > 0 ? (
+        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="text-sm font-bold text-white">Workout Breakdown</h2>
+              <p className="text-xs text-[var(--text-muted)]">{activeTemplate.name}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenWorkouts(false)}
+              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+            >
+              Continue →
+            </button>
+          </div>
 
-        <div className="divide-y divide-[var(--border-subtle)]">
-          {activeTemplate.blocks.map((block) => {
-            const bStat = summary.byBlock[block.id];
-            const done = bStat.targetMakes > 0 && bStat.makes >= bStat.targetMakes;
-            return (
-              <button
-                key={block.id}
-                type="button"
-                onClick={() => onOpenWorkouts(false)}
-                className="flex w-full items-center justify-between py-3 text-left text-sm hover:opacity-80 transition-opacity"
-              >
-                <span className="font-medium text-[var(--text-secondary)]">{block.name}</span>
-                <span
-                  className={`font-semibold tabular ${
-                    done ? 'text-[var(--make-text)]' : 'text-white'
-                  }`}
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {activeTemplate.blocks.map((block) => {
+              const bStat = summary.byBlock[block.id];
+              const done = bStat.targetMakes > 0 && bStat.makes >= bStat.targetMakes;
+              return (
+                <button
+                  key={block.id}
+                  type="button"
+                  onClick={() => onOpenWorkouts(false)}
+                  className="flex w-full items-center justify-between py-3 text-left text-sm hover:opacity-80 transition-opacity"
                 >
-                  {bStat.makes}/{bStat.targetMakes}
-                  {!draft.makesOnly && bStat.attempts > 0 && (
-                    <span className="ml-2 text-xs text-[var(--text-muted)]">
-                      {formatPct(bStat.pct, 0)}
-                    </span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                  <span className="font-medium text-[var(--text-secondary)]">{block.name}</span>
+                  <span
+                    className={`font-semibold tabular ${
+                      done ? 'text-[var(--make-text)]' : 'text-white'
+                    }`}
+                  >
+                    {bStat.makes}/{bStat.targetMakes}
+                    {!draft.makesOnly && bStat.attempts > 0 && (
+                      <span className="ml-2 text-xs text-[var(--text-muted)]">
+                        {formatPct(bStat.pct, 0)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-bold text-white">Your Routines</h2>
+            <button
+              type="button"
+              onClick={() => onOpenWorkouts(true)}
+              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+            >
+              Choose →
+            </button>
+          </div>
 
-      {/* How Did Today Feel? */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3.5">
-        <h2 className="text-sm font-bold text-white">How did today feel?</h2>
-
-        <div className="flex flex-wrap gap-2" role="group" aria-label="How today felt">
-          {MOOD_TAGS.map((tag) => {
-            const active = draft.moodTags.includes(tag);
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => onToggleMood(tag)}
-                aria-pressed={active}
-                className={`btn-tactile min-h-[38px] rounded-xl border px-3.5 text-xs font-semibold ${
-                  active
-                    ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
-                }`}
-              >
-                {tag}
-              </button>
-            );
-          })}
-        </div>
-
-        <textarea
-          rows={3}
-          value={draft.notes}
-          onChange={(e) => onNotesChange(e.target.value)}
-          placeholder="Quick notes about your shooting today..."
-          aria-label="Workout notes"
-          className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm text-white placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
-        />
-      </section>
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {templates.map((tpl) => {
+              const goal = tpl.blocks.reduce(
+                (sum, b) => sum + b.drills.reduce((ds, d) => ds + d.targetMakes, 0),
+                0,
+              );
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => onPickRoutine(tpl.id)}
+                  className="flex w-full items-center justify-between gap-2 py-3 text-left hover:opacity-80 transition-opacity"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">{tpl.name}</div>
+                    <div className="text-xs text-[var(--text-muted)] tabular">
+                      {tpl.blocks.length} sections · {goal} makes goal
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {saveFeedback && (
         <div
