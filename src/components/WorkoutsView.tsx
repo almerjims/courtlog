@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Pause, Play, Save, Square, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, Check, ChevronDown, ChevronUp, Pause, Play, Save, Square, Trash2 } from 'lucide-react';
 import {
   calcPct,
   computeSessionSummary,
@@ -23,6 +23,7 @@ interface WorkoutsViewProps {
   onChooseRoutine: (templateId: string, withTimer: boolean) => void;
   onBackToPicker: () => void;
   onDiscardWorkout: () => void;
+  onOpenFormCheck: () => void;
   onStartTimer: () => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
@@ -43,6 +44,7 @@ export function WorkoutsView({
   onChooseRoutine,
   onBackToPicker,
   onDiscardWorkout,
+  onOpenFormCheck,
   onStartTimer,
   onPauseTimer,
   onResumeTimer,
@@ -185,6 +187,15 @@ export function WorkoutsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenFormCheck}
+            className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
+          >
+            <Camera className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span>Check Form</span>
+          </button>
+
           {!editingSessionId && (
             timer.status === 'idle' ? (
               <button

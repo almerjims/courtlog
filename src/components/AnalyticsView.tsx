@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Flame, Snowflake, TrendingUp } from 'lucide-react';
+import { ArrowLeftRight, Camera, Flame, Snowflake, TrendingUp } from 'lucide-react';
 import {
   CartesianGrid,
   Line,
@@ -17,16 +17,34 @@ import {
   formatPct,
   todayISO,
 } from '../lib/stats.ts';
-import type { StatLine, WorkoutSession, WorkoutTemplate } from '../types.ts';
+import { FormCheckView } from './FormCheckView.tsx';
+import type { StatLine, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
 interface AnalyticsViewProps {
   sessions: WorkoutSession[];
   activeTemplate: WorkoutTemplate;
+  subTab: 'stats' | 'form';
+  onSubTabChange: (tab: 'stats' | 'form') => void;
+  returnToWorkout?: () => void;
+  timer?: WorkoutTimerState;
+  elapsedSeconds?: number;
+  onPauseTimer?: () => void;
+  onResumeTimer?: () => void;
 }
 
 type RangeKey = '7d' | '30d' | 'all';
 
-export function AnalyticsView({ sessions, activeTemplate }: AnalyticsViewProps) {
+export function AnalyticsView({
+  sessions,
+  activeTemplate,
+  subTab,
+  onSubTabChange,
+  returnToWorkout,
+  timer,
+  elapsedSeconds,
+  onPauseTimer,
+  onResumeTimer,
+}: AnalyticsViewProps) {
   const [range, setRange] = useState<RangeKey>('30d');
   const [selectedBlockId, setSelectedBlockId] = useState<string>('none');
 
@@ -98,7 +116,54 @@ export function AnalyticsView({ sessions, activeTemplate }: AnalyticsViewProps) 
 
   return (
     <div className="space-y-5 pb-32 lg:pb-12">
-      {/* Simple Time Filter */}
+      {/* Sub-Tab Switcher: Shooting Stats | Form Check */}
+      <div
+        role="tablist"
+        aria-label="Stats sections"
+        className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'stats'}
+          onClick={() => onSubTabChange('stats')}
+          className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+            subTab === 'stats'
+              ? 'bg-white text-[#0E0F13]'
+              : 'text-[var(--text-secondary)] hover:text-white'
+          }`}
+        >
+          <TrendingUp className="h-4 w-4" aria-hidden="true" />
+          <span>Shooting Stats</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'form'}
+          onClick={() => onSubTabChange('form')}
+          className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+            subTab === 'form'
+              ? 'bball-surface'
+              : 'text-[var(--text-secondary)] hover:text-white'
+          }`}
+        >
+          <Camera className="h-4 w-4" aria-hidden="true" />
+          <span>Form Check</span>
+        </button>
+      </div>
+
+      {subTab === 'form' ? (
+        <FormCheckView
+          returnToWorkout={returnToWorkout}
+          timer={timer}
+          elapsedSeconds={elapsedSeconds}
+          onPauseTimer={onPauseTimer}
+          onResumeTimer={onResumeTimer}
+        />
+      ) : (
+        <>
+          {/* Simple Time Filter */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4">
         <div className="flex items-center gap-2.5">
           <TrendingUp className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -365,6 +430,8 @@ export function AnalyticsView({ sessions, activeTemplate }: AnalyticsViewProps) 
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

@@ -32,6 +32,8 @@ const NAV_ITEMS: {
 export default function App() {
   const [tab, setTab] = useState<NavTab>('logger');
   const [routinePicked, setRoutinePicked] = useState(false);
+  const [statsSubTab, setStatsSubTab] = useState<'stats' | 'form'>('stats');
+  const [fromWorkout, setFromWorkout] = useState(false);
   const store = useTrackerStore();
 
   const hasActiveProgress =
@@ -42,6 +44,9 @@ export default function App() {
   const handleSelectNav = (nextTab: NavTab) => {
     if (nextTab === 'workouts' && !hasActiveProgress) {
       setRoutinePicked(false);
+    }
+    if (nextTab !== 'analytics') {
+      setFromWorkout(false);
     }
     setTab(nextTab);
   };
@@ -148,6 +153,11 @@ export default function App() {
               store.resetDraft();
               setRoutinePicked(false);
             }}
+            onOpenFormCheck={() => {
+              setStatsSubTab('form');
+              setFromWorkout(true);
+              setTab('analytics');
+            }}
             onStartTimer={store.startTimer}
             onPauseTimer={store.pauseTimer}
             onResumeTimer={store.resumeTimer}
@@ -174,6 +184,24 @@ export default function App() {
           <AnalyticsView
             sessions={store.sessions}
             activeTemplate={store.activeTemplate}
+            subTab={statsSubTab}
+            onSubTabChange={(next) => {
+              setStatsSubTab(next);
+              if (next === 'stats') setFromWorkout(false);
+            }}
+            returnToWorkout={
+              fromWorkout
+                ? () => {
+                    setFromWorkout(false);
+                    setRoutinePicked(true);
+                    setTab('workouts');
+                  }
+                : undefined
+            }
+            timer={store.timer}
+            elapsedSeconds={store.elapsedSeconds}
+            onPauseTimer={store.pauseTimer}
+            onResumeTimer={store.resumeTimer}
           />
         )}
 

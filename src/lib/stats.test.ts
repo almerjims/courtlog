@@ -9,6 +9,7 @@ import {
   formatClock,
   formatDurationShort,
 } from './stats.ts';
+import { angleDeg, scoreShootingMetrics } from './formAnalyzer.ts';
 import { createEmptyDraft, parseBackupJSON } from './storage.ts';
 
 // 1. Default template totals exactly 200 makes (25 + 40 + 40 + 40 + 50 + 5)
@@ -87,5 +88,31 @@ assert.equal(formatClock(65), '01:05');
 assert.equal(formatClock(3661), '1:01:01');
 assert.equal(formatDurationShort(2535), '42m 15s');
 assert.equal(formatDurationShort(null), '');
+
+// 8. Form Check biomechanics math & scoring checks
+assert.equal(Math.round(angleDeg({ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 })), 90);
+const goodForm = scoreShootingMetrics({
+  setElbowDeg: 90,
+  releaseExtDeg: 170,
+  dipKneeDeg: 130,
+  releaseAboveHead: true,
+  hipDriftPct: 8,
+  elbowFlarePct: 5,
+  angle: 'side',
+});
+assert.equal(goodForm.score, 100);
+assert.equal(goodForm.improvements.length, 0);
+
+const needsWork = scoreShootingMetrics({
+  setElbowDeg: 135,
+  releaseExtDeg: 120,
+  dipKneeDeg: 170,
+  releaseAboveHead: false,
+  hipDriftPct: 40,
+  elbowFlarePct: 35,
+  angle: 'front',
+});
+assert.ok(needsWork.score < 50);
+assert.ok(needsWork.improvements.length >= 4);
 
 console.log('All CourtLog stats & storage self-checks passed.');

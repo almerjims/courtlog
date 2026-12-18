@@ -1,4 +1,4 @@
-const CACHE_NAME = 'courtlog-offline-v13';
+const CACHE_NAME = 'courtlog-offline-v14';
 const PRECACHE_URLS = /*__PRECACHE_URLS__*/ [
   '/',
   '/index.html',
@@ -51,7 +51,9 @@ self.addEventListener('fetch', (event) => {
   const isCacheable =
     url.origin === self.location.origin ||
     url.hostname === 'fonts.googleapis.com' ||
-    url.hostname === 'fonts.gstatic.com';
+    url.hostname === 'fonts.gstatic.com' ||
+    url.hostname === 'cdn.jsdelivr.net' ||
+    url.hostname === 'storage.googleapis.com';
 
   if (!isCacheable) return;
 
