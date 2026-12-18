@@ -52,17 +52,12 @@ export default function App() {
       <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[#0E0F13]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div
-              className="bball-surface flex h-9 w-9 items-center justify-center rounded-xl text-[#0E0F13]"
+            <img
+              src="/logo.png"
+              alt=""
               aria-hidden="true"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.3">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3.5 12h17" />
-                <path d="M12 3a13 13 0 0 1 0 18" />
-                <path d="M12 3a13 13 0 0 0 0 18" />
-              </svg>
-            </div>
+              className="h-10 w-10 rounded-xl object-cover ring-1 ring-white/10"
+            />
             <h1 className="font-display text-2xl font-bold uppercase tracking-wider text-white">
               CourtLog
             </h1>
