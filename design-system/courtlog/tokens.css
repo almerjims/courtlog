@@ -32,10 +32,10 @@
   --chart-three: #38bdf8;
   --chart-mid: #f59e0b;
 
-  /* Clean, Warm Single-Family Typography */
-  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  /* Athletic Basketball Typography */
+  --font-display: 'Oswald', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Grotesk', system-ui, -apple-system, sans-serif;
 
   /* Motion */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);

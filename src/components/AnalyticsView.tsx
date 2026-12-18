@@ -410,7 +410,7 @@ function CourtNode({
         fill="#C4C8D4"
         fontSize="7.5"
         fontWeight="600"
-        fontFamily="Plus Jakarta Sans, sans-serif"
+        fontFamily="Space Grotesk, sans-serif"
       >
         {label}
       </text>
@@ -421,7 +421,7 @@ function CourtNode({
         fill="#FFFFFF"
         fontSize="10.5"
         fontWeight="800"
-        fontFamily="Plus Jakarta Sans, sans-serif"
+        fontFamily="Space Grotesk, sans-serif"
       >
         {pct === null ? '—' : `${Math.round(pct)}%`}
       </text>

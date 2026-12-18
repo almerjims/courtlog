@@ -154,7 +154,7 @@ export function LoggerView({
                 : getGoalMessage(progressPct, summary.grandTotal.makes)}
             </p>
             <div className="mt-1 flex items-baseline gap-2.5 tabular">
-              <span className="text-5xl sm:text-6xl font-extrabold tracking-tight text-white">
+              <span className="font-display text-6xl sm:text-7xl font-bold leading-none tracking-tight text-white">
                 {summary.grandTotal.makes}
               </span>
               <span className="text-base font-semibold text-[var(--text-muted)]">
@@ -166,7 +166,7 @@ export function LoggerView({
           {!draft.makesOnly && (
             <div className="text-right tabular">
               <div className="text-xs font-medium text-[var(--text-muted)]">Accuracy</div>
-              <div className="text-3xl font-extrabold text-[var(--accent-primary)]">
+              <div className="font-display text-4xl font-bold leading-none text-[var(--accent-primary)]">
                 {formatPct(summary.grandTotal.pct, 0)}
               </div>
             </div>

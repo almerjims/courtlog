@@ -457,7 +457,7 @@ function MetricTile({
         <span className="text-xs font-semibold text-[var(--text-muted)]">{label}</span>
         {icon}
       </div>
-      <div className="mt-2 text-3xl font-extrabold leading-none text-white tabular">{value}</div>
+      <div className="mt-2 font-display text-4xl font-bold leading-none text-white tabular">{value}</div>
       <div className="mt-1 text-xs font-medium text-[var(--text-muted)] tabular">{sub}</div>
     </div>
   );

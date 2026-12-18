@@ -37,7 +37,9 @@ export default function App() {
                 <path d="M12 3a13 13 0 0 0 0 18" />
               </svg>
             </div>
-            <h1 className="text-lg font-extrabold tracking-tight text-white">CourtLog</h1>
+            <h1 className="font-display text-2xl font-bold uppercase tracking-wider text-white">
+              CourtLog
+            </h1>
           </div>
 
           {/* Desktop Navigation */}
