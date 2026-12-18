@@ -79,7 +79,7 @@ export function WorkoutsView({
   };
 
   return (
-    <div className="space-y-4 pb-44 lg:pb-28">
+    <div className="space-y-4 pb-52 lg:pb-28">
       {/* Minimalist Top Bar + Live Timer Pill */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
@@ -312,8 +312,8 @@ export function WorkoutsView({
         </div>
       )}
 
-      {/* Minimalist Floating Save Bar */}
-      <div className="fixed bottom-[72px] lg:bottom-4 left-0 right-0 z-30 px-4 sm:px-6 pointer-events-none">
+      {/* Minimalist Floating Save Bar (sits cleanly above the lifted mobile pill dock) */}
+      <div className="fixed bottom-[106px] lg:bottom-4 left-0 right-0 z-30 px-4 sm:px-6 pointer-events-none">
         <div className="pointer-events-auto relative mx-auto flex max-w-4xl items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[#171920]/95 px-4 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.6)] backdrop-blur-xl">
           <div
             className="absolute left-0 right-0 top-0 h-[2px] bg-white/5"

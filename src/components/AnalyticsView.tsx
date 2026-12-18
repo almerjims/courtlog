@@ -97,7 +97,7 @@ export function AnalyticsView({ sessions, activeTemplate }: AnalyticsViewProps) 
     activeTemplate.blocks.find((b) => b.id === selectedBlockId)?.name ?? '';
 
   return (
-    <div className="space-y-5 pb-24 lg:pb-12">
+    <div className="space-y-5 pb-32 lg:pb-12">
       {/* Simple Time Filter */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4">
         <div className="flex items-center gap-2.5">

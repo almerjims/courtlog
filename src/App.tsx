@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BarChart3, Calendar, CircleDot, Dumbbell, Sliders } from 'lucide-react';
+import { BarChart3, Calendar, Home, Sliders } from 'lucide-react';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
 import { LoggerView } from './components/LoggerView.tsx';
 import { WorkoutsView } from './components/WorkoutsView.tsx';
@@ -8,10 +8,23 @@ import { AnalyticsView } from './components/AnalyticsView.tsx';
 import { TemplatesView } from './components/TemplatesView.tsx';
 import type { NavTab } from './types.ts';
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: typeof CircleDot }[] = [
-  { id: 'logger', label: 'Today', icon: CircleDot },
-  { id: 'workouts', label: 'Workouts', icon: Dumbbell },
-  { id: 'history', label: 'Past Days', icon: Calendar },
+function RecordRingIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="2.1" />
+      <circle cx="12" cy="12" r="5" fill="currentColor" />
+    </svg>
+  );
+}
+
+const NAV_ITEMS: {
+  id: NavTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'logger', label: 'Home', icon: Home },
+  { id: 'history', label: 'History', icon: Calendar },
+  { id: 'workouts', label: 'Workout', icon: RecordRingIcon },
   { id: 'analytics', label: 'Stats', icon: BarChart3 },
   { id: 'templates', label: 'Settings', icon: Sliders },
 ];
@@ -42,10 +55,10 @@ export default function App() {
             </h1>
           </div>
 
-          {/* Desktop Navigation */}
+          {/* Desktop Liquid Glass Pill Navigation */}
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+            className="hidden lg:flex items-center gap-1 rounded-full border border-white/15 bg-[#121318]/80 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl"
           >
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
               const active = tab === id;
@@ -55,13 +68,13 @@ export default function App() {
                   type="button"
                   onClick={() => setTab(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`btn-tactile flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${
+                  className={`btn-tactile flex min-h-[38px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
                     active
-                      ? 'bg-white text-[#0E0F13]'
-                      : 'text-[var(--text-secondary)] hover:text-white'
+                      ? 'bg-white/[0.14] text-[#FF6B2B] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'text-white/85 hover:text-white'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Icon className="h-4 w-4" />
                   <span>{label}</span>
                 </button>
               );
@@ -152,12 +165,13 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation (5 clean tabs) */}
+      {/* Strava-Style Floating Liquid Glass Bottom Pill Bar (lifted above bottom edge to stay clear of Netlify badge) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--border-subtle)] bg-[#0E0F13]/95 backdrop-blur-xl pb-safe lg:hidden"
+        className="fixed left-3 right-3 z-50 lg:hidden pointer-events-none"
+        style={{ bottom: 'max(1.75rem, calc(env(safe-area-inset-bottom) + 1rem))' }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 px-1 pt-1.5">
+        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-full border border-white/15 bg-[#121318]/82 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const active = tab === id;
             return (
@@ -166,18 +180,14 @@ export default function App() {
                 type="button"
                 onClick={() => setTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`btn-tactile flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold ${
-                  active ? 'text-white' : 'text-[var(--text-muted)]'
+                className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] font-semibold transition-colors ${
+                  active
+                    ? 'bg-white/[0.15] text-[#FF6B2B] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+                    : 'text-white/90 hover:text-white'
                 }`}
               >
-                <span
-                  className={`flex h-6 w-10 items-center justify-center rounded-full transition-colors ${
-                    active ? 'bg-[var(--accent-primary)]/18 text-[var(--accent-primary)]' : ''
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="truncate">{label}</span>
+                <Icon className="h-[22px] w-[22px]" />
+                <span className="truncate leading-tight">{label}</span>
               </button>
             );
           })}

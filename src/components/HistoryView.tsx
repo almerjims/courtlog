@@ -102,7 +102,7 @@ export function HistoryView({
   };
 
   return (
-    <div className="space-y-5 pb-24 lg:pb-12">
+    <div className="space-y-5 pb-32 lg:pb-12">
       {/* Friendly Streak & Totals */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <MetricTile

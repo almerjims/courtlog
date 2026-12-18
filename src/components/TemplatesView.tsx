@@ -159,7 +159,7 @@ export function TemplatesView({
   };
 
   return (
-    <div className="space-y-5 pb-24 lg:pb-12">
+    <div className="space-y-5 pb-32 lg:pb-12">
       {status && (
         <div
           role="status"
