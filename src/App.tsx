@@ -108,6 +108,7 @@ export default function App() {
             draft={store.draft}
             activeTemplate={store.activeTemplate}
             templates={store.templates}
+            sessions={store.sessions}
             editingSessionId={store.editingSessionId}
             timer={store.timer}
             elapsedSeconds={store.elapsedSeconds}
@@ -124,6 +125,7 @@ export default function App() {
               setRoutinePicked(!pickFirst);
               setTab('workouts');
             }}
+            onOpenHistory={() => setTab('history')}
             onPickRoutine={(templateId) => {
               if (templateId !== store.activeTemplate.id) {
                 store.switchDraftTemplate(templateId);
