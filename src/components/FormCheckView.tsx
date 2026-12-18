@@ -175,7 +175,9 @@ export function FormCheckView({
       let lastDetectMs = 0;
       let lastShotMs = 0;
       let inShotRise = false;
+      let highFrames = 0;
       let peakWristY = 1;
+      let peakShoulderY = 0.5;
       let peakExtDeg = 0;
       let peakAboveHead = false;
       let peakHipX = 0.5;
@@ -194,7 +196,7 @@ export function FormCheckView({
         const overlay = canvasRef.current;
         const now = performance.now();
 
-        if (vid.readyState >= 2 && now - lastDetectMs >= 90) {
+        if (vid.readyState >= 2 && now - lastDetectMs >= 50) {
           lastDetectMs = now;
           const w = vid.videoWidth || 640;
           const h = vid.videoHeight || 480;
@@ -209,56 +211,64 @@ export function FormCheckView({
             const res = landmarker.detectForVideo(vid, now);
             const lm = res.landmarks?.[0];
 
-            if (lm && lm[wIdx] && lm[eIdx] && lm[sIdx] && lm[hIdx] && lm[kIdx] && lm[aIdx]) {
+            // Only require shoulder, elbow, and wrist so slightly cropped legs never drop a shot
+            if (lm && lm[wIdx] && lm[eIdx] && lm[sIdx]) {
               const elbow = angleDeg(lm[sIdx], lm[eIdx], lm[wIdx]);
-              const knee = angleDeg(lm[hIdx], lm[kIdx], lm[aIdx]);
-              const torsoH = Math.max(0.08, Math.abs(lm[hIdx].y - lm[sIdx].y));
+              const hasLegs = Boolean(lm[hIdx] && lm[kIdx] && lm[aIdx]);
+              const knee = hasLegs ? angleDeg(lm[hIdx], lm[kIdx], lm[aIdx]) : 132;
+              const hipX = lm[hIdx]?.x ?? lm[sIdx].x;
+              const torsoH = lm[hIdx]
+                ? Math.max(0.08, Math.abs(lm[hIdx].y - lm[sIdx].y))
+                : 0.24;
               const wristY = lm[wIdx].y;
               const shoulderY = lm[sIdx].y;
 
               setLiveElbowDeg(Math.round(elbow));
               drawSkeletonOverlay(ctx, w, h, lm, hand, { joint: lm[eIdx], deg: elbow });
 
-              const isWristHigh = wristY < shoulderY - 0.04 * torsoH;
+              const isWristAboveShoulder = wristY < shoulderY;
 
               if (!inShotRise) {
-                // Track pre-shot dip & set point while preparing
-                if (knee < minKneeRecent) {
+                if (hasLegs && knee < minKneeRecent) {
                   minKneeRecent = knee;
-                  dipHipX = lm[hIdx].x;
+                  dipHipX = hipX;
                 }
-                if (elbow < minElbowRecent && wristY < lm[hIdx].y) {
+                if (elbow < minElbowRecent && wristY < shoulderY + torsoH * 0.8) {
                   minElbowRecent = elbow;
                   const midX = (lm[sIdx].x + lm[wIdx].x) / 2;
                   flareAtSet = (Math.abs(lm[eIdx].x - midX) / torsoH) * 100;
                 }
 
-                // Gently decay rolling mins if user stands still for a while
-                minKneeRecent = Math.min(175, minKneeRecent + 0.6);
-                minElbowRecent = Math.min(175, minElbowRecent + 0.8);
+                minKneeRecent = Math.min(175, minKneeRecent + 0.35);
+                minElbowRecent = Math.min(175, minElbowRecent + 0.45);
 
-                // Enter shot rise once wrist clears above shoulder with cooldown
-                if (isWristHigh && now - lastShotMs > 1600) {
-                  inShotRise = true;
-                  peakWristY = wristY;
-                  peakExtDeg = elbow;
-                  peakAboveHead = wristY < lm[LM.nose].y;
-                  peakHipX = lm[hIdx].x;
-                  peakTorsoH = torsoH;
-                  peakSnapshotUrl = undefined;
+                if (isWristAboveShoulder && now - lastShotMs > 900) {
+                  highFrames += 1;
+                  if (highFrames >= 2) {
+                    inShotRise = true;
+                    peakWristY = wristY;
+                    peakShoulderY = shoulderY;
+                    peakExtDeg = elbow;
+                    peakAboveHead = lm[LM.nose] ? wristY < lm[LM.nose].y : true;
+                    peakHipX = hipX;
+                    peakTorsoH = torsoH;
+                    peakSnapshotUrl = undefined;
+                  }
+                } else {
+                  highFrames = 0;
                 }
               } else {
                 // Track peak release frame during upward extension
                 if (wristY <= peakWristY || elbow > peakExtDeg) {
                   if (wristY < peakWristY) {
                     peakWristY = wristY;
-                    peakAboveHead = wristY < lm[LM.nose].y;
+                    peakShoulderY = shoulderY;
+                    peakAboveHead = lm[LM.nose] ? wristY < lm[LM.nose].y : true;
                   }
                   if (elbow > peakExtDeg) peakExtDeg = elbow;
-                  peakHipX = lm[hIdx].x;
+                  peakHipX = hipX;
                   peakTorsoH = torsoH;
 
-                  // Capture lightweight snapshot at peak release
                   const sw = Math.min(360, w);
                   const sh = Math.round((h / w) * sw);
                   snapCanvas.width = sw;
@@ -274,14 +284,19 @@ export function FormCheckView({
                   }
                 }
 
-                // Finish rep once wrist drops back below shoulder
-                if (!isWristHigh) {
+                // Complete rep once wrist drops below shoulder OR drops clearly from peak
+                const droppedFromPeak = wristY > peakWristY + peakTorsoH * 0.35;
+                if (!isWristAboveShoulder || droppedFromPeak) {
                   inShotRise = false;
-                  if (peakExtDeg >= 120) {
+                  highFrames = 0;
+                  const peakRise = peakShoulderY - peakWristY;
+                  // 95° floor handles 2D front-view foreshortening while ignoring waist dribbling
+                  if (peakRise >= peakTorsoH * 0.14 && peakExtDeg >= 95) {
                     lastShotMs = now;
                     const hipDriftPct = (Math.abs(peakHipX - dipHipX) / peakTorsoH) * 100;
-                    const setElbow = minElbowRecent < 165 ? minElbowRecent : Math.max(75, peakExtDeg - 65);
-                    const dipKnee = minKneeRecent < 170 ? minKneeRecent : 145;
+                    const setElbow =
+                      minElbowRecent < 165 ? minElbowRecent : Math.max(78, peakExtDeg - 60);
+                    const dipKnee = minKneeRecent < 170 ? minKneeRecent : 135;
 
                     const shotScored = scoreShootingMetrics({
                       setElbowDeg: setElbow,
@@ -314,7 +329,6 @@ export function FormCheckView({
                     setTimeout(() => setLastShotFlash(null), 1600);
                   }
 
-                  // Reset rolling dip/set trackers for next rep
                   minKneeRecent = 175;
                   minElbowRecent = 175;
                   flareAtSet = 0;
