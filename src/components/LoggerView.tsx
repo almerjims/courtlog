@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Pause, Play, RotateCcw, Save, Square, X } from 'lucide-react';
+import { Calendar, Pause, Play, RotateCcw, Save, Square, Trash2, X } from 'lucide-react';
 import { computeSessionSummary, formatClock, formatPct, formatTimeOfDay } from '../lib/stats.ts';
 import {
   MOOD_TAGS,
@@ -27,7 +27,7 @@ interface LoggerViewProps {
   onSwitchTemplate: (templateId: string) => void;
   onResetDraft: () => void;
   onSaveSession: () => { ok: boolean; error?: string };
-  onOpenWorkouts: () => void;
+  onOpenWorkouts: (pickFirst?: boolean) => void;
 }
 
 function getGoalMessage(pct: number, makes: number): string {
@@ -45,10 +45,10 @@ export function LoggerView({
   editingSessionId,
   timer,
   elapsedSeconds,
-  onStartTimer,
+  onStartTimer: _onStartTimer,
   onPauseTimer,
   onResumeTimer,
-  onResetTimer,
+  onResetTimer: _onResetTimer,
   onDateChange,
   onMakesOnlyChange,
   onToggleMood,
@@ -62,6 +62,7 @@ export function LoggerView({
     null,
   );
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const summary = useMemo(
     () => computeSessionSummary(draft, activeTemplate),
@@ -216,10 +217,7 @@ export function LoggerView({
             <div className="mt-5 flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  onStartTimer();
-                  onOpenWorkouts();
-                }}
+                onClick={() => onOpenWorkouts(true)}
                 className="btn-tactile bball-surface flex-[3] min-h-[52px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-bold tracking-wide"
               >
                 <Play className="h-4 w-4 fill-current shrink-0" aria-hidden="true" />
@@ -228,7 +226,7 @@ export function LoggerView({
 
               <button
                 type="button"
-                onClick={onOpenWorkouts}
+                onClick={() => onOpenWorkouts(true)}
                 className="btn-tactile flex-1 min-h-[52px] min-w-[96px] flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white whitespace-nowrap"
               >
                 Manual log
@@ -290,16 +288,40 @@ export function LoggerView({
                   <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   <span>End &amp; Save</span>
                 </button>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={onResetTimer}
-                  title="Discard timer (keep shots)"
-                  aria-label="Discard timer"
-                  className="btn-tactile flex h-[46px] w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-white"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
+              <div className="flex items-center justify-end border-t border-[var(--border-subtle)] pt-2.5">
+                {confirmDiscard ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-[var(--text-muted)]">Discard this workout?</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onResetDraft();
+                        setConfirmDiscard(false);
+                      }}
+                      className="btn-tactile min-h-[34px] rounded-full bg-[var(--miss-solid)] px-3.5 text-xs font-bold text-white"
+                    >
+                      Yes, Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDiscard(false)}
+                      className="btn-tactile min-h-[34px] rounded-full border border-[var(--border-subtle)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDiscard(true)}
+                    className="btn-tactile inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-bg)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Delete Workout</span>
+                  </button>
+                )}
               </div>
             </div>
           )
@@ -307,7 +329,7 @@ export function LoggerView({
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={onOpenWorkouts}
+              onClick={() => onOpenWorkouts(false)}
               className="btn-tactile bball-surface flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold"
             >
               <span>Edit Shots</span>
@@ -342,7 +364,7 @@ export function LoggerView({
           <h2 className="text-sm font-bold text-white">Workout Breakdown</h2>
           <button
             type="button"
-            onClick={onOpenWorkouts}
+            onClick={() => onOpenWorkouts(false)}
             className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
           >
             Edit all →
@@ -357,7 +379,7 @@ export function LoggerView({
               <button
                 key={block.id}
                 type="button"
-                onClick={onOpenWorkouts}
+                onClick={() => onOpenWorkouts(false)}
                 className="flex w-full items-center justify-between py-3 text-left text-sm hover:opacity-80 transition-opacity"
               >
                 <span className="font-medium text-[var(--text-secondary)]">{block.name}</span>

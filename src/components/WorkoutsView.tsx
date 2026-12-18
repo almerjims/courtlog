@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Pause, Play, Save, Square } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Pause, Play, Save, Square, Trash2 } from 'lucide-react';
 import {
   calcPct,
   computeSessionSummary,
@@ -22,6 +22,7 @@ interface WorkoutsViewProps {
   showRoutinePicker: boolean;
   onChooseRoutine: (templateId: string, withTimer: boolean) => void;
   onBackToPicker: () => void;
+  onDiscardWorkout: () => void;
   onStartTimer: () => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
@@ -41,6 +42,7 @@ export function WorkoutsView({
   showRoutinePicker,
   onChooseRoutine,
   onBackToPicker,
+  onDiscardWorkout,
   onStartTimer,
   onPauseTimer,
   onResumeTimer,
@@ -49,6 +51,7 @@ export function WorkoutsView({
   onSaveSession,
 }: WorkoutsViewProps) {
   const [collapsedBlocks, setCollapsedBlocks] = useState<Record<string, boolean>>({});
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
   );
@@ -225,6 +228,41 @@ export function WorkoutsView({
             />
             <span>Makes only</span>
           </label>
+
+          {!editingSessionId && (timer.status !== 'idle' || summary.grandTotal.makes > 0 || summary.grandTotal.attempts > 0) && (
+            confirmDiscard ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDiscardWorkout();
+                    setConfirmDiscard(false);
+                  }}
+                  className="btn-tactile rounded-xl bg-[var(--miss-solid)] px-3 py-2 text-xs font-bold text-white"
+                >
+                  Confirm Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(false)}
+                  className="btn-tactile rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDiscard(true)}
+                aria-label="Delete active workout"
+                title="Delete workout"
+                className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3 py-2 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-solid)]/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete</span>
+              </button>
+            )
+          )}
         </div>
       </div>
 

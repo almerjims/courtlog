@@ -117,8 +117,8 @@ export default function App() {
             onSwitchTemplate={store.switchDraftTemplate}
             onResetDraft={store.resetDraft}
             onSaveSession={store.saveCurrentSession}
-            onOpenWorkouts={() => {
-              setRoutinePicked(true);
+            onOpenWorkouts={(pickFirst = false) => {
+              setRoutinePicked(!pickFirst);
               setTab('workouts');
             }}
           />
@@ -144,6 +144,10 @@ export default function App() {
               setRoutinePicked(true);
             }}
             onBackToPicker={() => setRoutinePicked(false)}
+            onDiscardWorkout={() => {
+              store.resetDraft();
+              setRoutinePicked(false);
+            }}
             onStartTimer={store.startTimer}
             onPauseTimer={store.pauseTimer}
             onResumeTimer={store.resumeTimer}
