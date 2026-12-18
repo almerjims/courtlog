@@ -58,17 +58,19 @@ export function HistoryView({
   const getTemplate = (id: string) => templates.find((t) => t.id === id) ?? templates[0];
 
   const heatmapDays = useMemo(() => {
-    const makesByDate = new Map<string, { makes: number; sessionId: string }>();
+    const byDate = new Map<string, { makes: number; target: number; sessionId: string }>();
     for (const s of sessions) {
-      const m = Object.values(s.drills).reduce((sum, d) => sum + d.makes, 0);
-      const cur = makesByDate.get(s.date);
-      makesByDate.set(s.date, {
-        makes: (cur?.makes ?? 0) + m,
+      const tpl = templates.find((t) => t.id === s.templateId) ?? templates[0];
+      const sum = computeSessionSummary(s, tpl);
+      const cur = byDate.get(s.date);
+      byDate.set(s.date, {
+        makes: (cur?.makes ?? 0) + sum.grandTotal.makes,
+        target: Math.max(cur?.target ?? 0, sum.grandTotal.targetMakes),
         sessionId: cur?.sessionId ?? s.id,
       });
     }
 
-    const days: { date: string; makes: number; sessionId?: string }[] = [];
+    const days: { date: string; makes: number; target: number; sessionId?: string }[] = [];
     const end = new Date(`${todayISO()}T00:00:00`);
     for (let i = 83; i >= 0; i--) {
       const d = new Date(end);
@@ -76,11 +78,26 @@ export function HistoryView({
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
         d.getDate(),
       ).padStart(2, '0')}`;
-      const hit = makesByDate.get(iso);
-      days.push({ date: iso, makes: hit?.makes ?? 0, sessionId: hit?.sessionId });
+      const hit = byDate.get(iso);
+      days.push({
+        date: iso,
+        makes: hit?.makes ?? 0,
+        target: hit?.target ?? 0,
+        sessionId: hit?.sessionId,
+      });
     }
     return days;
-  }, [sessions]);
+  }, [sessions, templates]);
+
+  const goalsHitCount = useMemo(
+    () =>
+      sessions.filter((s) => {
+        const tpl = templates.find((t) => t.id === s.templateId) ?? templates[0];
+        const sum = computeSessionSummary(s, tpl);
+        return sum.grandTotal.targetMakes > 0 && sum.grandTotal.makes >= sum.grandTotal.targetMakes;
+      }).length,
+    [sessions, templates],
+  );
 
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
   const selectedTemplate = selectedSession ? getTemplate(selectedSession.templateId) : null;
@@ -125,13 +142,9 @@ export function HistoryView({
         />
         <MetricTile
           icon={<Check className="h-5 w-5 text-[#F59E0B]" aria-hidden="true" />}
-          label="Full 200s"
-          value={String(
-            sessions.filter(
-              (s) => Object.values(s.drills).reduce((acc, d) => acc + d.makes, 0) >= 200,
-            ).length,
-          )}
-          sub="completed"
+          label="Goals Hit"
+          value={String(goalsHitCount)}
+          sub="routines finished"
         />
       </section>
 
@@ -148,19 +161,20 @@ export function HistoryView({
             <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/35" />
             <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/70" />
             <span className="h-3.5 w-3.5 rounded-md bball-surface" />
-            <span>200+</span>
+            <span>Goal</span>
           </div>
         </div>
 
         <div className="overflow-x-auto pb-1">
           <div className="grid grid-flow-col grid-rows-7 gap-1.5 w-max sm:w-full sm:grid-cols-12">
             {heatmapDays.map((day) => {
+              const ratio = day.target > 0 ? day.makes / day.target : 0;
               const tone =
                 day.makes === 0
                   ? 'bg-[var(--bg-well)] border-[var(--border-subtle)]'
-                  : day.makes < 100
+                  : ratio < 0.5
                     ? 'bg-[#FF6B2B]/35 border-[#FF6B2B]/40'
-                    : day.makes < 200
+                    : ratio < 1
                       ? 'bg-[#FF6B2B]/70 border-[#FF6B2B]/75'
                       : 'bball-surface border-[#FF9457]/70';
               return (
