@@ -1,20 +1,26 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Save } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Pause, Play, Save, Square } from 'lucide-react';
 import {
   calcPct,
   computeSessionSummary,
   drillDelta,
   findPreviousSession,
+  formatClock,
   formatDelta,
   formatPct,
 } from '../lib/stats.ts';
-import type { DrillLog, WorkoutSession, WorkoutTemplate } from '../types.ts';
+import type { DrillLog, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
 interface WorkoutsViewProps {
   draft: WorkoutSession;
   activeTemplate: WorkoutTemplate;
   sessions: WorkoutSession[];
   editingSessionId: string | null;
+  timer: WorkoutTimerState;
+  elapsedSeconds: number;
+  onStartTimer: () => void;
+  onPauseTimer: () => void;
+  onResumeTimer: () => void;
   onUpdateDrillLog: (drillId: string, updater: (prev: DrillLog) => DrillLog) => void;
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onSaveSession: () => { ok: boolean; error?: string };
@@ -25,6 +31,11 @@ export function WorkoutsView({
   activeTemplate,
   sessions,
   editingSessionId,
+  timer,
+  elapsedSeconds,
+  onStartTimer,
+  onPauseTimer,
+  onResumeTimer,
   onUpdateDrillLog,
   onMakesOnlyChange,
   onSaveSession,
@@ -69,24 +80,60 @@ export function WorkoutsView({
 
   return (
     <div className="space-y-4 pb-44 lg:pb-28">
-      {/* Minimalist Top Bar */}
+      {/* Minimalist Top Bar + Live Timer Pill */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
-          <h2 className="text-lg font-extrabold text-white">Workouts</h2>
+          <h2 className="text-xl font-bold uppercase tracking-wide text-white">Workouts</h2>
           <p className="text-xs text-[var(--text-muted)] tabular">
-            {draft.date} · Type your made &amp; total shots
+            {draft.date} · {timer.status === 'idle' ? 'Quick Log (no timer)' : 'Timer active'}
           </p>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">
-          <input
-            type="checkbox"
-            checked={draft.makesOnly}
-            onChange={(e) => onMakesOnlyChange(e.target.checked)}
-            className="h-3.5 w-3.5 accent-[var(--accent-primary)] rounded"
-          />
-          <span>Makes only</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {!editingSessionId && (
+            timer.status === 'idle' ? (
+              <button
+                type="button"
+                onClick={onStartTimer}
+                className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
+              >
+                <Play className="h-3.5 w-3.5 text-[var(--accent-primary)] fill-current" aria-hidden="true" />
+                <span>Start Timer</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={timer.status === 'running' ? onPauseTimer : onResumeTimer}
+                className="btn-tactile flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-white tabular"
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    timer.status === 'running'
+                      ? 'bg-[var(--make-solid)] animate-pulse'
+                      : 'bg-[#F59E0B]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{formatClock(elapsedSeconds)}</span>
+                {timer.status === 'running' ? (
+                  <Pause className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 text-[var(--make-text)] fill-current" aria-hidden="true" />
+                )}
+              </button>
+            )
+          )}
+
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={draft.makesOnly}
+              onChange={(e) => onMakesOnlyChange(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--accent-primary)] rounded"
+            />
+            <span>Makes only</span>
+          </label>
+        </div>
       </div>
 
       {/* Minimalist Drill Sections */}
@@ -301,8 +348,17 @@ export function WorkoutsView({
             onClick={handleSave}
             className="btn-tactile bball-surface flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-5 text-sm font-bold"
           >
-            <Save className="h-4 w-4" aria-hidden="true" />
-            <span>{editingSessionId ? 'Update' : 'Save Workout'}</span>
+            {!editingSessionId && timer.status !== 'idle' ? (
+              <>
+                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>End &amp; Save</span>
+              </>
+            ) : (
+              <>
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>{editingSessionId ? 'Update' : 'Save Workout'}</span>
+              </>
+            )}
           </button>
         </div>
       </div>

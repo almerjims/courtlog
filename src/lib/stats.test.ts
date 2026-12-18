@@ -6,6 +6,8 @@ import {
   computeSessionSummary,
   computeStreaks,
   drillDelta,
+  formatClock,
+  formatDurationShort,
 } from './stats.ts';
 import { createEmptyDraft, parseBackupJSON } from './storage.ts';
 
@@ -79,5 +81,11 @@ assert.throws(
     ),
   /attempts cannot be less than makes/,
 );
+
+// 7. Timer formatting checks
+assert.equal(formatClock(65), '01:05');
+assert.equal(formatClock(3661), '1:01:01');
+assert.equal(formatDurationShort(2535), '42m 15s');
+assert.equal(formatDurationShort(null), '');
 
 console.log('All CourtLog stats & storage self-checks passed.');

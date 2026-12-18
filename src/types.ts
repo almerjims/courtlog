@@ -50,8 +50,18 @@ export interface WorkoutSession {
   moodTags: MoodTag[];
   notes: string;
   makesOnly: boolean;
+  startedAt?: number | null;
+  endedAt?: number | null;
+  durationSeconds?: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface WorkoutTimerState {
+  status: 'idle' | 'running' | 'paused';
+  startedAt: number | null;
+  resumedAt: number | null;
+  accumulatedMs: number;
 }
 
 export type NavTab = 'logger' | 'workouts' | 'history' | 'analytics' | 'templates';

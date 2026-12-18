@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Check,
+  Clock,
   Copy,
   Flame,
   Pencil,
@@ -17,7 +18,9 @@ import {
   drillDelta,
   findPreviousSession,
   formatDelta,
+  formatDurationShort,
   formatPct,
+  formatTimeOfDay,
   todayISO,
 } from '../lib/stats.ts';
 import type { WorkoutSession, WorkoutTemplate } from '../types.ts';
@@ -218,9 +221,17 @@ export function HistoryView({
                           {session.templateName}
                         </span>
                       </div>
-                      <div className="mt-1 text-sm text-[var(--text-secondary)] tabular">
-                        <strong className="text-white">{sum.grandTotal.makes}</strong> made
-                        {!session.makesOnly && ` out of ${sum.grandTotal.attempts} shots`}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--text-secondary)] tabular">
+                        <span>
+                          <strong className="text-white">{sum.grandTotal.makes}</strong> made
+                          {!session.makesOnly && ` out of ${sum.grandTotal.attempts} shots`}
+                        </span>
+                        {session.durationSeconds && session.durationSeconds > 0 && (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)]">
+                            <Clock className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+                            {formatDurationShort(session.durationSeconds)}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -286,6 +297,15 @@ export function HistoryView({
                 </h3>
                 <p className="text-xs text-[var(--text-muted)]">
                   {selectedSession.templateName}
+                  {selectedSession.durationSeconds && selectedSession.durationSeconds > 0
+                    ? ` · ${formatDurationShort(selectedSession.durationSeconds)}${
+                        selectedSession.startedAt && selectedSession.endedAt
+                          ? ` (${formatTimeOfDay(selectedSession.startedAt)} – ${formatTimeOfDay(
+                              selectedSession.endedAt,
+                            )})`
+                          : ''
+                      }`
+                    : ''}
                   {selectedPrev ? ` · Compared to ${selectedPrev.date}` : ''}
                 </p>
               </div>

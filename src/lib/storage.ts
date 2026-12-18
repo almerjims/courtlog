@@ -1,12 +1,32 @@
 import { DEFAULT_TEMPLATE } from '../data/defaultTemplate.ts';
-import type { DrillLog, WorkoutSession, WorkoutTemplate } from '../types.ts';
+import type { DrillLog, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 import { todayISO } from './stats.ts';
 
 const KEYS = {
   sessions: 'courtlog_sessions_v1',
   templates: 'courtlog_templates_v1',
   draft: 'courtlog_draft_v1',
+  timer: 'courtlog_timer_v1',
 } as const;
+
+export const IDLE_TIMER: WorkoutTimerState = {
+  status: 'idle',
+  startedAt: null,
+  resumedAt: null,
+  accumulatedMs: 0,
+};
+
+export function loadTimer(): WorkoutTimerState {
+  const saved = safeParse<WorkoutTimerState | null>(localStorage.getItem(KEYS.timer), null);
+  if (saved && (saved.status === 'idle' || saved.status === 'running' || saved.status === 'paused')) {
+    return saved;
+  }
+  return IDLE_TIMER;
+}
+
+export function saveTimer(timer: WorkoutTimerState): void {
+  localStorage.setItem(KEYS.timer, JSON.stringify(timer));
+}
 
 export interface BackupPayload {
   version: 1;

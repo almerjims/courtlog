@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_TEMPLATE } from '../data/defaultTemplate.ts';
 import {
+  IDLE_TIMER,
   createEmptyDraft,
   loadDraft,
   loadSessions,
   loadTemplates,
+  loadTimer,
   parseBackupJSON,
   saveDraft,
   saveSessions,
   saveTemplates,
+  saveTimer,
 } from '../lib/storage.ts';
 import { todayISO } from '../lib/stats.ts';
-import type { DrillLog, MoodTag, WorkoutSession, WorkoutTemplate } from '../types.ts';
+import type {
+  DrillLog,
+  MoodTag,
+  WorkoutSession,
+  WorkoutTemplate,
+  WorkoutTimerState,
+} from '../types.ts';
 
 export function useTrackerStore() {
   const [templates, setTemplates] = useState<WorkoutTemplate[]>(() => loadTemplates());
@@ -21,11 +30,72 @@ export function useTrackerStore() {
     return loadDraft(t[0] ?? DEFAULT_TEMPLATE);
   });
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [timer, setTimer] = useState<WorkoutTimerState>(() => loadTimer());
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   // Auto-save active draft on every change for zero data loss on refresh
   useEffect(() => {
     saveDraft(draft);
   }, [draft]);
+
+  useEffect(() => {
+    saveTimer(timer);
+  }, [timer]);
+
+  useEffect(() => {
+    if (timer.status !== 'running') return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [timer.status]);
+
+  const elapsedSeconds = Math.floor(
+    (timer.accumulatedMs +
+      (timer.status === 'running' && timer.resumedAt ? Math.max(0, nowTick - timer.resumedAt) : 0)) /
+      1000,
+  );
+
+  const startTimer = useCallback(() => {
+    const now = Date.now();
+    setNowTick(now);
+    setTimer({
+      status: 'running',
+      startedAt: now,
+      resumedAt: now,
+      accumulatedMs: 0,
+    });
+  }, []);
+
+  const pauseTimer = useCallback(() => {
+    const now = Date.now();
+    setTimer((prev) => {
+      if (prev.status !== 'running') return prev;
+      const added = prev.resumedAt ? Math.max(0, now - prev.resumedAt) : 0;
+      return {
+        ...prev,
+        status: 'paused',
+        resumedAt: null,
+        accumulatedMs: prev.accumulatedMs + added,
+      };
+    });
+  }, []);
+
+  const resumeTimer = useCallback(() => {
+    const now = Date.now();
+    setNowTick(now);
+    setTimer((prev) => {
+      if (prev.status !== 'paused') return prev;
+      return {
+        ...prev,
+        status: 'running',
+        resumedAt: now,
+      };
+    });
+  }, []);
+
+  const resetTimer = useCallback(() => {
+    setTimer(IDLE_TIMER);
+  }, []);
 
   useEffect(() => {
     saveSessions(sessions);
@@ -155,6 +225,7 @@ export function useTrackerStore() {
 
   const resetDraft = useCallback(() => {
     setEditingSessionId(null);
+    setTimer(IDLE_TIMER);
     setDraft(createEmptyDraft(activeTemplate, todayISO()));
   }, [activeTemplate]);
 
@@ -179,10 +250,26 @@ export function useTrackerStore() {
     }
 
     const now = Date.now();
+    let startedAt = draft.startedAt ?? null;
+    let endedAt = draft.endedAt ?? null;
+    let durationSeconds = draft.durationSeconds ?? null;
+
+    if (!editingSessionId && timer.status !== 'idle') {
+      const finalMs =
+        timer.accumulatedMs +
+        (timer.status === 'running' && timer.resumedAt ? Math.max(0, now - timer.resumedAt) : 0);
+      startedAt = timer.startedAt;
+      endedAt = now;
+      durationSeconds = Math.max(1, Math.round(finalMs / 1000));
+    }
+
     const sessionToSave: WorkoutSession = {
       ...draft,
       id: editingSessionId ?? `sess-${now}`,
       templateName: activeTemplate.name,
+      startedAt,
+      endedAt,
+      durationSeconds,
       createdAt: editingSessionId ? draft.createdAt : now,
       updatedAt: now,
     };
@@ -195,9 +282,10 @@ export function useTrackerStore() {
     });
 
     setEditingSessionId(null);
+    setTimer(IDLE_TIMER);
     setDraft(createEmptyDraft(activeTemplate, todayISO()));
     return { ok: true };
-  }, [draft, editingSessionId, activeTemplate]);
+  }, [draft, editingSessionId, activeTemplate, timer]);
 
   const startEditingSession = useCallback((session: WorkoutSession) => {
     setEditingSessionId(session.id);
@@ -272,6 +360,12 @@ export function useTrackerStore() {
     draft,
     activeTemplate,
     editingSessionId,
+    timer,
+    elapsedSeconds,
+    startTimer,
+    pauseTimer,
+    resumeTimer,
+    resetTimer,
     updateDrillLog,
     recordMake,
     recordMiss,

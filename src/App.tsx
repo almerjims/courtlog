@@ -83,6 +83,12 @@ export default function App() {
             activeTemplate={store.activeTemplate}
             templates={store.templates}
             editingSessionId={store.editingSessionId}
+            timer={store.timer}
+            elapsedSeconds={store.elapsedSeconds}
+            onStartTimer={store.startTimer}
+            onPauseTimer={store.pauseTimer}
+            onResumeTimer={store.resumeTimer}
+            onResetTimer={store.resetTimer}
             onDateChange={store.setDraftDate}
             onMakesOnlyChange={store.setDraftMakesOnly}
             onToggleMood={store.toggleMoodTag}
@@ -100,6 +106,11 @@ export default function App() {
             activeTemplate={store.activeTemplate}
             sessions={store.sessions}
             editingSessionId={store.editingSessionId}
+            timer={store.timer}
+            elapsedSeconds={store.elapsedSeconds}
+            onStartTimer={store.startTimer}
+            onPauseTimer={store.pauseTimer}
+            onResumeTimer={store.resumeTimer}
             onUpdateDrillLog={store.updateDrillLog}
             onMakesOnlyChange={store.setDraftMakesOnly}
             onSaveSession={store.saveCurrentSession}

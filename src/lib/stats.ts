@@ -29,6 +29,33 @@ export function formatDelta(delta: number | null): string {
   return `${sign}${delta.toFixed(1)}%`;
 }
 
+export function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatDurationShort(totalSeconds: number | null | undefined): string {
+  if (!totalSeconds || totalSeconds <= 0) return '';
+  const s = Math.floor(totalSeconds);
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+export function formatTimeOfDay(ms: number | null | undefined): string {
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 export function flattenDrills(template: WorkoutTemplate): TemplateDrill[] {
   return template.blocks.flatMap((b) => b.drills);
 }
@@ -298,6 +325,14 @@ export function buildTextSummary(
       session.makesOnly ? '' : `/${summary.jumpShots.attempts} (${formatPct(summary.jumpShots.pct)})`
     } | Mid: ${formatPct(summary.midRange.pct)} | 3PT: ${formatPct(summary.threePoint.pct)}`,
   );
+
+  if (session.durationSeconds && session.durationSeconds > 0) {
+    const windowStr =
+      session.startedAt && session.endedAt
+        ? ` (${formatTimeOfDay(session.startedAt)} – ${formatTimeOfDay(session.endedAt)})`
+        : '';
+    lines.push(`Duration: ${formatDurationShort(session.durationSeconds)}${windowStr}`);
+  }
 
   if (session.moodTags.length > 0) {
     lines.push(`Feel: ${session.moodTags.join(', ')}`);
