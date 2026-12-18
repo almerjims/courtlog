@@ -36,12 +36,42 @@ export interface SavedFormCheck {
   score: number;
   hand: ShootingHand;
   angle: CameraAngle;
+  shotCount?: number;
   summary: { label: string; valueText: string; status: MetricStatus }[];
   topFix: string;
   createdAt: number;
 }
 
-interface Landmark2D {
+export interface LiveShotSample {
+  shotNumber: number;
+  timestampMs: number;
+  score: number;
+  setElbowDeg: number;
+  releaseExtDeg: number;
+  dipKneeDeg: number;
+  releaseAboveHead: boolean;
+  hipDriftPct: number;
+  elbowFlarePct: number;
+  topIssue: string | null;
+  snapshotUrl?: string;
+}
+
+export interface LiveSetAssessment {
+  shotCount: number;
+  avgScore: number;
+  hand: ShootingHand;
+  angle: CameraAngle;
+  metrics: FormMetric[];
+  strengths: string[];
+  improvements: { tip: string; drill?: string }[];
+  fatigueNote: string | null;
+  shots: LiveShotSample[];
+  bestShot: LiveShotSample | null;
+  worstShot: LiveShotSample | null;
+  analyzedAt: number;
+}
+
+export interface Landmark2D {
   x: number;
   y: number;
   visibility?: number;
@@ -200,8 +230,106 @@ export function scoreShootingMetrics(raw: RawBiomechanics): {
   return { score, metrics, strengths, improvements };
 }
 
+export function assessLiveSet(
+  shots: LiveShotSample[],
+  hand: ShootingHand,
+  angle: CameraAngle,
+): LiveSetAssessment {
+  if (shots.length === 0) {
+    return {
+      shotCount: 0,
+      avgScore: 0,
+      hand,
+      angle,
+      metrics: [],
+      strengths: [],
+      improvements: [
+        {
+          tip: 'No full shots were detected. Make sure your whole body (head to knees) is visible in the frame while shooting.',
+        },
+      ],
+      fatigueNote: null,
+      shots: [],
+      bestShot: null,
+      worstShot: null,
+      analyzedAt: Date.now(),
+    };
+  }
+
+  const avg = (fn: (s: LiveShotSample) => number) =>
+    shots.reduce((sum, s) => sum + fn(s), 0) / shots.length;
+
+  const highReleaseRate = shots.filter((s) => s.releaseAboveHead).length / shots.length;
+
+  const scored = scoreShootingMetrics({
+    setElbowDeg: avg((s) => s.setElbowDeg),
+    releaseExtDeg: avg((s) => s.releaseExtDeg),
+    dipKneeDeg: avg((s) => s.dipKneeDeg),
+    releaseAboveHead: highReleaseRate >= 0.6,
+    hipDriftPct: avg((s) => s.hipDriftPct),
+    elbowFlarePct: avg((s) => s.elbowFlarePct),
+    angle,
+  });
+
+  // Detect late-set fatigue / form breakdown when 4+ shots were tracked
+  let fatigueNote: string | null = null;
+  if (shots.length >= 4) {
+    const mid = Math.floor(shots.length / 2);
+    const early = shots.slice(0, mid);
+    const late = shots.slice(mid);
+    const earlyScore = early.reduce((a, b) => a + b.score, 0) / early.length;
+    const lateScore = late.reduce((a, b) => a + b.score, 0) / late.length;
+    const earlyExt = early.reduce((a, b) => a + b.releaseExtDeg, 0) / early.length;
+    const lateExt = late.reduce((a, b) => a + b.releaseExtDeg, 0) / late.length;
+    const earlyKnee = early.reduce((a, b) => a + b.dipKneeDeg, 0) / early.length;
+    const lateKnee = late.reduce((a, b) => a + b.dipKneeDeg, 0) / late.length;
+
+    if (lateScore <= earlyScore - 8) {
+      if (earlyExt - lateExt >= 8) {
+        fatigueNote = `Form dropped late in the set (shots ${mid + 1}–${shots.length}): your follow-through shortened by ${Math.round(
+          earlyExt - lateExt,
+        )}° as you tired.`;
+      } else if (lateKnee - earlyKnee >= 8) {
+        fatigueNote = `Fatigue check (shots ${mid + 1}–${shots.length}): your legs got stiffer late in the set—keep bending your knees on the final reps.`;
+      } else {
+        fatigueNote = `Your form score slipped from ${Math.round(earlyScore)} early to ${Math.round(
+          lateScore,
+        )} on the last ${late.length} shots—slow your breath between reps.`;
+      }
+    } else if (lateScore >= earlyScore + 6) {
+      fatigueNote = `Strong finish! Your form got sharper as the set went on (${Math.round(
+        earlyScore,
+      )} → ${Math.round(lateScore)}).`;
+    }
+  }
+
+  let bestShot = shots[0];
+  let worstShot = shots[0];
+  for (const s of shots) {
+    if (s.score > bestShot.score) bestShot = s;
+    if (s.score < worstShot.score) worstShot = s;
+  }
+
+  const avgScore = Math.round(avg((s) => s.score));
+
+  return {
+    shotCount: shots.length,
+    avgScore,
+    hand,
+    angle,
+    metrics: scored.metrics,
+    strengths: scored.strengths,
+    improvements: scored.improvements,
+    fatigueNote,
+    shots,
+    bestShot,
+    worstShot,
+    analyzedAt: Date.now(),
+  };
+}
+
 // MediaPipe Pose landmark indices
-const LM = {
+export const LM = {
   nose: 0,
   lShoulder: 11,
   rShoulder: 12,
@@ -217,10 +345,11 @@ const LM = {
   rAnkle: 28,
 } as const;
 
-let cachedLandmarker: unknown = null;
+let cachedImageLandmarker: unknown = null;
+let cachedVideoLandmarker: unknown = null;
 
 async function getPoseLandmarker() {
-  if (cachedLandmarker) return cachedLandmarker as {
+  if (cachedImageLandmarker) return cachedImageLandmarker as {
     detect: (image: HTMLCanvasElement) => { landmarks: Landmark2D[][] };
   };
 
@@ -237,11 +366,35 @@ async function getPoseLandmarker() {
     runningMode: 'IMAGE',
     numPoses: 1,
   });
-  cachedLandmarker = landmarker;
+  cachedImageLandmarker = landmarker;
   return landmarker;
 }
 
-function drawSkeletonOverlay(
+export async function getLivePoseLandmarker() {
+  if (cachedVideoLandmarker) {
+    return cachedVideoLandmarker as {
+      detectForVideo: (video: HTMLVideoElement, timestampMs: number) => { landmarks: Landmark2D[][] };
+    };
+  }
+
+  const vision = await import('@mediapipe/tasks-vision');
+  const fileset = await vision.FilesetResolver.forVisionTasks(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm',
+  );
+  const landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+    baseOptions: {
+      modelAssetPath:
+        'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+      delegate: 'GPU',
+    },
+    runningMode: 'VIDEO',
+    numPoses: 1,
+  });
+  cachedVideoLandmarker = landmarker;
+  return landmarker;
+}
+
+export function drawSkeletonOverlay(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,

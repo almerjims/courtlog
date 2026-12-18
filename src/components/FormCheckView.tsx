@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -6,14 +6,25 @@ import {
   Check,
   Pause,
   Play,
+  RefreshCw,
   Save,
+  Square,
   Trash2,
   Upload,
+  Video,
 } from 'lucide-react';
 import {
+  LM,
   analyzeShootingVideo,
+  angleDeg,
+  assessLiveSet,
+  drawSkeletonOverlay,
+  getLivePoseLandmarker,
+  scoreShootingMetrics,
   type CameraAngle,
   type FormAnalysisResult,
+  type LiveSetAssessment,
+  type LiveShotSample,
   type PhaseSnapshot,
   type SavedFormCheck,
   type ShootingHand,
@@ -35,13 +46,14 @@ function loadSavedChecks(): SavedFormCheck[] {
 }
 
 interface FormCheckViewProps {
-  /** Shown when opened mid-workout so the user can return without losing progress */
   returnToWorkout?: () => void;
   timer?: WorkoutTimerState;
   elapsedSeconds?: number;
   onPauseTimer?: () => void;
   onResumeTimer?: () => void;
 }
+
+type CheckMode = 'live' | 'upload';
 
 export function FormCheckView({
   returnToWorkout,
@@ -50,29 +62,288 @@ export function FormCheckView({
   onPauseTimer,
   onResumeTimer,
 }: FormCheckViewProps) {
+  const [mode, setMode] = useState<CheckMode>('live');
   const [hand, setHand] = useState<ShootingHand>('right');
   const [angle, setAngle] = useState<CameraAngle>('side');
+  const [facing, setFacing] = useState<'user' | 'environment'>('user');
+
+  // Upload clip state
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressText, setProgressText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<FormAnalysisResult | null>(null);
+  const [clipResult, setClipResult] = useState<FormAnalysisResult | null>(null);
   const [activePhase, setActivePhase] = useState<PhaseSnapshot['key']>('set');
+
+  // Live Set Coach state
+  const [liveStatus, setLiveStatus] = useState<'idle' | 'loading' | 'watching'>('idle');
+  const [liveShotCount, setLiveShotCount] = useState(0);
+  const [liveElbowDeg, setLiveElbowDeg] = useState<number | null>(null);
+  const [lastShotFlash, setLastShotFlash] = useState<string | null>(null);
+  const [setReport, setSetReport] = useState<LiveSetAssessment | null>(null);
+  const [compareTab, setCompareTab] = useState<'worst' | 'best'>('worst');
+
+  // Saved history
   const [savedChecks, setSavedChecks] = useState<SavedFormCheck[]>(() => loadSavedChecks());
   const [savedToast, setSavedToast] = useState(false);
 
   const recordInputRef = useRef<HTMLInputElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const liveShotsRef = useRef<LiveShotSample[]>([]);
 
   useEffect(() => {
     localStorage.setItem(FORM_CHECKS_KEY, JSON.stringify(savedChecks));
   }, [savedChecks]);
 
+  const stopCameraTracks = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => stopCameraTracks();
+  }, [stopCameraTracks]);
+
+  const startLiveSet = async (nextFacing = facing) => {
+    setError(null);
+    setSetReport(null);
+    setLiveShotCount(0);
+    setLiveElbowDeg(null);
+    liveShotsRef.current = [];
+    setLiveStatus('loading');
+
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Camera access is not supported on this browser. Use Upload Clip instead.');
+      }
+      stopCameraTracks();
+
+      const [landmarker, stream] = await Promise.all([
+        getLivePoseLandmarker(),
+        navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: nextFacing,
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
+          audio: false,
+        }),
+      ]);
+
+      streamRef.current = stream;
+      const video = videoRef.current;
+      if (!video) {
+        stopCameraTracks();
+        setLiveStatus('idle');
+        return;
+      }
+
+      video.srcObject = stream;
+      await video.play();
+      setLiveStatus('watching');
+
+      // Rolling biomechanics tracker across frames
+      const sIdx = hand === 'right' ? LM.rShoulder : LM.lShoulder;
+      const eIdx = hand === 'right' ? LM.rElbow : LM.lElbow;
+      const wIdx = hand === 'right' ? LM.rWrist : LM.lWrist;
+      const hIdx = hand === 'right' ? LM.rHip : LM.lHip;
+      const kIdx = hand === 'right' ? LM.rKnee : LM.lKnee;
+      const aIdx = hand === 'right' ? LM.rAnkle : LM.lAnkle;
+
+      let lastDetectMs = 0;
+      let lastShotMs = 0;
+      let inShotRise = false;
+      let peakWristY = 1;
+      let peakExtDeg = 0;
+      let peakAboveHead = false;
+      let peakHipX = 0.5;
+      let peakTorsoH = 0.25;
+      let minKneeRecent = 175;
+      let minElbowRecent = 175;
+      let dipHipX = 0.5;
+      let flareAtSet = 0;
+      let peakSnapshotUrl: string | undefined;
+
+      const snapCanvas = document.createElement('canvas');
+
+      const loop = () => {
+        if (!streamRef.current || !videoRef.current || !canvasRef.current) return;
+        const vid = videoRef.current;
+        const overlay = canvasRef.current;
+        const now = performance.now();
+
+        if (vid.readyState >= 2 && now - lastDetectMs >= 90) {
+          lastDetectMs = now;
+          const w = vid.videoWidth || 640;
+          const h = vid.videoHeight || 480;
+          if (overlay.width !== w || overlay.height !== h) {
+            overlay.width = w;
+            overlay.height = h;
+          }
+
+          const ctx = overlay.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            const res = landmarker.detectForVideo(vid, now);
+            const lm = res.landmarks?.[0];
+
+            if (lm && lm[wIdx] && lm[eIdx] && lm[sIdx] && lm[hIdx] && lm[kIdx] && lm[aIdx]) {
+              const elbow = angleDeg(lm[sIdx], lm[eIdx], lm[wIdx]);
+              const knee = angleDeg(lm[hIdx], lm[kIdx], lm[aIdx]);
+              const torsoH = Math.max(0.08, Math.abs(lm[hIdx].y - lm[sIdx].y));
+              const wristY = lm[wIdx].y;
+              const shoulderY = lm[sIdx].y;
+
+              setLiveElbowDeg(Math.round(elbow));
+              drawSkeletonOverlay(ctx, w, h, lm, hand, { joint: lm[eIdx], deg: elbow });
+
+              const isWristHigh = wristY < shoulderY - 0.04 * torsoH;
+
+              if (!inShotRise) {
+                // Track pre-shot dip & set point while preparing
+                if (knee < minKneeRecent) {
+                  minKneeRecent = knee;
+                  dipHipX = lm[hIdx].x;
+                }
+                if (elbow < minElbowRecent && wristY < lm[hIdx].y) {
+                  minElbowRecent = elbow;
+                  const midX = (lm[sIdx].x + lm[wIdx].x) / 2;
+                  flareAtSet = (Math.abs(lm[eIdx].x - midX) / torsoH) * 100;
+                }
+
+                // Gently decay rolling mins if user stands still for a while
+                minKneeRecent = Math.min(175, minKneeRecent + 0.6);
+                minElbowRecent = Math.min(175, minElbowRecent + 0.8);
+
+                // Enter shot rise once wrist clears above shoulder with cooldown
+                if (isWristHigh && now - lastShotMs > 1600) {
+                  inShotRise = true;
+                  peakWristY = wristY;
+                  peakExtDeg = elbow;
+                  peakAboveHead = wristY < lm[LM.nose].y;
+                  peakHipX = lm[hIdx].x;
+                  peakTorsoH = torsoH;
+                  peakSnapshotUrl = undefined;
+                }
+              } else {
+                // Track peak release frame during upward extension
+                if (wristY <= peakWristY || elbow > peakExtDeg) {
+                  if (wristY < peakWristY) {
+                    peakWristY = wristY;
+                    peakAboveHead = wristY < lm[LM.nose].y;
+                  }
+                  if (elbow > peakExtDeg) peakExtDeg = elbow;
+                  peakHipX = lm[hIdx].x;
+                  peakTorsoH = torsoH;
+
+                  // Capture lightweight snapshot at peak release
+                  const sw = Math.min(360, w);
+                  const sh = Math.round((h / w) * sw);
+                  snapCanvas.width = sw;
+                  snapCanvas.height = sh;
+                  const sctx = snapCanvas.getContext('2d');
+                  if (sctx) {
+                    sctx.drawImage(vid, 0, 0, sw, sh);
+                    drawSkeletonOverlay(sctx, sw, sh, lm, hand, {
+                      joint: lm[eIdx],
+                      deg: elbow,
+                    });
+                    peakSnapshotUrl = snapCanvas.toDataURL('image/jpeg', 0.72);
+                  }
+                }
+
+                // Finish rep once wrist drops back below shoulder
+                if (!isWristHigh) {
+                  inShotRise = false;
+                  if (peakExtDeg >= 120) {
+                    lastShotMs = now;
+                    const hipDriftPct = (Math.abs(peakHipX - dipHipX) / peakTorsoH) * 100;
+                    const setElbow = minElbowRecent < 165 ? minElbowRecent : Math.max(75, peakExtDeg - 65);
+                    const dipKnee = minKneeRecent < 170 ? minKneeRecent : 145;
+
+                    const shotScored = scoreShootingMetrics({
+                      setElbowDeg: setElbow,
+                      releaseExtDeg: peakExtDeg,
+                      dipKneeDeg: dipKnee,
+                      releaseAboveHead: peakAboveHead,
+                      hipDriftPct,
+                      elbowFlarePct: flareAtSet,
+                      angle,
+                    });
+
+                    const shotNum = liveShotsRef.current.length + 1;
+                    const sample: LiveShotSample = {
+                      shotNumber: shotNum,
+                      timestampMs: Date.now(),
+                      score: shotScored.score,
+                      setElbowDeg: setElbow,
+                      releaseExtDeg: peakExtDeg,
+                      dipKneeDeg: dipKnee,
+                      releaseAboveHead: peakAboveHead,
+                      hipDriftPct,
+                      elbowFlarePct: flareAtSet,
+                      topIssue: shotScored.improvements[0]?.tip ?? null,
+                      snapshotUrl: peakSnapshotUrl,
+                    };
+
+                    liveShotsRef.current = [...liveShotsRef.current, sample];
+                    setLiveShotCount(shotNum);
+                    setLastShotFlash(`Shot #${shotNum} · ${shotScored.score}/100`);
+                    setTimeout(() => setLastShotFlash(null), 1600);
+                  }
+
+                  // Reset rolling dip/set trackers for next rep
+                  minKneeRecent = 175;
+                  minElbowRecent = 175;
+                  flareAtSet = 0;
+                }
+              }
+            }
+          }
+        }
+
+        rafRef.current = requestAnimationFrame(loop);
+      };
+
+      rafRef.current = requestAnimationFrame(loop);
+    } catch (err) {
+      stopCameraTracks();
+      setLiveStatus('idle');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not open camera. Please allow camera permission or use Upload Clip.',
+      );
+    }
+  };
+
+  const finishLiveSet = () => {
+    stopCameraTracks();
+    setLiveStatus('idle');
+    setLiveElbowDeg(null);
+    const report = assessLiveSet(liveShotsRef.current, hand, angle);
+    setSetReport(report);
+    setCompareTab('worst');
+  };
+
   const handleVideoFile = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
     setError(null);
-    setResult(null);
+    setClipResult(null);
     setProgress(5);
     setProgressText('Loading pose model...');
     try {
@@ -80,7 +351,7 @@ export function FormCheckView({
         setProgress(pct);
         setProgressText(msg);
       });
-      setResult(analysis);
+      setClipResult(analysis);
       setActivePhase('set');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not analyze that video.');
@@ -91,20 +362,27 @@ export function FormCheckView({
     }
   };
 
-  const handleSaveCheck = () => {
-    if (!result) return;
+  const handleSaveReport = (payload: {
+    score: number;
+    hand: ShootingHand;
+    angle: CameraAngle;
+    shotCount?: number;
+    metrics: { label: string; valueText: string; status: 'good' | 'tweak' | 'fix' }[];
+    topFix: string;
+  }) => {
     const entry: SavedFormCheck = {
       id: `fc-${Date.now()}`,
       date: todayISO(),
-      score: result.score,
-      hand: result.hand,
-      angle: result.angle,
-      summary: result.metrics.map((m) => ({
+      score: payload.score,
+      hand: payload.hand,
+      angle: payload.angle,
+      shotCount: payload.shotCount,
+      summary: payload.metrics.map((m) => ({
         label: m.label,
         valueText: m.valueText,
         status: m.status,
       })),
-      topFix: result.improvements[0]?.tip ?? 'Form looks clean across all checks!',
+      topFix: payload.topFix,
       createdAt: Date.now(),
     };
     setSavedChecks((prev) => [entry, ...prev].slice(0, 30));
@@ -113,16 +391,23 @@ export function FormCheckView({
   };
 
   const currentSnapshot =
-    result?.snapshots.find((s) => s.key === activePhase) ?? result?.snapshots[0];
+    clipResult?.snapshots.find((s) => s.key === activePhase) ?? clipResult?.snapshots[0];
+
+  const activeCompareShot =
+    compareTab === 'worst' ? setReport?.worstShot : setReport?.bestShot;
 
   return (
     <div className="space-y-4">
-      {/* Mid-Workout Return Banner (when opened during an ongoing workout) */}
+      {/* Mid-Workout Return Banner */}
       {returnToWorkout && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3">
           <button
             type="button"
-            onClick={returnToWorkout}
+            onClick={() => {
+              stopCameraTracks();
+              setLiveStatus('idle');
+              returnToWorkout();
+            }}
             className="btn-tactile inline-flex items-center gap-2 text-sm font-bold text-white hover:text-[var(--accent-primary)]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -154,35 +439,78 @@ export function FormCheckView({
         </div>
       )}
 
-      {/* Setup & Capture Card */}
+      {/* Setup Card */}
       <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
-        <div>
-          <h2 className="text-xl font-bold uppercase tracking-wide text-white">
-            Shooting Form Check
-          </h2>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            Film or upload a 3–10 second clip of one shot. Runs privately on your phone—nothing is uploaded.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold uppercase tracking-wide text-white">
+              Shooting Form Check
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              {mode === 'live'
+                ? 'Prop your phone up, shoot your set live, and get a full breakdown when you finish.'
+                : 'Upload or record a single 3–10s clip to inspect Dip, Set Point, and Release.'}
+            </p>
+          </div>
+
+          {/* Mode Toggle: Live Set Coach | Upload Clip */}
+          <div
+            role="group"
+            aria-label="Form check mode"
+            className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setMode('live');
+                setError(null);
+              }}
+              aria-pressed={mode === 'live'}
+              className={`btn-tactile flex items-center gap-1.5 rounded-full px-3 min-h-[34px] text-xs font-bold ${
+                mode === 'live'
+                  ? 'bg-white text-[#0E0F13]'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              <Video className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Live Set</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopCameraTracks();
+                setLiveStatus('idle');
+                setMode('upload');
+                setError(null);
+              }}
+              aria-pressed={mode === 'upload'}
+              className={`btn-tactile flex items-center gap-1.5 rounded-full px-3 min-h-[34px] text-xs font-bold ${
+                mode === 'upload'
+                  ? 'bg-white text-[#0E0F13]'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clip</span>
+            </button>
+          </div>
         </div>
 
-        {/* Shooting Hand & Camera Angle Toggles */}
+        {/* Hand & Angle Controls (locked while camera is actively watching) */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div>
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Shooting Hand
             </span>
-            <div
-              role="group"
-              aria-label="Shooting hand"
-              className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
-            >
+            <div className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1">
               {(['right', 'left'] as const).map((h) => (
                 <button
                   key={h}
                   type="button"
+                  disabled={liveStatus !== 'idle'}
                   onClick={() => setHand(h)}
                   aria-pressed={hand === h}
-                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold capitalize ${
+                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold capitalize disabled:opacity-60 ${
                     hand === h
                       ? 'bg-white text-[#0E0F13]'
                       : 'text-[var(--text-muted)] hover:text-white'
@@ -198,11 +526,7 @@ export function FormCheckView({
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Camera Angle
             </span>
-            <div
-              role="group"
-              aria-label="Camera angle"
-              className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
-            >
+            <div className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1">
               {(
                 [
                   ['side', 'Side View'],
@@ -212,9 +536,10 @@ export function FormCheckView({
                 <button
                   key={a}
                   type="button"
+                  disabled={liveStatus !== 'idle'}
                   onClick={() => setAngle(a)}
                   aria-pressed={angle === a}
-                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold ${
+                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold disabled:opacity-60 ${
                     angle === a
                       ? 'bg-white text-[#0E0F13]'
                       : 'text-[var(--text-muted)] hover:text-white'
@@ -227,62 +552,162 @@ export function FormCheckView({
           </div>
         </div>
 
-        {/* 75/25 Split Record + Upload Action Row */}
-        <div className="flex items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => recordInputRef.current?.click()}
-            className="btn-tactile bball-surface flex-[3] min-h-[52px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-bold disabled:opacity-50"
-          >
-            <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{busy ? 'Analyzing...' : 'Record Shot'}</span>
-          </button>
+        {/* LIVE SET COACH UI */}
+        {mode === 'live' ? (
+          <div className="space-y-3">
+            {/* Live Camera Preview Box */}
+            <div
+              className={`relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-black ${
+                liveStatus === 'idle' ? 'hidden' : 'block'
+              }`}
+            >
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                className={`w-full max-h-[420px] object-cover ${
+                  facing === 'user' ? 'scale-x-[-1]' : ''
+                }`}
+              />
+              <canvas
+                ref={canvasRef}
+                className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${
+                  facing === 'user' ? 'scale-x-[-1]' : ''
+                }`}
+              />
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => uploadInputRef.current?.click()}
-            className="btn-tactile flex-1 min-h-[52px] min-w-[104px] flex items-center justify-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white disabled:opacity-50 whitespace-nowrap"
-          >
-            <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Upload</span>
-          </button>
+              {/* Live HUD Overlay */}
+              {liveStatus === 'watching' && (
+                <>
+                  <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/75 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md tabular">
+                    <span className="h-2 w-2 rounded-full bg-[var(--make-solid)] animate-pulse" />
+                    <span>Watching · {liveShotCount} {liveShotCount === 1 ? 'shot' : 'shots'}</span>
+                  </div>
 
-          <input
-            ref={recordInputRef}
-            type="file"
-            accept="video/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => handleVideoFile(e.target.files?.[0])}
-          />
-          <input
-            ref={uploadInputRef}
-            type="file"
-            accept="video/*"
-            className="hidden"
-            onChange={(e) => handleVideoFile(e.target.files?.[0])}
-          />
-        </div>
+                  {liveElbowDeg !== null && (
+                    <div className="absolute right-3 top-3 rounded-full bg-black/75 px-3 py-1.5 text-xs font-bold text-[var(--accent-primary)] backdrop-blur-md tabular">
+                      Elbow {liveElbowDeg}°
+                    </div>
+                  )}
 
-        {/* Progress Bar */}
-        {busy && (
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] tabular">
-              <span>{progressText}</span>
-              <span className="font-bold">{progress}%</span>
+                  {lastShotFlash && (
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--make-border)] bg-[#0F2417]/95 px-4 py-1.5 text-xs font-bold text-[var(--make-text)] shadow-xl">
+                      {lastShotFlash}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
-              <div
-                className="progress-fill bball-surface h-full rounded-full"
-                style={{ width: `${progress}%` }}
+
+            {liveStatus === 'idle' ? (
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => startLiveSet()}
+                  className="btn-tactile bball-surface flex-[3] min-h-[52px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-bold"
+                >
+                  <Video className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Watch Live Set</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
+                  className="btn-tactile flex-1 min-h-[52px] min-w-[104px] flex items-center justify-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:text-white whitespace-nowrap"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{facing === 'user' ? 'Front Cam' : 'Back Cam'}</span>
+                </button>
+              </div>
+            ) : liveStatus === 'loading' ? (
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-4 text-center text-xs font-semibold text-[var(--text-secondary)]">
+                Starting camera &amp; loading pose tracker...
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={finishLiveSet}
+                  className="btn-tactile bball-surface flex-[3] min-h-[52px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-bold"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
+                  <span>Finish Set &amp; Assess ({liveShotCount})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = facing === 'user' ? 'environment' : 'user';
+                    setFacing(next);
+                    startLiveSet(next);
+                  }}
+                  aria-label="Flip camera"
+                  title="Flip camera"
+                  className="btn-tactile flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] text-white"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* UPLOAD / RECORD SINGLE CLIP UI */
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => recordInputRef.current?.click()}
+                className="btn-tactile bball-surface flex-[3] min-h-[52px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-bold disabled:opacity-50"
+              >
+                <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{busy ? 'Analyzing...' : 'Record Shot'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => uploadInputRef.current?.click()}
+                className="btn-tactile flex-1 min-h-[52px] min-w-[104px] flex items-center justify-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white disabled:opacity-50 whitespace-nowrap"
+              >
+                <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Upload</span>
+              </button>
+
+              <input
+                ref={recordInputRef}
+                type="file"
+                accept="video/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => handleVideoFile(e.target.files?.[0])}
+              />
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="video/*"
+                className="hidden"
+                onChange={(e) => handleVideoFile(e.target.files?.[0])}
               />
             </div>
+
+            {busy && (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] tabular">
+                  <span>{progressText}</span>
+                  <span className="font-bold">{progress}%</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
+                  <div
+                    className="progress-fill bball-surface h-full rounded-full"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Error Message */}
         {error && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--miss-border)] bg-[var(--miss-bg)] p-3.5 text-xs font-medium text-[var(--miss-text)]">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
@@ -291,10 +716,191 @@ export function FormCheckView({
         )}
       </section>
 
-      {/* Analysis Result */}
-      {result && (
+      {/* POST-SET LIVE ASSESSMENT REPORT */}
+      {mode === 'live' && setReport && (
         <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-5">
-          {/* Score Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Set Form Score · {setReport.shotCount} {setReport.shotCount === 1 ? 'shot' : 'shots'}
+              </span>
+              <div className="flex items-baseline gap-2 tabular">
+                <span className="font-display text-5xl font-bold leading-none text-white">
+                  {setReport.avgScore}
+                </span>
+                <span className="text-sm font-semibold text-[var(--text-muted)]">/ 100</span>
+              </div>
+            </div>
+
+            {setReport.shotCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleSaveReport({
+                    score: setReport.avgScore,
+                    hand: setReport.hand,
+                    angle: setReport.angle,
+                    shotCount: setReport.shotCount,
+                    metrics: setReport.metrics,
+                    topFix:
+                      setReport.fatigueNote ??
+                      setReport.improvements[0]?.tip ??
+                      'Clean mechanics across the whole set!',
+                  })
+                }
+                className="btn-tactile flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
+              >
+                {savedToast ? (
+                  <>
+                    <Check className="h-4 w-4 text-[var(--make-text)]" aria-hidden="true" />
+                    <span>Saved!</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                    <span>Save Set Check</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* Fatigue / Consistency Callout */}
+          {setReport.fatigueNote && (
+            <div className="rounded-2xl border border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/10 p-3.5 text-sm font-medium text-white">
+              {setReport.fatigueNote}
+            </div>
+          )}
+
+          {/* Per-Shot Score Strip */}
+          {setReport.shots.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                Shot-by-Shot Breakdown
+              </div>
+              <div className="flex flex-wrap gap-1.5 tabular">
+                {setReport.shots.map((s) => (
+                  <span
+                    key={s.shotNumber}
+                    className={`rounded-xl border px-2.5 py-1 text-xs font-bold ${
+                      s.score >= 85
+                        ? 'border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)]'
+                        : s.score >= 65
+                          ? 'border-[var(--border-strong)] bg-[var(--bg-well)] text-white'
+                          : 'border-[var(--miss-border)] bg-[var(--miss-bg)] text-[var(--miss-text)]'
+                    }`}
+                  >
+                    #{s.shotNumber}: {s.score}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Where Form Broke Down vs Best Shot Snapshot */}
+          {activeCompareShot?.snapshotUrl && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1">
+                <button
+                  type="button"
+                  onClick={() => setCompareTab('worst')}
+                  aria-pressed={compareTab === 'worst'}
+                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold ${
+                    compareTab === 'worst'
+                      ? 'bg-white text-[#0E0F13]'
+                      : 'text-[var(--text-muted)] hover:text-white'
+                  }`}
+                >
+                  Where Form Slipped (#{setReport.worstShot?.shotNumber})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompareTab('best')}
+                  aria-pressed={compareTab === 'best'}
+                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold ${
+                    compareTab === 'best'
+                      ? 'bg-white text-[#0E0F13]'
+                      : 'text-[var(--text-muted)] hover:text-white'
+                  }`}
+                >
+                  Best Shot (#{setReport.bestShot?.shotNumber})
+                </button>
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-black">
+                <img
+                  src={activeCompareShot.snapshotUrl}
+                  alt={`Shot #${activeCompareShot.shotNumber} pose snapshot`}
+                  className="mx-auto max-h-[360px] w-auto object-contain"
+                />
+              </div>
+              {activeCompareShot.topIssue && compareTab === 'worst' && (
+                <p className="text-xs text-[var(--miss-text)] font-medium">
+                  Shot #{activeCompareShot.shotNumber} issue: {activeCompareShot.topIssue}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Average Metrics */}
+          {setReport.metrics.length > 0 && (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {setReport.metrics.map((m) => (
+                <div
+                  key={m.id}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
+                      Avg {m.label}
+                    </span>
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        m.status === 'good'
+                          ? 'bg-[var(--make-solid)]'
+                          : m.status === 'tweak'
+                            ? 'bg-[#F59E0B]'
+                            : 'bg-[var(--miss-solid)]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div className="mt-1 font-display text-2xl font-bold text-white tabular">
+                    {m.valueText}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">Ideal: {m.idealText}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Improvements & Drills */}
+          {setReport.improvements.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-bold text-white">What to Fix Next Set</h3>
+              <div className="space-y-2">
+                {setReport.improvements.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm"
+                  >
+                    <p className="text-white font-medium">{item.tip}</p>
+                    {item.drill && (
+                      <p className="mt-1 text-xs font-semibold text-[var(--accent-primary)]">
+                        Drill: {item.drill}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SINGLE CLIP ANALYSIS RESULT */}
+      {mode === 'upload' && clipResult && (
+        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -302,7 +908,7 @@ export function FormCheckView({
               </span>
               <div className="flex items-baseline gap-2 tabular">
                 <span className="font-display text-5xl font-bold leading-none text-white">
-                  {result.score}
+                  {clipResult.score}
                 </span>
                 <span className="text-sm font-semibold text-[var(--text-muted)]">/ 100</span>
               </div>
@@ -310,7 +916,16 @@ export function FormCheckView({
 
             <button
               type="button"
-              onClick={handleSaveCheck}
+              onClick={() =>
+                handleSaveReport({
+                  score: clipResult.score,
+                  hand: clipResult.hand,
+                  angle: clipResult.angle,
+                  metrics: clipResult.metrics,
+                  topFix:
+                    clipResult.improvements[0]?.tip ?? 'Form looks clean across all checks!',
+                })
+              }
               className="btn-tactile flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
             >
               {savedToast ? (
@@ -327,11 +942,10 @@ export function FormCheckView({
             </button>
           </div>
 
-          {/* Interactive Skeleton Keyframe Viewer */}
           {currentSnapshot && (
             <div className="space-y-2.5">
               <div className="grid grid-cols-3 gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1">
-                {result.snapshots.map((snap) => (
+                {clipResult.snapshots.map((snap) => (
                   <button
                     key={snap.key}
                     type="button"
@@ -358,9 +972,8 @@ export function FormCheckView({
             </div>
           )}
 
-          {/* Measured Mechanics Grid */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {result.metrics.map((m) => (
+            {clipResult.metrics.map((m) => (
               <div
                 key={m.id}
                 className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3"
@@ -388,12 +1001,11 @@ export function FormCheckView({
             ))}
           </div>
 
-          {/* Mechanics to Improve & Drills */}
-          {result.improvements.length > 0 && (
+          {clipResult.improvements.length > 0 && (
             <div className="space-y-2.5">
               <h3 className="text-sm font-bold text-white">What to Improve</h3>
               <div className="space-y-2">
-                {result.improvements.map((item, idx) => (
+                {clipResult.improvements.map((item, idx) => (
                   <div
                     key={idx}
                     className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm"
@@ -410,12 +1022,11 @@ export function FormCheckView({
             </div>
           )}
 
-          {/* What Looks Good */}
-          {result.strengths.length > 0 && (
+          {clipResult.strengths.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-[var(--make-text)]">What Looks Good</h3>
               <ul className="space-y-1.5 text-xs sm:text-sm text-[var(--text-secondary)]">
-                {result.strengths.map((s, idx) => (
+                {clipResult.strengths.map((s, idx) => (
                   <li key={idx} className="flex items-start gap-2">
                     <Check
                       className="h-4 w-4 shrink-0 text-[var(--make-text)] mt-0.5"
@@ -443,7 +1054,10 @@ export function FormCheckView({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] tabular">
                     <span className="font-bold text-white">{check.date}</span>
-                    <span>· {check.hand} hand · {check.angle} view</span>
+                    <span>
+                      · {check.shotCount ? `${check.shotCount} shots · ` : ''}
+                      {check.hand} hand · {check.angle} view
+                    </span>
                   </div>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">{check.topFix}</p>
                 </div>
