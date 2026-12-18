@@ -130,19 +130,19 @@ export function WorkoutsView({
                   </span>
                 </div>
 
-                <div className="mt-4 flex flex-col items-center gap-2">
+                <div className="mt-4 flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => onChooseRoutine(tpl.id, true)}
-                    className="btn-tactile bball-surface w-full min-h-[50px] flex items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold"
+                    className="btn-tactile bball-surface flex-[3] min-h-[48px] flex items-center justify-center gap-2 rounded-full px-5 text-sm font-bold"
                   >
-                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                    <Play className="h-4 w-4 fill-current shrink-0" aria-hidden="true" />
                     <span>Start Workout</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onChooseRoutine(tpl.id, false)}
-                    className="btn-tactile min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
+                    className="btn-tactile flex-1 min-h-[48px] min-w-[96px] flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white whitespace-nowrap"
                   >
                     Manual log
                   </button>
