@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { DEFAULT_TEMPLATE } from '../data/defaultTemplate.ts';
+import {
+  DEFAULT_TEMPLATE,
+  PRO_FINISHING_TEMPLATE,
+  THREE_PT_150_TEMPLATE,
+} from '../data/defaultTemplate.ts';
 import {
   computeDirectionalSplit,
   computeDrillRankings,
@@ -12,11 +16,23 @@ import {
 import { angleDeg, assessLiveSet, scoreShootingMetrics } from './formAnalyzer.ts';
 import { createEmptyDraft, parseBackupJSON } from './storage.ts';
 
-// 1. Default template totals exactly 200 makes (25 + 40 + 40 + 40 + 50 + 5)
+// 1. Built-in routine target totals (200, 150, 70)
 const emptyDraft = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-10');
 const emptySummary = computeSessionSummary(emptyDraft, DEFAULT_TEMPLATE);
 assert.equal(emptySummary.grandTotal.targetMakes, 200, 'Default routine target must equal 200');
 assert.equal(emptySummary.grandTotal.pct, null, 'Empty session pct must be null');
+assert.equal(
+  computeSessionSummary(createEmptyDraft(THREE_PT_150_TEMPLATE, '2026-12-10'), THREE_PT_150_TEMPLATE)
+    .grandTotal.targetMakes,
+  150,
+  '150-Make 3PT routine target must equal 150',
+);
+assert.equal(
+  computeSessionSummary(createEmptyDraft(PRO_FINISHING_TEMPLATE, '2026-12-10'), PRO_FINISHING_TEMPLATE)
+    .grandTotal.targetMakes,
+  70,
+  'Pro Level Finishing routine target must equal 70 (60 layups + 10 FT)',
+);
 
 // 2. Populated session math (Mid-Range, 3PT, Jump Shots = Mid + 3PT, Grand Total)
 const s1 = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-10');

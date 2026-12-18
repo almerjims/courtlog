@@ -179,3 +179,113 @@ export const DEFAULT_TEMPLATE: WorkoutTemplate = {
     },
   ],
 };
+
+export const THREE_PT_150_TEMPLATE: WorkoutTemplate = {
+  id: 'routine-150-3pt',
+  name: '150-Make 3PT Workout',
+  isDefault: true,
+  blocks: [
+    {
+      id: '3pt150-catch-shoot',
+      name: 'Catch & Shoot (5 Spots)',
+      drills: [
+        { id: '3pt150-cs-lc', name: 'Left Corner', targetMakes: 10, category: 'three', direction: 'left' },
+        { id: '3pt150-cs-lw', name: 'Left Wing', targetMakes: 10, category: 'three', direction: 'left' },
+        { id: '3pt150-cs-top', name: 'Top of Key', targetMakes: 10, category: 'three', direction: 'neutral' },
+        { id: '3pt150-cs-rw', name: 'Right Wing', targetMakes: 10, category: 'three', direction: 'right' },
+        { id: '3pt150-cs-rc', name: 'Right Corner', targetMakes: 10, category: 'three', direction: 'right' },
+      ],
+    },
+    {
+      id: '3pt150-transition',
+      name: 'Transition 3s',
+      drills: [
+        { id: '3pt150-tr-lw-l', name: 'Left Wing: Left Hand', targetMakes: 10, category: 'three', direction: 'left' },
+        { id: '3pt150-tr-lw-r', name: 'Left Wing: Right Hand', targetMakes: 10, category: 'three', direction: 'left' },
+        { id: '3pt150-tr-rw-r', name: 'Right Wing: Right Hand', targetMakes: 10, category: 'three', direction: 'right' },
+        { id: '3pt150-tr-rw-l', name: 'Right Wing: Left Hand', targetMakes: 10, category: 'three', direction: 'right' },
+      ],
+    },
+    {
+      id: '3pt150-drifts-lifts',
+      name: 'Drifts & Lifts',
+      drills: [
+        { id: '3pt150-lc-drift', name: 'Left Corner Drifts', targetMakes: 10, category: 'three', direction: 'left' },
+        { id: '3pt150-lw-lift', name: 'Left Wing Lifts', targetMakes: 10, category: 'three', direction: 'left' },
+        { id: '3pt150-rc-drift', name: 'Right Corner Drifts', targetMakes: 10, category: 'three', direction: 'right' },
+        { id: '3pt150-rw-lift', name: 'Right Wing Lifts', targetMakes: 10, category: 'three', direction: 'right' },
+      ],
+    },
+    {
+      id: '3pt150-pump-escape',
+      name: 'Pump Fake + Escape',
+      drills: [
+        { id: '3pt150-pf-left', name: 'Pump Fake + Escape: Left', targetMakes: 10, category: 'three', direction: 'left' },
+        { id: '3pt150-pf-right', name: 'Pump Fake + Escape: Right', targetMakes: 10, category: 'three', direction: 'right' },
+      ],
+    },
+  ],
+};
+
+export const PRO_FINISHING_TEMPLATE: WorkoutTemplate = {
+  id: 'routine-pro-finishing',
+  name: 'Pro Level Finishing (60 + 10 FT)',
+  isDefault: true,
+  blocks: [
+    {
+      id: 'fin-glide',
+      name: 'Glide Layups',
+      drills: [
+        { id: 'fin-glide-l', name: 'Glide Layups (Left)', targetMakes: 5, category: 'warmup', direction: 'left' },
+        { id: 'fin-glide-r', name: 'Glide Layups (Right)', targetMakes: 5, category: 'warmup', direction: 'right' },
+      ],
+    },
+    {
+      id: 'fin-same-foot',
+      name: 'Same Foot / Same Hand',
+      drills: [
+        { id: 'fin-sf-r', name: 'Same Foot / Same Hand (Right)', targetMakes: 5, category: 'warmup', direction: 'right' },
+        { id: 'fin-sf-l', name: 'Same Foot / Same Hand (Left)', targetMakes: 5, category: 'warmup', direction: 'left' },
+      ],
+    },
+    {
+      id: 'fin-reverse',
+      name: 'Reverse Layups',
+      drills: [
+        { id: 'fin-rev-l', name: 'Reverse Layups (Left)', targetMakes: 5, category: 'warmup', direction: 'left' },
+        { id: 'fin-rev-in-l', name: 'Reverse Layups — Inside Hand (Left)', targetMakes: 5, category: 'warmup', direction: 'left' },
+        { id: 'fin-rev-r', name: 'Reverse Layups (Right)', targetMakes: 5, category: 'warmup', direction: 'right' },
+        { id: 'fin-rev-in-r', name: 'Reverse Layups — Inside Hand (Right)', targetMakes: 5, category: 'warmup', direction: 'right' },
+      ],
+    },
+    {
+      id: 'fin-step-through',
+      name: 'Step Throughs',
+      drills: [
+        { id: 'fin-st-l', name: 'Step Through (Left)', targetMakes: 5, category: 'warmup', direction: 'left' },
+        { id: 'fin-st-r', name: 'Step Through (Right)', targetMakes: 5, category: 'warmup', direction: 'right' },
+      ],
+    },
+    {
+      id: 'fin-wing-flow',
+      name: 'Wing Flow Finishes',
+      drills: [
+        { id: 'fin-flow-l', name: 'Left Wing Flow', targetMakes: 5, category: 'warmup', direction: 'left' },
+        { id: 'fin-flow-r', name: 'Right Wing Flow', targetMakes: 5, category: 'warmup', direction: 'right' },
+      ],
+    },
+    {
+      id: 'fin-ft',
+      name: 'Finisher',
+      drills: [
+        { id: 'fin-free-throws', name: 'Free Throws (10 in a row)', targetMakes: 10, category: 'freethrow', direction: 'neutral', editableTarget: true },
+      ],
+    },
+  ],
+};
+
+export const BUILTIN_TEMPLATES: WorkoutTemplate[] = [
+  DEFAULT_TEMPLATE,
+  THREE_PT_150_TEMPLATE,
+  PRO_FINISHING_TEMPLATE,
+];

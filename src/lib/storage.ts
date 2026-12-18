@@ -1,4 +1,4 @@
-import { DEFAULT_TEMPLATE } from '../data/defaultTemplate.ts';
+import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
 import type { DrillLog, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 import { todayISO } from './stats.ts';
 
@@ -44,11 +44,16 @@ function safeParse<T>(raw: string | null, fallback: T): T {
   }
 }
 
+function mergeBuiltinTemplates(saved: WorkoutTemplate[]): WorkoutTemplate[] {
+  const existingIds = new Set(saved.map((t) => t.id));
+  const missing = BUILTIN_TEMPLATES.filter((t) => !existingIds.has(t.id));
+  return [...saved, ...missing];
+}
+
 export function loadTemplates(): WorkoutTemplate[] {
   const saved = safeParse<WorkoutTemplate[]>(localStorage.getItem(KEYS.templates), []);
-  if (!Array.isArray(saved) || saved.length === 0) return [DEFAULT_TEMPLATE];
-  const hasDefault = saved.some((t) => t.id === DEFAULT_TEMPLATE.id);
-  return hasDefault ? saved : [DEFAULT_TEMPLATE, ...saved];
+  if (!Array.isArray(saved) || saved.length === 0) return BUILTIN_TEMPLATES;
+  return mergeBuiltinTemplates(saved);
 }
 
 export function saveTemplates(templates: WorkoutTemplate[]): void {
@@ -150,9 +155,8 @@ export function parseBackupJSON(raw: string): {
   }
 
   const templates = record.templates as WorkoutTemplate[];
-  const hasDefault = templates.some((t) => t.id === DEFAULT_TEMPLATE.id);
   return {
-    templates: hasDefault ? templates : [DEFAULT_TEMPLATE, ...templates],
+    templates: mergeBuiltinTemplates(templates),
     sessions: record.sessions as WorkoutSession[],
   };
 }
