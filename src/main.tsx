@@ -19,7 +19,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     });
 
     navigator.serviceWorker
-      .register('/sw.js', { updateViaCache: 'none' })
+      .register('./sw.js', { updateViaCache: 'none' })
       .then((reg) => {
         reg.update().catch(() => {});
       })

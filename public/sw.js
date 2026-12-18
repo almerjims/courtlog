@@ -1,11 +1,11 @@
-const CACHE_NAME = 'courtlog-offline-v20';
+const CACHE_NAME = 'courtlog-offline-v21';
 const PRECACHE_URLS = /*__PRECACHE_URLS__*/ [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icon.svg',
-  '/icon-192.png',
-  '/icon-512.png',
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './logo.png',
+  './icon-192.png',
+  './icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,21 +32,19 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
-  // Navigation: try network first for updates, fall back to cached app shell offline
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
           return res;
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(() => caches.match('./index.html')),
     );
     return;
   }
 
-  // Static assets & Google Fonts: cache-first, never intercept cross-origin WASM/ML models
   const url = new URL(request.url);
   const isCacheable =
     url.origin === self.location.origin ||

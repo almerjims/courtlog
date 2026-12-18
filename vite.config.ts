@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-/** Injects every built dist/ asset URL into dist/sw.js so offline install precaches the full app. */
+/** Injects every built dist/ asset URL into dist/sw.js using relative paths (works on root & GitHub Pages subpath). */
 function pwaPrecache(): Plugin {
   return {
     name: 'courtlog-pwa-precache',
@@ -14,8 +14,8 @@ function pwaPrecache(): Plugin {
       const swPath = path.join(distDir, 'sw.js');
       if (!fs.existsSync(swPath)) return;
 
-      const urls = new Set<string>(['/', '/index.html']);
-      const walk = (dir: string, prefix = '') => {
+      const urls = new Set<string>(['./', './index.html']);
+      const walk = (dir: string, prefix = '.') => {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
           const rel = `${prefix}/${entry.name}`;
           if (entry.isDirectory()) walk(path.join(dir, entry.name), rel);
@@ -35,5 +35,6 @@ function pwaPrecache(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss(), pwaPrecache()],
 });

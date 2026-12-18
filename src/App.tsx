@@ -58,7 +58,7 @@ export default function App() {
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <img
-              src="/logo.png"
+              src="./logo.png"
               alt=""
               aria-hidden="true"
               className="h-10 w-10 rounded-xl object-cover ring-1 ring-white/10"
