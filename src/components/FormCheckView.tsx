@@ -12,6 +12,8 @@ import {
   Trash2,
   Upload,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   LM,
@@ -66,6 +68,26 @@ export function FormCheckView({
   const [hand, setHand] = useState<ShootingHand>('right');
   const [angle, setAngle] = useState<CameraAngle>('side');
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
+  const [voiceCoach, setVoiceCoach] = useState<boolean>(true);
+  const voiceCoachRef = useRef<boolean>(true);
+  useEffect(() => {
+    voiceCoachRef.current = voiceCoach;
+  }, [voiceCoach]);
+
+  const speakCue = useCallback((text: string) => {
+    if (!voiceCoachRef.current || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.08;
+      utter.pitch = 1.0;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Ignore speech synthesis errors on restricted browsers
+    }
+  }, []);
 
   // Upload clip state
   const [busy, setBusy] = useState(false);
@@ -327,6 +349,24 @@ export function FormCheckView({
                     setLiveShotCount(shotNum);
                     setLastShotFlash(`Shot #${shotNum} · ${shotScored.score}/100`);
                     setTimeout(() => setLastShotFlash(null), 1600);
+
+                    // Hands-free short audio cue after each rep
+                    const firstFix = shotScored.metrics.find((m) => m.status !== 'good');
+                    if (!firstFix || shotScored.score >= 86) {
+                      speakCue(`Clean rep, shot ${shotNum}`);
+                    } else if (firstFix.id === 'extension') {
+                      speakCue(`Shot ${shotNum}, hold follow through`);
+                    } else if (firstFix.id === 'height') {
+                      speakCue(`Shot ${shotNum}, higher release`);
+                    } else if (firstFix.id === 'flare') {
+                      speakCue(`Shot ${shotNum}, tuck your elbow`);
+                    } else if (firstFix.id === 'knee') {
+                      speakCue(`Shot ${shotNum}, bend your knees`);
+                    } else if (firstFix.id === 'elbow') {
+                      speakCue(`Shot ${shotNum}, ninety degree elbow`);
+                    } else {
+                      speakCue(`Shot ${shotNum}, stay balanced`);
+                    }
                   }
 
                   minKneeRecent = 175;
@@ -476,12 +516,34 @@ export function FormCheckView({
             </p>
           </div>
 
-          {/* Mode Toggle: Live Set Coach | Upload Clip */}
-          <div
-            role="group"
-            aria-label="Form check mode"
-            className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
-          >
+          <div className="flex flex-wrap items-center gap-2">
+            {mode === 'live' && (
+              <button
+                type="button"
+                onClick={() => setVoiceCoach((v) => !v)}
+                aria-pressed={voiceCoach}
+                title="Toggle hands-free voice cues"
+                className={`btn-tactile flex items-center gap-1.5 rounded-full border px-3 min-h-[38px] text-xs font-bold ${
+                  voiceCoach
+                    ? 'border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)]'
+                }`}
+              >
+                {voiceCoach ? (
+                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{voiceCoach ? 'Voice On' : 'Voice Off'}</span>
+              </button>
+            )}
+
+            {/* Mode Toggle: Live Set Coach | Upload Clip */}
+            <div
+              role="group"
+              aria-label="Form check mode"
+              className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
+            >
             <button
               type="button"
               onClick={() => {
@@ -516,6 +578,7 @@ export function FormCheckView({
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Clip</span>
             </button>
+            </div>
           </div>
         </div>
 

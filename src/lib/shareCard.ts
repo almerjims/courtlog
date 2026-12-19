@@ -178,9 +178,18 @@ export async function shareWorkoutCardPNG(
   ctx.fillText('WORKOUT BREAKDOWN', 88, rowY);
   rowY += 36;
 
-  const blocks = template.blocks.slice(0, 6);
+  const skipped = new Set(session.skippedDrillIds ?? []);
+  const allBlocks = [
+    ...template.blocks,
+    ...((session.extraDrills?.length ?? 0) > 0
+      ? [{ id: 'extra-drills', name: 'Bonus Drills', drills: session.extraDrills ?? [] }]
+      : []),
+  ].filter((b) => b.drills.some((d) => !skipped.has(d.id)));
+
+  const blocks = allBlocks.slice(0, 6);
   for (const block of blocks) {
     const bStat = summary.byBlock[block.id];
+    if (!bStat) continue;
     const ratio =
       bStat.targetMakes > 0 ? Math.min(1, bStat.makes / bStat.targetMakes) : 0;
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -12,7 +12,9 @@ import {
   RotateCcw,
   Save,
   Square,
+  Timer,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   calcPct,
@@ -93,9 +95,47 @@ export function WorkoutsView({
   const [extraCategory, setExtraCategory] = useState<DrillCategory>('midrange');
   const [extraDirection, setExtraDirection] = useState<ShotDirection>('neutral');
   const [extraStreak, setExtraStreak] = useState(false);
+  const [restSecondsLeft, setRestSecondsLeft] = useState<number | null>(null);
+  const [showRestPicker, setShowRestPicker] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
   );
+
+  // Subtle Web Audio gym chime when rest timer finishes
+  const playRestChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      [660, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.16 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.16);
+        osc.stop(ctx.currentTime + i * 0.16 + 0.26);
+      });
+    } catch {
+      // Ignore if audio context is blocked
+    }
+  };
+
+  useEffect(() => {
+    if (restSecondsLeft === null) return;
+    if (restSecondsLeft <= 0) {
+      playRestChime();
+      setSaveFeedback({ type: 'ok', msg: 'Rest done — back to shooting!' });
+      setTimeout(() => setSaveFeedback(null), 2600);
+      setRestSecondsLeft(null);
+      return;
+    }
+    const id = window.setTimeout(() => setRestSecondsLeft((s) => (s !== null ? s - 1 : null)), 1000);
+    return () => window.clearTimeout(id);
+  }, [restSecondsLeft]);
 
   const summary = useMemo(
     () => computeSessionSummary(draft, activeTemplate),
@@ -237,6 +277,28 @@ export function WorkoutsView({
             <span>Check Form</span>
           </button>
 
+          {restSecondsLeft !== null ? (
+            <button
+              type="button"
+              onClick={() => setRestSecondsLeft(null)}
+              title="Tap to stop rest timer"
+              className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 px-3 py-2 text-xs font-bold text-[var(--accent-primary)] tabular"
+            >
+              <Timer className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+              <span>Rest {formatClock(restSecondsLeft)}</span>
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowRestPicker((v) => !v)}
+              className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
+            >
+              <Timer className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>Rest</span>
+            </button>
+          )}
+
           {!editingSessionId && (
             timer.status === 'idle' ? (
               <button
@@ -317,6 +379,28 @@ export function WorkoutsView({
           )}
         </div>
       </div>
+
+      {/* Rest Timer Preset Bar */}
+      {showRestPicker && restSecondsLeft === null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs">
+          <span className="font-semibold text-[var(--text-secondary)]">Water break countdown:</span>
+          <div className="flex items-center gap-1.5">
+            {[30, 45, 60, 90].map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => {
+                  setRestSecondsLeft(sec);
+                  setShowRestPicker(false);
+                }}
+                className="btn-tactile rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 py-1 font-bold text-white hover:border-[var(--accent-primary)] tabular"
+              >
+                {sec}s
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Minimalist Drill Sections */}
       <div className="space-y-3">

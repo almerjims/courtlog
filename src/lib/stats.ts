@@ -346,14 +346,25 @@ export function buildTextSummary(
   }
 
   lines.push('');
-  for (const block of template.blocks) {
+  const skipped = new Set(session.skippedDrillIds ?? []);
+  const allBlocks = [
+    ...template.blocks,
+    ...((session.extraDrills?.length ?? 0) > 0
+      ? [{ id: 'extra-drills', name: 'Bonus Drills', drills: session.extraDrills ?? [] }]
+      : []),
+  ];
+
+  for (const block of allBlocks) {
+    const activeDrills = block.drills.filter((d) => !skipped.has(d.id));
+    if (activeDrills.length === 0) continue;
     const bStat = summary.byBlock[block.id];
+    if (!bStat) continue;
     lines.push(
       `[${block.name}] ${bStat.makes}${
         session.makesOnly ? '' : `/${bStat.attempts} (${formatPct(bStat.pct)})`
       }`,
     );
-    for (const drill of block.drills) {
+    for (const drill of activeDrills) {
       const log = session.drills[drill.id];
       if (!log || (log.makes === 0 && !log.attempts)) continue;
       const pct = session.makesOnly ? '' : ` (${formatPct(calcPct(log.makes, log.attempts))})`;

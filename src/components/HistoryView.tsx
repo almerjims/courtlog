@@ -41,6 +41,7 @@ export function HistoryView({
   onDeleteSession,
 }: HistoryViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [routineFilter, setRoutineFilter] = useState<string>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -100,6 +101,19 @@ export function HistoryView({
         return sum.grandTotal.targetMakes > 0 && sum.grandTotal.makes >= sum.grandTotal.targetMakes;
       }).length,
     [sessions, templates],
+  );
+
+  const filteredSessions = useMemo(
+    () =>
+      routineFilter === 'all'
+        ? sessions
+        : sessions.filter((s) => s.templateId === routineFilter),
+    [sessions, routineFilter],
+  );
+
+  const usedTemplateIds = useMemo(
+    () => Array.from(new Set(sessions.map((s) => s.templateId))),
+    [sessions],
   );
 
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
@@ -209,11 +223,45 @@ export function HistoryView({
         </div>
       </section>
 
-      {/* Saved Workouts */}
+      {/* Saved Workouts + Routine Filter */}
       <section className="space-y-3">
-        <h2 className="text-base sm:text-lg font-bold text-white">Saved Workouts</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base sm:text-lg font-bold text-white">Saved Workouts</h2>
+          {usedTemplateIds.length > 1 && (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRoutineFilter('all')}
+                className={`btn-tactile rounded-full px-3 py-1 text-xs font-bold ${
+                  routineFilter === 'all'
+                    ? 'bg-white text-[#0E0F13]'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                }`}
+              >
+                All
+              </button>
+              {usedTemplateIds.map((tid) => {
+                const tpl = getTemplate(tid);
+                return (
+                  <button
+                    key={tid}
+                    type="button"
+                    onClick={() => setRoutineFilter(tid)}
+                    className={`btn-tactile rounded-full px-3 py-1 text-xs font-bold ${
+                      routineFilter === tid
+                        ? 'bg-white text-[#0E0F13]'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {tpl?.name ?? 'Routine'}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
-        {sessions.length === 0 ? (
+        {filteredSessions.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center">
             <p className="text-base font-bold text-white">No workouts saved yet</p>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
@@ -222,7 +270,7 @@ export function HistoryView({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {sessions.map((session) => {
+            {filteredSessions.map((session) => {
               const tpl = getTemplate(session.templateId);
               const sum = computeSessionSummary(session, tpl);
               const prev = findPreviousSession(sessions, session.date, session.id);
@@ -416,10 +464,25 @@ export function HistoryView({
             </div>
 
             <div className="mt-4 space-y-3.5">
-              {selectedTemplate.blocks.map((block) => {
+              {[
+                ...selectedTemplate.blocks,
+                ...((selectedSession.extraDrills?.length ?? 0) > 0
+                  ? [
+                      {
+                        id: 'extra-drills',
+                        name: 'Bonus Drills',
+                        drills: selectedSession.extraDrills ?? [],
+                      },
+                    ]
+                  : []),
+              ].map((block) => {
+                const skippedSet = new Set(selectedSession.skippedDrillIds ?? []);
+                const activeDrills = block.drills.filter((d) => !skippedSet.has(d.id));
+                if (activeDrills.length === 0) return null;
                 const blockSum = computeSessionSummary(selectedSession, selectedTemplate).byBlock[
                   block.id
                 ];
+                if (!blockSum) return null;
                 return (
                   <div
                     key={block.id}
@@ -435,7 +498,7 @@ export function HistoryView({
                     </div>
                     <table className="w-full text-left text-xs sm:text-sm">
                       <tbody className="divide-y divide-[var(--border-subtle)] tabular">
-                        {block.drills.map((drill) => {
+                        {activeDrills.map((drill) => {
                           const log = selectedSession.drills[drill.id];
                           const pct = selectedSession.makesOnly
                             ? null

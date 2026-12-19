@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { BarChart3, Calendar, Home, Sliders } from 'lucide-react';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
 import { LoggerView } from './components/LoggerView.tsx';
 import { WorkoutsView } from './components/WorkoutsView.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
-import { AnalyticsView } from './components/AnalyticsView.tsx';
 import { TemplatesView } from './components/TemplatesView.tsx';
 import type { NavTab } from './types.ts';
+
+const AnalyticsView = lazy(() =>
+  import('./components/AnalyticsView.tsx').then((m) => ({ default: m.AnalyticsView })),
+);
 
 function RecordRingIcon({ className }: { className?: string }) {
   return (
@@ -192,29 +195,37 @@ export default function App() {
         )}
 
         {tab === 'analytics' && (
-          <AnalyticsView
-            sessions={store.sessions}
-            activeTemplate={store.activeTemplate}
-            templates={store.templates}
-            subTab={statsSubTab}
-            onSubTabChange={(next) => {
-              setStatsSubTab(next);
-              if (next === 'stats') setFromWorkout(false);
-            }}
-            returnToWorkout={
-              fromWorkout
-                ? () => {
-                    setFromWorkout(false);
-                    setRoutinePicked(true);
-                    setTab('workouts');
-                  }
-                : undefined
+          <Suspense
+            fallback={
+              <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
+                Loading Stats...
+              </div>
             }
-            timer={store.timer}
-            elapsedSeconds={store.elapsedSeconds}
-            onPauseTimer={store.pauseTimer}
-            onResumeTimer={store.resumeTimer}
-          />
+          >
+            <AnalyticsView
+              sessions={store.sessions}
+              activeTemplate={store.activeTemplate}
+              templates={store.templates}
+              subTab={statsSubTab}
+              onSubTabChange={(next) => {
+                setStatsSubTab(next);
+                if (next === 'stats') setFromWorkout(false);
+              }}
+              returnToWorkout={
+                fromWorkout
+                  ? () => {
+                      setFromWorkout(false);
+                      setRoutinePicked(true);
+                      setTab('workouts');
+                    }
+                  : undefined
+              }
+              timer={store.timer}
+              elapsedSeconds={store.elapsedSeconds}
+              onPauseTimer={store.pauseTimer}
+              onResumeTimer={store.resumeTimer}
+            />
+          </Suspense>
         )}
 
         {tab === 'templates' && (
