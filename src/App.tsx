@@ -174,6 +174,7 @@ export default function App() {
             onUpdateDrillLog={store.updateDrillLog}
             onToggleSkipDrill={store.toggleSkipDrill}
             onAddExtraDrill={store.addExtraDrillToDraft}
+            onDateChange={store.setDraftDate}
             onMakesOnlyChange={store.setDraftMakesOnly}
             onToggleMood={store.toggleMoodTag}
             onNotesChange={store.setDraftNotes}
@@ -190,6 +191,7 @@ export default function App() {
               setRoutinePicked(true);
               setTab('workouts');
             }}
+            onUpdateSessionDate={store.updateSessionDate}
             onDeleteSession={store.deleteSession}
           />
         )}

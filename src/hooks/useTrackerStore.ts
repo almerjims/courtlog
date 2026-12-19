@@ -335,6 +335,24 @@ export function useTrackerStore() {
     setDraft({ ...session });
   }, []);
 
+  const updateSessionDate = useCallback(
+    (sessionId: string, nextDate: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return;
+      const now = Date.now();
+      setSessions((prev) =>
+        prev
+          .map((s) => (s.id === sessionId ? { ...s, date: nextDate, updatedAt: now } : s))
+          .sort((a, b) =>
+            a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+          ),
+      );
+      if (editingSessionId === sessionId) {
+        setDraft((prev) => ({ ...prev, date: nextDate, updatedAt: now }));
+      }
+    },
+    [editingSessionId],
+  );
+
   const deleteSession = useCallback(
     (sessionId: string) => {
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
@@ -423,6 +441,7 @@ export function useTrackerStore() {
     resetDraft,
     saveCurrentSession,
     startEditingSession,
+    updateSessionDate,
     deleteSession,
     upsertTemplate,
     deleteTemplate,

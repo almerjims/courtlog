@@ -31,6 +31,7 @@ interface HistoryViewProps {
   sessions: WorkoutSession[];
   templates: WorkoutTemplate[];
   onEditSession: (session: WorkoutSession) => void;
+  onUpdateSessionDate: (sessionId: string, nextDate: string) => void;
   onDeleteSession: (sessionId: string) => void;
 }
 
@@ -38,6 +39,7 @@ export function HistoryView({
   sessions,
   templates,
   onEditSession,
+  onUpdateSessionDate,
   onDeleteSession,
 }: HistoryViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function HistoryView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [dateSavedId, setDateSavedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -367,11 +370,37 @@ export function HistoryView({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
-              <div>
-                <h3 id="session-detail-title" className="text-xl font-extrabold text-white tabular">
-                  {selectedSession.date}
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    id="session-detail-title"
+                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-1.5 text-sm font-extrabold text-white tabular focus-within:border-[var(--accent-primary)]"
+                    title="Change workout date"
+                  >
+                    <CalendarDays className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+                    <input
+                      type="date"
+                      aria-label="Workout date"
+                      value={selectedSession.date}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        if (next) {
+                          onUpdateSessionDate(selectedSession.id, next);
+                          setDateSavedId(selectedSession.id);
+                          setTimeout(() => setDateSavedId(null), 1800);
+                        }
+                      }}
+                      className="bg-transparent text-base font-extrabold text-white outline-none [color-scheme:dark]"
+                    />
+                  </label>
+                  {dateSavedId === selectedSession.id && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--make-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--make-text)]">
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                      Date updated
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                   {selectedSession.templateName}
                   {selectedSession.durationSeconds && selectedSession.durationSeconds > 0
                     ? ` · ${formatDurationShort(selectedSession.durationSeconds)}${

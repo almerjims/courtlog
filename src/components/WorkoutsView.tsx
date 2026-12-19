@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  CalendarDays,
   Camera,
   Check,
   ChevronDown,
@@ -56,6 +57,7 @@ interface WorkoutsViewProps {
   onUpdateDrillLog: (drillId: string, updater: (prev: DrillLog) => DrillLog) => void;
   onToggleSkipDrill: (drillId: string) => void;
   onAddExtraDrill: (drill: TemplateDrill) => void;
+  onDateChange: (date: string) => void;
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onToggleMood: (tag: MoodTag) => void;
   onNotesChange: (notes: string) => void;
@@ -81,6 +83,7 @@ export function WorkoutsView({
   onUpdateDrillLog,
   onToggleSkipDrill,
   onAddExtraDrill,
+  onDateChange,
   onMakesOnlyChange,
   onToggleMood,
   onNotesChange,
@@ -261,9 +264,28 @@ export function WorkoutsView({
             <h2 className="text-xl font-bold uppercase tracking-wide text-white truncate">
               {activeTemplate.name}
             </h2>
-            <p className="text-xs text-[var(--text-muted)] tabular">
-              {draft.date} · {timer.status === 'idle' ? 'Manual log' : 'Timer active'}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular">
+              <label
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-semibold text-white focus-within:border-[var(--accent-primary)]"
+                title="Change workout date"
+              >
+                <CalendarDays className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+                <input
+                  type="date"
+                  aria-label="Workout date"
+                  value={draft.date}
+                  onChange={(e) => e.target.value && onDateChange(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-white outline-none [color-scheme:dark]"
+                />
+              </label>
+              <span>
+                {editingSessionId
+                  ? 'Editing saved workout'
+                  : timer.status === 'idle'
+                    ? 'Manual log'
+                    : 'Timer active'}
+              </span>
+            </div>
           </div>
         </div>
 
