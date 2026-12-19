@@ -100,14 +100,21 @@ export interface SessionSummary {
 }
 
 export function computeSessionSummary(
-  session: Pick<WorkoutSession, 'drills' | 'makesOnly'>,
+  session: Pick<WorkoutSession, 'drills' | 'makesOnly' | 'skippedDrillIds' | 'extraDrills'>,
   template: WorkoutTemplate,
 ): SessionSummary {
-  const allDrills = flattenDrills(template);
+  const skipped = new Set(session.skippedDrillIds ?? []);
+  const extras = (session.extraDrills ?? []).filter((d) => !skipped.has(d.id));
+  const templateDrills = flattenDrills(template).filter((d) => !skipped.has(d.id));
+  const allDrills = [...templateDrills, ...extras];
   const byBlock: Record<string, StatLine> = {};
 
   for (const block of template.blocks) {
-    byBlock[block.id] = sumLogs(block.drills, session.drills, session.makesOnly);
+    const activeBlockDrills = block.drills.filter((d) => !skipped.has(d.id));
+    byBlock[block.id] = sumLogs(activeBlockDrills, session.drills, session.makesOnly);
+  }
+  if (extras.length > 0) {
+    byBlock['extra-drills'] = sumLogs(extras, session.drills, session.makesOnly);
   }
 
   const midDrills = allDrills.filter((d) => d.category === 'midrange');

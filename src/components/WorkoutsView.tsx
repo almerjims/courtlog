@@ -1,5 +1,19 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Camera, Check, ChevronDown, ChevronUp, Pause, Play, Save, Square, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  EyeOff,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Save,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import {
   calcPct,
   computeSessionSummary,
@@ -11,8 +25,11 @@ import {
 } from '../lib/stats.ts';
 import {
   MOOD_TAGS,
+  type DrillCategory,
   type DrillLog,
   type MoodTag,
+  type ShotDirection,
+  type TemplateDrill,
   type WorkoutSession,
   type WorkoutTemplate,
   type WorkoutTimerState,
@@ -35,6 +52,8 @@ interface WorkoutsViewProps {
   onPauseTimer: () => void;
   onResumeTimer: () => void;
   onUpdateDrillLog: (drillId: string, updater: (prev: DrillLog) => DrillLog) => void;
+  onToggleSkipDrill: (drillId: string) => void;
+  onAddExtraDrill: (drill: TemplateDrill) => void;
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onToggleMood: (tag: MoodTag) => void;
   onNotesChange: (notes: string) => void;
@@ -58,6 +77,8 @@ export function WorkoutsView({
   onPauseTimer,
   onResumeTimer,
   onUpdateDrillLog,
+  onToggleSkipDrill,
+  onAddExtraDrill,
   onMakesOnlyChange,
   onToggleMood,
   onNotesChange,
@@ -65,6 +86,13 @@ export function WorkoutsView({
 }: WorkoutsViewProps) {
   const [collapsedBlocks, setCollapsedBlocks] = useState<Record<string, boolean>>({});
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [showAddExtra, setShowAddExtra] = useState(false);
+  const [extraName, setExtraName] = useState('');
+  const [extraGoal, setExtraGoal] = useState(10);
+  const [extraCategory, setExtraCategory] = useState<DrillCategory>('midrange');
+  const [extraDirection, setExtraDirection] = useState<ShotDirection>('neutral');
+  const [extraStreak, setExtraStreak] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
   );
@@ -292,8 +320,22 @@ export function WorkoutsView({
 
       {/* Minimalist Drill Sections */}
       <div className="space-y-3">
-        {activeTemplate.blocks.map((block) => {
-          const blockStat = summary.byBlock[block.id];
+        {[
+          ...activeTemplate.blocks,
+          ...((draft.extraDrills?.length ?? 0) > 0
+            ? [{ id: 'extra-drills', name: 'Bonus Drills (Today)', drills: draft.extraDrills ?? [] }]
+            : []),
+        ].map((block) => {
+          const skippedSet = new Set(draft.skippedDrillIds ?? []);
+          const visibleDrills = block.drills.filter((d) => !skippedSet.has(d.id));
+          if (visibleDrills.length === 0) return null;
+
+          const blockStat = summary.byBlock[block.id] ?? {
+            makes: 0,
+            attempts: 0,
+            targetMakes: 0,
+            pct: null,
+          };
           const isCollapsed = !!collapsedBlocks[block.id];
           const blockDone = blockStat.targetMakes > 0 && blockStat.makes >= blockStat.targetMakes;
 
@@ -341,7 +383,7 @@ export function WorkoutsView({
 
               {!isCollapsed && (
                 <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
-                  {block.drills.map((drill) => {
+                  {visibleDrills.map((drill) => {
                     const log: DrillLog = draft.drills[drill.id] ?? {
                       drillId: drill.id,
                       makes: 0,
@@ -360,26 +402,67 @@ export function WorkoutsView({
                     return (
                       <div key={drill.id} className="px-4 py-3.5 sm:px-5">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          {/* Left: Drill Name & Target */}
+                          {/* Left: Drill Name, On-the-Fly Goal Edit & Skip */}
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              {hitTarget && (
-                                <Check
-                                  className="h-4 w-4 shrink-0 text-[var(--make-text)]"
-                                  aria-label="Goal reached"
-                                />
-                              )}
-                              <span className="text-sm sm:text-[15px] font-semibold text-white">
-                                {drill.name}
-                              </span>
+                            <div className="flex items-center justify-between gap-2 sm:justify-start">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {hitTarget && (
+                                  <Check
+                                    className="h-4 w-4 shrink-0 text-[var(--make-text)]"
+                                    aria-label="Goal reached"
+                                  />
+                                )}
+                                <span className="text-sm sm:text-[15px] font-semibold text-white truncate">
+                                  {drill.name}
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => onToggleSkipDrill(drill.id)}
+                                title="Skip this drill today"
+                                aria-label={`Skip ${drill.name} today`}
+                                className="btn-tactile flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-white/5 hover:text-white"
+                              >
+                                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
                             </div>
 
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular">
-                              <span>Goal: {log.targetMakes}</span>
+                              {editingGoalId === drill.id ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span>Goal:</span>
+                                  <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={1}
+                                    autoFocus
+                                    value={log.targetMakes}
+                                    onChange={(e) =>
+                                      onUpdateDrillLog(drill.id, (cur) => ({
+                                        ...cur,
+                                        targetMakes: Math.max(1, parseInt(e.target.value, 10) || 1),
+                                      }))
+                                    }
+                                    onBlur={() => setEditingGoalId(null)}
+                                    onKeyDown={(e) => e.key === 'Enter' && setEditingGoalId(null)}
+                                    className="w-14 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-1.5 py-0.5 text-center text-xs font-bold text-white outline-none"
+                                  />
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingGoalId(drill.id)}
+                                  title="Tap to change today's goal"
+                                  className="rounded-md border border-transparent px-1 -mx-1 hover:border-[var(--border-strong)] hover:text-white"
+                                >
+                                  Goal: {log.targetMakes}
+                                </button>
+                              )}
 
                               {drill.editableTarget && (
                                 <div className="inline-flex items-center gap-1">
-                                  {[5, 30].map((preset) => (
+                                  {[5, 10, 30].map((preset) => (
                                     <button
                                       key={preset}
                                       type="button"
@@ -457,6 +540,133 @@ export function WorkoutsView({
             </section>
           );
         })}
+      </div>
+
+      {/* Skipped Drills Restore Strip + On-the-Fly Add Extra Drill */}
+      <div className="space-y-3">
+        {(draft.skippedDrillIds?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs">
+            <span className="text-[var(--text-muted)]">
+              {draft.skippedDrillIds?.length} skipped drill
+              {(draft.skippedDrillIds?.length ?? 0) === 1 ? '' : 's'} hidden today
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {(draft.skippedDrillIds ?? []).map((id) => {
+                const found = [
+                  ...activeTemplate.blocks.flatMap((b) => b.drills),
+                  ...(draft.extraDrills ?? []),
+                ].find((d) => d.id === id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onToggleSkipDrill(id)}
+                    className="btn-tactile inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                  >
+                    <RotateCcw className="h-3 w-3 text-[var(--accent-primary)]" aria-hidden="true" />
+                    <span>{found?.name ?? 'Restore'}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {showAddExtra ? (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-white">
+              Add Bonus Drill for Today
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+              <input
+                type="text"
+                value={extraName}
+                onChange={(e) => setExtraName(e.target.value)}
+                placeholder="Drill name (e.g., Deep Logo 3s)"
+                className="sm:col-span-5 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-sm text-white outline-none focus:border-[var(--accent-primary)]"
+              />
+              <select
+                value={extraCategory}
+                onChange={(e) => setExtraCategory(e.target.value as DrillCategory)}
+                aria-label="Bonus drill type"
+                className="sm:col-span-2 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-xs font-semibold text-white"
+              >
+                <option value="warmup">Warmup</option>
+                <option value="midrange">Mid-Range</option>
+                <option value="three">3-Pointer</option>
+                <option value="freethrow">Free Throw</option>
+              </select>
+              <select
+                value={extraDirection}
+                onChange={(e) => setExtraDirection(e.target.value as ShotDirection)}
+                aria-label="Bonus drill side"
+                className="sm:col-span-2 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-xs font-semibold text-white"
+              >
+                <option value="neutral">Center</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                value={extraGoal}
+                onChange={(e) => setExtraGoal(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                aria-label="Bonus drill goal"
+                className="sm:col-span-1 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-center text-sm font-bold text-white tabular"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = extraName.trim();
+                  if (!trimmed) return;
+                  onAddExtraDrill({
+                    id: `extra-${Date.now()}`,
+                    name: trimmed,
+                    targetMakes: Math.max(1, extraGoal),
+                    category: extraCategory,
+                    direction: extraDirection,
+                    trackStreak: extraStreak,
+                  });
+                  setExtraName('');
+                  setExtraGoal(10);
+                  setExtraStreak(false);
+                  setShowAddExtra(false);
+                }}
+                className="btn-tactile bball-surface sm:col-span-2 min-h-[42px] rounded-xl px-3 text-xs font-bold"
+              >
+                Add
+              </button>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={extraStreak}
+                  onChange={(e) => setExtraStreak(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[var(--accent-primary)] rounded"
+                />
+                <span>Track "In a row" streak</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowAddExtra(false)}
+                className="text-[var(--text-muted)] hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowAddExtra(true)}
+            className="btn-tactile flex w-full min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/60 text-xs font-bold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white"
+          >
+            <Plus className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span>Add Extra Drill for Today</span>
+          </button>
+        )}
       </div>
 
       {/* End-of-Workout Feel & Notes */}

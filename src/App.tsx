@@ -169,6 +169,8 @@ export default function App() {
             onPauseTimer={store.pauseTimer}
             onResumeTimer={store.resumeTimer}
             onUpdateDrillLog={store.updateDrillLog}
+            onToggleSkipDrill={store.toggleSkipDrill}
+            onAddExtraDrill={store.addExtraDrillToDraft}
             onMakesOnlyChange={store.setDraftMakesOnly}
             onToggleMood={store.toggleMoodTag}
             onNotesChange={store.setDraftNotes}

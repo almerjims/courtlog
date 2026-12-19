@@ -17,6 +17,7 @@ import { detectNewPRs, todayISO } from '../lib/stats.ts';
 import type {
   DrillLog,
   MoodTag,
+  TemplateDrill,
   WorkoutSession,
   WorkoutTemplate,
   WorkoutTimerState,
@@ -219,6 +220,35 @@ export function useTrackerStore() {
     });
   }, []);
 
+  const toggleSkipDrill = useCallback((drillId: string) => {
+    setDraft((prev) => {
+      const current = prev.skippedDrillIds ?? [];
+      const exists = current.includes(drillId);
+      return {
+        ...prev,
+        skippedDrillIds: exists ? current.filter((id) => id !== drillId) : [...current, drillId],
+        updatedAt: Date.now(),
+      };
+    });
+  }, []);
+
+  const addExtraDrillToDraft = useCallback((drill: TemplateDrill) => {
+    setDraft((prev) => ({
+      ...prev,
+      extraDrills: [...(prev.extraDrills ?? []), drill],
+      drills: {
+        ...prev.drills,
+        [drill.id]: {
+          drillId: drill.id,
+          makes: 0,
+          attempts: prev.makesOnly ? null : 0,
+          targetMakes: drill.targetMakes,
+        },
+      },
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
   const setDraftNotes = useCallback((notes: string) => {
     setDraft((prev) => ({ ...prev, notes, updatedAt: Date.now() }));
   }, []);
@@ -387,6 +417,8 @@ export function useTrackerStore() {
     setDraftMakesOnly,
     toggleMoodTag,
     setDraftNotes,
+    toggleSkipDrill,
+    addExtraDrillToDraft,
     switchDraftTemplate,
     resetDraft,
     saveCurrentSession,

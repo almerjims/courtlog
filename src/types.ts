@@ -49,6 +49,8 @@ export interface WorkoutSession {
   templateId: string;
   templateName: string;
   drills: Record<string, DrillLog>;
+  skippedDrillIds?: string[];
+  extraDrills?: TemplateDrill[];
   moodTags: MoodTag[];
   notes: string;
   makesOnly: boolean;

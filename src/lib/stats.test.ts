@@ -163,4 +163,16 @@ assert.ok(newPRs.some((b) => b.includes('Best Accuracy')));
 assert.ok(newPRs.some((b) => b.includes('Most Makes')));
 assert.ok(newPRs.some((b) => b.includes('Best Streak')));
 
+// 11. On-the-fly skipped drills & extra drills
+const customDraft = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-20');
+customDraft.skippedDrillIds = ['form-shooting']; // skips 25 makes
+customDraft.extraDrills = [
+  { id: 'extra-1', name: 'Deep Logo 3s', targetMakes: 15, category: 'three', direction: 'neutral' },
+];
+customDraft.drills['extra-1'] = { drillId: 'extra-1', makes: 10, attempts: 20, targetMakes: 15 };
+const customSum = computeSessionSummary(customDraft, DEFAULT_TEMPLATE);
+assert.equal(customSum.grandTotal.targetMakes, 200 - 25 + 15);
+assert.equal(customSum.threePoint.makes, 10);
+assert.equal(customSum.threePoint.attempts, 20);
+
 console.log('All CourtLog stats & storage self-checks passed.');
