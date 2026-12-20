@@ -1,6 +1,17 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Camera, Flame, Snowflake, TrendingUp, Trophy } from 'lucide-react';
 import {
+  Activity,
+  ArrowLeftRight,
+  BarChart2,
+  Camera,
+  Flame,
+  Snowflake,
+  TrendingUp,
+  Trophy,
+} from 'lucide-react';
+import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -10,11 +21,13 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  calcPct,
-  computeDirectionalSplit,
-  computeDrillRankings,
+  computeAllDirectionalSplit,
+  computeAllDrillRankings,
+  computeCourtZoneStats,
+  computeMoodInsights,
   computePersonalRecords,
   computeSessionSummary,
+  computeWeeklyVolume,
   formatDurationShort,
   formatPct,
   todayISO,
@@ -50,7 +63,21 @@ export function AnalyticsView({
   onResumeTimer,
 }: AnalyticsViewProps) {
   const [range, setRange] = useState<RangeKey>('30d');
+  const [routineFilter, setRoutineFilter] = useState<string>('all');
   const [selectedBlockId, setSelectedBlockId] = useState<string>('none');
+
+  const usedTemplateIds = useMemo(
+    () => Array.from(new Set(sessions.map((s) => s.templateId))),
+    [sessions],
+  );
+
+  const routineSessions = useMemo(
+    () =>
+      routineFilter === 'all'
+        ? sessions
+        : sessions.filter((s) => s.templateId === routineFilter),
+    [sessions, routineFilter],
+  );
 
   const filteredSessions = useMemo(() => {
     const refMs = Date.parse(`${todayISO()}T00:00:00Z`);
@@ -61,14 +88,20 @@ export function AnalyticsView({
           ? refMs - 29 * 86_400_000
           : -Infinity;
 
-    return [...sessions]
+    return [...routineSessions]
       .filter((s) => !s.makesOnly && Date.parse(`${s.date}T00:00:00Z`) >= cutoff)
       .sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date.localeCompare(b.date)));
-  }, [sessions, range]);
+  }, [routineSessions, range]);
+
+  const filterTemplate =
+    routineFilter === 'all'
+      ? activeTemplate
+      : (templates.find((t) => t.id === routineFilter) ?? activeTemplate);
 
   const chartData = useMemo(() => {
     return filteredSessions.map((s) => {
-      const sum = computeSessionSummary(s, activeTemplate);
+      const tpl = templates.find((t) => t.id === s.templateId) ?? activeTemplate;
+      const sum = computeSessionSummary(s, tpl);
       const blockStat = selectedBlockId !== 'none' ? sum.byBlock[selectedBlockId] : null;
       return {
         date: s.date.slice(5),
@@ -80,16 +113,16 @@ export function AnalyticsView({
           blockStat && blockStat.pct !== null ? Number(blockStat.pct.toFixed(1)) : null,
       };
     });
-  }, [filteredSessions, activeTemplate, selectedBlockId]);
+  }, [filteredSessions, templates, activeTemplate, selectedBlockId]);
 
   const rankings = useMemo(
-    () => computeDrillRankings(filteredSessions, activeTemplate),
-    [filteredSessions, activeTemplate],
+    () => computeAllDrillRankings(filteredSessions, templates),
+    [filteredSessions, templates],
   );
 
   const split = useMemo(
-    () => computeDirectionalSplit(filteredSessions, activeTemplate),
-    [filteredSessions, activeTemplate],
+    () => computeAllDirectionalSplit(filteredSessions, templates),
+    [filteredSessions, templates],
   );
 
   const prs = useMemo(
@@ -97,31 +130,28 @@ export function AnalyticsView({
     [sessions, templates],
   );
 
-  const spotStats = useMemo(() => {
-    const spotIds = [
-      '3pt-left-corner',
-      '3pt-left-wing',
-      '3pt-top-of-key',
-      '3pt-right-wing',
-      '3pt-right-corner',
-    ] as const;
-    const out: Record<string, { makes: number; attempts: number; pct: number | null }> = {};
-    for (const id of spotIds) {
-      let makes = 0;
-      let attempts = 0;
-      for (const s of filteredSessions) {
-        const log = s.drills[id];
-        if (!log || log.attempts === null || log.attempts <= 0) continue;
-        makes += log.makes;
-        attempts += log.attempts;
-      }
-      out[id] = { makes, attempts, pct: calcPct(makes, attempts) };
-    }
-    return out;
-  }, [filteredSessions]);
+  const spotStats = useMemo(
+    () => computeCourtZoneStats(filteredSessions, templates),
+    [filteredSessions, templates],
+  );
+
+  const weeklyVolume = useMemo(
+    () => computeWeeklyVolume(routineSessions, 8),
+    [routineSessions],
+  );
+
+  const hasAnyWeeklyVolume = useMemo(
+    () => weeklyVolume.some((w) => w.makes > 0),
+    [weeklyVolume],
+  );
+
+  const moodInsights = useMemo(
+    () => computeMoodInsights(filteredSessions, templates),
+    [filteredSessions, templates],
+  );
 
   const selectedBlockName =
-    activeTemplate.blocks.find((b) => b.id === selectedBlockId)?.name ?? '';
+    filterTemplate.blocks.find((b) => b.id === selectedBlockId)?.name ?? '';
 
   return (
     <div className="space-y-5 pb-32 lg:pb-12">
@@ -261,6 +291,28 @@ export function AnalyticsView({
             ))}
           </div>
 
+          {usedTemplateIds.length > 1 && (
+            <select
+              aria-label="Filter by routine"
+              value={routineFilter}
+              onChange={(e) => {
+                setRoutineFilter(e.target.value);
+                setSelectedBlockId('none');
+              }}
+              className="min-h-[40px] max-w-[170px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-white outline-none"
+            >
+              <option value="all">All Routines</option>
+              {usedTemplateIds.map((id) => {
+                const tpl = templates.find((t) => t.id === id);
+                return (
+                  <option key={id} value={id}>
+                    {tpl?.name ?? 'Routine'}
+                  </option>
+                );
+              })}
+            </select>
+          )}
+
           <select
             aria-label="Add section to chart"
             value={selectedBlockId}
@@ -268,7 +320,7 @@ export function AnalyticsView({
             className="min-h-[40px] max-w-[180px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-white outline-none"
           >
             <option value="none">+ Compare a Drill Group</option>
-            {activeTemplate.blocks.map((b) => (
+            {filterTemplate.blocks.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
@@ -492,6 +544,103 @@ export function AnalyticsView({
           </div>
         )}
       </section>
+
+      {/* Weekly Volume Bar Chart + Feel vs. Accuracy */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="flex items-center gap-2 mb-1">
+            <BarChart2 className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+            <h2 className="text-base sm:text-lg font-bold text-white">Weekly Volume</h2>
+          </div>
+          <p className="text-xs text-[var(--text-muted)] mb-4">
+            Total shots made per week (last 8 weeks)
+          </p>
+
+          {!hasAnyWeeklyVolume ? (
+            <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-center text-xs text-[var(--text-muted)]">
+              Log workouts to watch your weekly volume stack up.
+            </div>
+          ) : (
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weeklyVolume} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
+                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="weekLabel"
+                    stroke="#8B91A3"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                  />
+                  <YAxis
+                    stroke="#8B91A3"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                    contentStyle={{
+                      backgroundColor: '#171920',
+                      borderColor: 'rgba(255,255,255,0.15)',
+                      borderRadius: '14px',
+                      fontSize: '12px',
+                      color: '#F7F8FA',
+                    }}
+                    labelFormatter={(_, payload) => {
+                      const row = payload?.[0]?.payload;
+                      return row ? `Week of ${row.weekStart} (${row.workouts} workout${row.workouts === 1 ? '' : 's'})` : '';
+                    }}
+                    formatter={(value: number | string) => [`${value} makes`, 'Made']}
+                  />
+                  <Bar dataKey="makes" fill="#FF6B2B" radius={[8, 8, 2, 2]} maxBarSize={36} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="flex items-center gap-2 mb-1">
+            <Activity className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+            <h2 className="text-base sm:text-lg font-bold text-white">Feel vs. Accuracy</h2>
+          </div>
+          <p className="text-xs text-[var(--text-muted)] mb-4">
+            How your body & mindset tags affect your shooting %
+          </p>
+
+          {moodInsights.length === 0 ? (
+            <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-center text-xs text-[var(--text-muted)]">
+              Tag how you felt at the bottom of your workouts (Hot, Locked In, Tired Legs) to unlock insights.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {moodInsights.map((m) => (
+                <div key={m.tag} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2 text-sm tabular">
+                    <span className="font-semibold text-white">
+                      {m.tag}{' '}
+                      <span className="text-xs font-normal text-[var(--text-muted)]">
+                        ({m.workouts} {m.workouts === 1 ? 'session' : 'sessions'})
+                      </span>
+                    </span>
+                    <strong className="text-[var(--accent-primary)]">
+                      {m.pct !== null ? `${Math.round(m.pct)}%` : `${m.makes} made`}
+                    </strong>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
+                    <div
+                      className="h-full rounded-full bball-surface"
+                      style={{ width: `${Math.min(100, m.pct ?? 0)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
         </>
       )}
     </div>

@@ -150,6 +150,25 @@ export function WorkoutsView({
     [sessions, draft.date, editingSessionId],
   );
 
+  // Find the most recent prior log per drill across all saved workouts so alternating routines still shows your score to beat
+  const lastLogByDrill = useMemo(() => {
+    const map = new Map<string, { log: DrillLog; makesOnly: boolean }>();
+    const prior = sessions
+      .filter((s) => s.id !== editingSessionId && s.date <= draft.date)
+      .sort((a, b) =>
+        a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+      );
+    for (const s of prior) {
+      for (const [id, log] of Object.entries(s.drills)) {
+        if (map.has(id)) continue;
+        if (log.makes > 0 || (log.attempts ?? 0) > 0) {
+          map.set(id, { log, makesOnly: s.makesOnly });
+        }
+      }
+    }
+    return map;
+  }, [sessions, draft.date, editingSessionId]);
+
   const progressPct =
     summary.grandTotal.targetMakes > 0
       ? Math.min(100, (summary.grandTotal.makes / summary.grandTotal.targetMakes) * 100)
@@ -497,12 +516,14 @@ export function WorkoutsView({
                       targetMakes: drill.targetMakes,
                     };
                     const pct = draft.makesOnly ? null : calcPct(log.makes, log.attempts);
-                    const delta = drillDelta(
-                      log,
-                      previousSession?.drills[drill.id],
-                      draft.makesOnly,
-                      previousSession?.makesOnly ?? true,
-                    );
+                    const lastEntry = lastLogByDrill.get(drill.id);
+                    const prevLog = previousSession?.drills[drill.id] ?? lastEntry?.log;
+                    const prevMakesOnly = previousSession?.drills[drill.id]
+                      ? previousSession.makesOnly
+                      : (lastEntry?.makesOnly ?? true);
+                    const prevPct =
+                      prevLog && !prevMakesOnly ? calcPct(prevLog.makes, prevLog.attempts) : null;
+                    const delta = drillDelta(log, prevLog, draft.makesOnly, prevMakesOnly);
                     const hitTarget = log.makes >= log.targetMakes;
 
                     return (
@@ -605,6 +626,19 @@ export function WorkoutsView({
                                   }`}
                                 >
                                   ({delta >= 0 ? '↑' : '↓'} {formatDelta(delta)})
+                                </span>
+                              )}
+
+                              {prevLog && (
+                                <span className="whitespace-nowrap text-[11px] text-[var(--text-muted)]">
+                                  · Last:{' '}
+                                  <span className="text-[var(--text-secondary)] font-semibold">
+                                    {prevLog.makes}
+                                    {!prevMakesOnly && prevLog.attempts !== null
+                                      ? `/${prevLog.attempts}`
+                                      : ''}
+                                    {prevPct !== null ? ` (${Math.round(prevPct)}%)` : ''}
+                                  </span>
                                 </span>
                               )}
                             </div>

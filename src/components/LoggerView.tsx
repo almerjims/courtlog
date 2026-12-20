@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  computeDrillRankings,
+  computeAllDrillRankings,
   computeSessionSummary,
   computeStreaks,
   findPreviousSession,
@@ -83,6 +83,25 @@ export function LoggerView({
   );
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [weeklyGoal, setWeeklyGoal] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('courtlog_weekly_goal_v1'));
+      return Number.isFinite(saved) && saved >= 10 ? Math.floor(saved) : 1000;
+    } catch {
+      return 1000;
+    }
+  });
+  const [editingWeeklyGoal, setEditingWeeklyGoal] = useState(false);
+
+  const updateWeeklyGoal = (val: number) => {
+    const clean = Math.max(10, Math.min(50000, Math.floor(val) || 1000));
+    setWeeklyGoal(clean);
+    try {
+      window.localStorage.setItem('courtlog_weekly_goal_v1', String(clean));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const summary = useMemo(
     () => computeSessionSummary(draft, activeTemplate),
@@ -114,9 +133,9 @@ export function LoggerView({
 
   const focusDrill = useMemo(() => {
     const recent = sessions.slice(0, 10);
-    const { coldest } = computeDrillRankings(recent, activeTemplate);
+    const { coldest } = computeAllDrillRankings(recent, templates);
     return coldest[0] ?? null;
-  }, [sessions, activeTemplate]);
+  }, [sessions, templates]);
 
   const recentFeed = useMemo(() => sessions.slice(0, 3), [sessions]);
 
@@ -519,10 +538,45 @@ export function LoggerView({
             <div className="h-8 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
 
             <div>
-              <div className="font-display text-2xl font-bold leading-none text-white">
-                {streaks.weeklyMakes.toLocaleString()}
+              <div className="flex items-baseline gap-1.5">
+                <span className="font-display text-2xl font-bold leading-none text-white">
+                  {streaks.weeklyMakes.toLocaleString()}
+                </span>
+                {editingWeeklyGoal ? (
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={10}
+                    step={50}
+                    autoFocus
+                    defaultValue={weeklyGoal}
+                    onBlur={(e) => {
+                      updateWeeklyGoal(parseInt(e.target.value, 10));
+                      setEditingWeeklyGoal(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        updateWeeklyGoal(parseInt((e.target as HTMLInputElement).value, 10));
+                        setEditingWeeklyGoal(false);
+                      }
+                    }}
+                    aria-label="Weekly make goal"
+                    className="w-16 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-1.5 py-0.5 text-xs font-bold text-white outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setEditingWeeklyGoal(true)}
+                    title="Tap to change your weekly make goal"
+                    className="text-xs font-semibold text-[var(--text-muted)] hover:text-white"
+                  >
+                    / {weeklyGoal.toLocaleString()}
+                  </button>
+                )}
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">Makes this week</div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                Weekly goal ({Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}%)
+              </div>
             </div>
           </div>
 
@@ -545,6 +599,21 @@ export function LoggerView({
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Weekly Goal Progress Bar */}
+        <div
+          className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
+          role="progressbar"
+          aria-valuenow={Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Weekly shooting goal progress"
+        >
+          <div
+            className="progress-fill h-full rounded-full bball-surface"
+            style={{ width: `${Math.min(100, (streaks.weeklyMakes / weeklyGoal) * 100)}%` }}
+          />
         </div>
       </section>
 

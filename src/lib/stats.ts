@@ -524,3 +524,330 @@ export function detectNewPRs(
 
   return badges;
 }
+
+export interface WeeklyVolumePoint {
+  weekLabel: string;
+  weekStart: string;
+  makes: number;
+  attempts: number;
+  workouts: number;
+  pct: number | null;
+}
+
+/** Aggregate makes, attempts, and workout counts across the last N Monday-to-Sunday weeks. */
+export function computeWeeklyVolume(
+  sessions: WorkoutSession[],
+  weeks = 8,
+  refDate = todayISO(),
+): WeeklyVolumePoint[] {
+  const ref = new Date(`${refDate}T00:00:00Z`);
+  // Shift to Monday of the current week (ISO week starts Monday = 1, Sunday = 0 -> -6)
+  const day = ref.getUTCDay();
+  const mondayOffset = day === 0 ? -6 : 1 - day;
+  const currentMondayMs = ref.getTime() + mondayOffset * 86_400_000;
+
+  const buckets: {
+    startMs: number;
+    endMs: number;
+    weekStart: string;
+    weekLabel: string;
+    makes: number;
+    attempts: number;
+    workouts: number;
+  }[] = [];
+
+  for (let i = weeks - 1; i >= 0; i--) {
+    const startMs = currentMondayMs - i * 7 * 86_400_000;
+    const endMs = startMs + 6 * 86_400_000;
+    const d = new Date(startMs);
+    const weekStart = d.toISOString().slice(0, 10);
+    const weekLabel = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+    buckets.push({ startMs, endMs, weekStart, weekLabel, makes: 0, attempts: 0, workouts: 0 });
+  }
+
+  for (const s of sessions) {
+    const ms = Date.parse(`${s.date}T00:00:00Z`);
+    if (Number.isNaN(ms)) continue;
+    for (const b of buckets) {
+      if (ms >= b.startMs && ms <= b.endMs) {
+        const skipped = new Set(s.skippedDrillIds ?? []);
+        let makes = 0;
+        let attempts = 0;
+        for (const [id, log] of Object.entries(s.drills)) {
+          if (skipped.has(id)) continue;
+          makes += log.makes;
+          if (!s.makesOnly && log.attempts !== null) attempts += log.attempts;
+        }
+        b.makes += makes;
+        b.attempts += attempts;
+        b.workouts += 1;
+        break;
+      }
+    }
+  }
+
+  return buckets.map((b) => ({
+    weekLabel: b.weekLabel,
+    weekStart: b.weekStart,
+    makes: b.makes,
+    attempts: b.attempts,
+    workouts: b.workouts,
+    pct: calcPct(b.makes, b.attempts),
+  }));
+}
+
+export interface MoodInsight {
+  tag: string;
+  workouts: number;
+  makes: number;
+  attempts: number;
+  pct: number | null;
+}
+
+/** Correlate mood/feel tags with actual shooting accuracy across sessions. */
+export function computeMoodInsights(
+  sessions: WorkoutSession[],
+  templates: WorkoutTemplate[],
+): MoodInsight[] {
+  const agg = new Map<string, { workouts: number; makes: number; attempts: number }>();
+
+  for (const s of sessions) {
+    if (s.moodTags.length === 0) continue;
+    const tpl = templates.find((t) => t.id === s.templateId) ?? templates[0];
+    if (!tpl) continue;
+    const sum = computeSessionSummary(s, tpl);
+    for (const tag of s.moodTags) {
+      const cur = agg.get(tag) ?? { workouts: 0, makes: 0, attempts: 0 };
+      cur.workouts += 1;
+      cur.makes += sum.grandTotal.makes;
+      if (!s.makesOnly) cur.attempts += sum.grandTotal.attempts;
+      agg.set(tag, cur);
+    }
+  }
+
+  return Array.from(agg.entries())
+    .map(([tag, row]) => ({
+      tag,
+      workouts: row.workouts,
+      makes: row.makes,
+      attempts: row.attempts,
+      pct: calcPct(row.makes, row.attempts),
+    }))
+    .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
+}
+
+export type CourtZoneKey =
+  | '3pt-left-corner'
+  | '3pt-left-wing'
+  | '3pt-top-of-key'
+  | '3pt-right-wing'
+  | '3pt-right-corner';
+
+function classifyThreePointZone(drill: TemplateDrill): CourtZoneKey | null {
+  if (drill.category !== 'three') return null;
+  if (
+    drill.id === '3pt-left-corner' ||
+    drill.id === '3pt-left-wing' ||
+    drill.id === '3pt-top-of-key' ||
+    drill.id === '3pt-right-wing' ||
+    drill.id === '3pt-right-corner'
+  ) {
+    return drill.id;
+  }
+  const n = drill.name.toLowerCase();
+  if (n.includes('corner')) {
+    if (n.includes('left') || drill.direction === 'left') return '3pt-left-corner';
+    if (n.includes('right') || drill.direction === 'right') return '3pt-right-corner';
+  }
+  if (n.includes('wing') || n.includes('slot')) {
+    if (n.includes('left') || drill.direction === 'left') return '3pt-left-wing';
+    if (n.includes('right') || drill.direction === 'right') return '3pt-right-wing';
+  }
+  if (n.includes('top') || n.includes('key') || n.includes('center')) {
+    return '3pt-top-of-key';
+  }
+  return null;
+}
+
+/** Aggregate 5-spot 3PT zone stats across all templates & bonus drills. */
+export function computeCourtZoneStats(
+  sessions: WorkoutSession[],
+  templates: WorkoutTemplate[],
+): Record<CourtZoneKey, { makes: number; attempts: number; pct: number | null }> {
+  const out: Record<CourtZoneKey, { makes: number; attempts: number; pct: number | null }> = {
+    '3pt-left-corner': { makes: 0, attempts: 0, pct: null },
+    '3pt-left-wing': { makes: 0, attempts: 0, pct: null },
+    '3pt-top-of-key': { makes: 0, attempts: 0, pct: null },
+    '3pt-right-wing': { makes: 0, attempts: 0, pct: null },
+    '3pt-right-corner': { makes: 0, attempts: 0, pct: null },
+  };
+
+  for (const s of sessions) {
+    if (s.makesOnly) continue;
+    const tpl = templates.find((t) => t.id === s.templateId) ?? templates[0];
+    const allDrills = [...(tpl ? flattenDrills(tpl) : []), ...(s.extraDrills ?? [])];
+    const skipped = new Set(s.skippedDrillIds ?? []);
+
+    for (const d of allDrills) {
+      if (skipped.has(d.id)) continue;
+      const zone = classifyThreePointZone(d);
+      if (!zone) continue;
+      const log = s.drills[d.id];
+      if (!log || log.attempts === null || log.attempts <= 0) continue;
+      out[zone].makes += log.makes;
+      out[zone].attempts += log.attempts;
+    }
+  }
+
+  for (const key of Object.keys(out) as CourtZoneKey[]) {
+    out[key].pct = calcPct(out[key].makes, out[key].attempts);
+  }
+  return out;
+}
+
+/** Multi-template drill rankings (works accurately across all routines + bonus drills). */
+export function computeAllDrillRankings(
+  sessions: WorkoutSession[],
+  templates: WorkoutTemplate[],
+): { hottest: RankedDrillStat[]; coldest: RankedDrillStat[] } {
+  const meta = new Map<string, { name: string; category: TemplateDrill['category'] }>();
+  for (const t of templates) {
+    for (const d of flattenDrills(t)) {
+      meta.set(d.id, { name: d.name, category: d.category });
+    }
+  }
+
+  const agg = new Map<string, { makes: number; attempts: number }>();
+  for (const s of sessions) {
+    if (s.makesOnly) continue;
+    const skipped = new Set(s.skippedDrillIds ?? []);
+    for (const extra of s.extraDrills ?? []) {
+      if (!meta.has(extra.id)) meta.set(extra.id, { name: extra.name, category: extra.category });
+    }
+    for (const [id, log] of Object.entries(s.drills)) {
+      if (skipped.has(id) || log.attempts === null || log.attempts <= 0) continue;
+      const cur = agg.get(id) ?? { makes: 0, attempts: 0 };
+      cur.makes += log.makes;
+      cur.attempts += log.attempts;
+      agg.set(id, cur);
+    }
+  }
+
+  const ranked: RankedDrillStat[] = [];
+  for (const [id, row] of agg.entries()) {
+    const info = meta.get(id);
+    if (!info || row.attempts <= 0) continue;
+    ranked.push({
+      drillId: id,
+      name: info.name,
+      category: info.category,
+      makes: row.makes,
+      attempts: row.attempts,
+      pct: (row.makes / row.attempts) * 100,
+    });
+  }
+
+  const hottest = [...ranked].sort((a, b) => b.pct - a.pct).slice(0, 3);
+  const coldest = [...ranked].sort((a, b) => a.pct - b.pct).slice(0, 3);
+  return { hottest, coldest };
+}
+
+/** Multi-template Left vs Right directional split. */
+export function computeAllDirectionalSplit(
+  sessions: WorkoutSession[],
+  templates: WorkoutTemplate[],
+): DirectionalSplit {
+  const drillMap = new Map<string, TemplateDrill>();
+  for (const t of templates) {
+    for (const d of flattenDrills(t)) {
+      drillMap.set(d.id, d);
+    }
+  }
+
+  const tally = (
+    catFilter: (d: TemplateDrill) => boolean,
+    dir: 'left' | 'right',
+  ): StatLine => {
+    let makes = 0;
+    let attempts = 0;
+    for (const s of sessions) {
+      if (s.makesOnly) continue;
+      const skipped = new Set(s.skippedDrillIds ?? []);
+      const extraMap = new Map((s.extraDrills ?? []).map((d) => [d.id, d]));
+      for (const [id, log] of Object.entries(s.drills)) {
+        if (skipped.has(id) || log.attempts === null || log.attempts <= 0) continue;
+        const d = drillMap.get(id) ?? extraMap.get(id);
+        if (!d || d.direction !== dir || !catFilter(d)) continue;
+        makes += log.makes;
+        attempts += log.attempts;
+      }
+    }
+    return { makes, attempts, targetMakes: 0, pct: calcPct(makes, attempts) };
+  };
+
+  return {
+    midLeft: tally((d) => d.category === 'midrange', 'left'),
+    midRight: tally((d) => d.category === 'midrange', 'right'),
+    threeLeft: tally((d) => d.category === 'three', 'left'),
+    threeRight: tally((d) => d.category === 'three', 'right'),
+    overallLeft: tally((d) => d.category === 'midrange' || d.category === 'three', 'left'),
+    overallRight: tally((d) => d.category === 'midrange' || d.category === 'three', 'right'),
+  };
+}
+
+function csvCell(val: string | number): string {
+  const s = String(val);
+  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+/** Build an Excel / Google Sheets compatible CSV of all saved workouts. */
+export function buildSessionsCSV(
+  sessions: WorkoutSession[],
+  templates: WorkoutTemplate[],
+): string {
+  const headers = [
+    'Date',
+    'Routine',
+    'Duration (min)',
+    'Makes',
+    'Attempts',
+    'FG%',
+    'Mid-Range%',
+    '3PT%',
+    'FT%',
+    'Feel',
+    'Notes',
+  ];
+  const rows = [headers.map(csvCell).join(',')];
+
+  for (const s of sessions) {
+    const tpl = templates.find((t) => t.id === s.templateId) ?? templates[0];
+    if (!tpl) continue;
+    const sum = computeSessionSummary(s, tpl);
+    const durMin =
+      s.durationSeconds && s.durationSeconds > 0
+        ? (s.durationSeconds / 60).toFixed(1)
+        : '';
+    rows.push(
+      [
+        s.date,
+        s.templateName,
+        durMin,
+        sum.grandTotal.makes,
+        s.makesOnly ? '' : sum.grandTotal.attempts,
+        s.makesOnly || sum.grandTotal.pct === null ? '' : `${sum.grandTotal.pct.toFixed(1)}%`,
+        s.makesOnly || sum.midRange.pct === null ? '' : `${sum.midRange.pct.toFixed(1)}%`,
+        s.makesOnly || sum.threePoint.pct === null ? '' : `${sum.threePoint.pct.toFixed(1)}%`,
+        s.makesOnly || sum.freeThrows.pct === null ? '' : `${sum.freeThrows.pct.toFixed(1)}%`,
+        s.moodTags.join(' | '),
+        s.notes.replace(/\r?\n/g, ' '),
+      ]
+        .map(csvCell)
+        .join(','),
+    );
+  }
+  return rows.join('\n');
+}

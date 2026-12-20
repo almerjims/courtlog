@@ -5,11 +5,17 @@ import {
   THREE_PT_150_TEMPLATE,
 } from '../data/defaultTemplate.ts';
 import {
+  buildSessionsCSV,
+  computeAllDirectionalSplit,
+  computeAllDrillRankings,
+  computeCourtZoneStats,
   computeDirectionalSplit,
   computeDrillRankings,
+  computeMoodInsights,
   computePersonalRecords,
   computeSessionSummary,
   computeStreaks,
+  computeWeeklyVolume,
   detectNewPRs,
   drillDelta,
   formatClock,
@@ -174,5 +180,39 @@ const customSum = computeSessionSummary(customDraft, DEFAULT_TEMPLATE);
 assert.equal(customSum.grandTotal.targetMakes, 200 - 25 + 15);
 assert.equal(customSum.threePoint.makes, 10);
 assert.equal(customSum.threePoint.attempts, 20);
+
+// 12. Weekly volume bucketing (8 Monday-to-Sunday weeks)
+const weekly = computeWeeklyVolume([s1, s2], 4, '2026-12-12');
+assert.equal(weekly.length, 4);
+assert.equal(weekly[weekly.length - 1].makes, 80);
+assert.equal(weekly[weekly.length - 1].workouts, 2);
+
+// 13. Mood / Feel vs. Accuracy insights
+s1.moodTags = ['Locked In'];
+s2.moodTags = ['Tired Legs'];
+const moods = computeMoodInsights([s1, s2], [DEFAULT_TEMPLATE]);
+assert.equal(moods.length, 2);
+assert.equal(moods[0].tag, 'Tired Legs'); // s2 is 10/12 (83.3%) > s1 70/115 (60.9%)
+assert.equal(moods[1].tag, 'Locked In');
+
+// 14. Multi-template Court Zone map + Drill Rankings + Directional Split
+const s3pt = createEmptyDraft(THREE_PT_150_TEMPLATE, '2026-12-15');
+s3pt.id = 's3pt';
+const threeSpot = THREE_PT_150_TEMPLATE.blocks[0].drills[0];
+s3pt.drills[threeSpot.id] = { drillId: threeSpot.id, makes: 20, attempts: 25, targetMakes: threeSpot.targetMakes };
+const zones = computeCourtZoneStats([s1, s3pt], [DEFAULT_TEMPLATE, THREE_PT_150_TEMPLATE]);
+assert.equal(zones['3pt-left-corner'].makes, 30); // 10 from 200-Make + 20 from 150-Make 3PT
+assert.equal(zones['3pt-right-corner'].makes, 10);
+const allRank = computeAllDrillRankings([s1, s3pt], [DEFAULT_TEMPLATE, THREE_PT_150_TEMPLATE]);
+assert.ok(allRank.hottest.length === 3);
+const allSplit = computeAllDirectionalSplit([s1, s3pt], [DEFAULT_TEMPLATE, THREE_PT_150_TEMPLATE]);
+assert.equal(allSplit.midLeft.makes, 10);
+assert.equal(allSplit.threeRight.makes, 10);
+
+// 15. CSV Export formatting (escapes commas & quotes cleanly)
+s1.notes = 'Great rhythm, "locked in"';
+const csv = buildSessionsCSV([s1], [DEFAULT_TEMPLATE]);
+assert.ok(csv.startsWith('Date,Routine,Duration (min),Makes,Attempts,FG%'));
+assert.ok(csv.includes('"Great rhythm, ""locked in"""'));
 
 console.log('All CourtLog stats & storage self-checks passed.');

@@ -6,6 +6,7 @@ import {
   Copy,
   Flame,
   Pencil,
+  Search,
   Share2,
   Trash2,
   Trophy,
@@ -44,6 +45,8 @@ export function HistoryView({
 }: HistoryViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [routineFilter, setRoutineFilter] = useState<string>('all');
+  const [moodFilter, setMoodFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -106,13 +109,25 @@ export function HistoryView({
     [sessions, templates],
   );
 
-  const filteredSessions = useMemo(
-    () =>
-      routineFilter === 'all'
-        ? sessions
-        : sessions.filter((s) => s.templateId === routineFilter),
-    [sessions, routineFilter],
+  const usedMoods = useMemo(
+    () => Array.from(new Set(sessions.flatMap((s) => s.moodTags))),
+    [sessions],
   );
+
+  const filteredSessions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return sessions.filter((s) => {
+      if (routineFilter !== 'all' && s.templateId !== routineFilter) return false;
+      if (moodFilter !== 'all' && !s.moodTags.includes(moodFilter as typeof s.moodTags[number])) {
+        return false;
+      }
+      if (q) {
+        const hay = `${s.date} ${s.templateName} ${s.notes} ${s.moodTags.join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [sessions, routineFilter, moodFilter, searchQuery]);
 
   const usedTemplateIds = useMemo(
     () => Array.from(new Set(sessions.map((s) => s.templateId))),
@@ -264,11 +279,53 @@ export function HistoryView({
           )}
         </div>
 
+        {sessions.length >= 2 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative flex-1 min-w-[180px]">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search notes, date, or routine..."
+                aria-label="Search saved workouts"
+                className="w-full min-h-[40px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-9 pr-4 text-xs font-medium text-white placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+              />
+            </label>
+            {usedMoods.length > 0 && (
+              <select
+                aria-label="Filter by feel"
+                value={moodFilter}
+                onChange={(e) => setMoodFilter(e.target.value)}
+                className="min-h-[40px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-white outline-none"
+              >
+                <option value="all">All Feels</option>
+                {usedMoods.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
         {filteredSessions.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center">
-            <p className="text-base font-bold text-white">No workouts saved yet</p>
+            <p className="text-base font-bold text-white">
+              {sessions.length === 0 ? 'No workouts saved yet' : 'No matching workouts'}
+            </p>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
-              Go to <strong>Today</strong>, tap a few shots, and hit <strong>Save Workout</strong>.
+              {sessions.length === 0 ? (
+                <>
+                  Go to <strong>Home</strong>, start a workout, and hit <strong>Save Workout</strong>.
+                </>
+              ) : (
+                'Try clearing your search or filter.'
+              )}
             </p>
           </div>
         ) : (

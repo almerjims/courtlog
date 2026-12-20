@@ -5,12 +5,14 @@ import {
   Check,
   Copy,
   Download,
+  FileSpreadsheet,
   Plus,
   RotateCcw,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
+import { buildSessionsCSV } from '../lib/stats.ts';
 import { exportBackupJSON } from '../lib/storage.ts';
 import type {
   DrillCategory,
@@ -209,6 +211,18 @@ export function TemplatesView({
     showStatus('ok', `Saved backup file with ${sessions.length} workouts.`);
   };
 
+  const handleExportCSV = () => {
+    const csv = buildSessionsCSV(sessions, templates);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `courtlog-workouts-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showStatus('ok', `Exported ${sessions.length} workouts to CSV.`);
+  };
+
   const handleImportFile = async (file: File | undefined) => {
     if (!file) return;
     try {
@@ -263,6 +277,17 @@ export function TemplatesView({
             <Upload className="h-4 w-4" aria-hidden="true" />
             <span>Restore Backup</span>
           </button>
+
+          {sessions.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="btn-tactile flex min-h-[48px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-5 text-sm font-bold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+          )}
           <input
             ref={fileInputRef}
             type="file"
