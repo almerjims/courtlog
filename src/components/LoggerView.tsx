@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronRight,
@@ -25,6 +25,7 @@ import {
   formatTimeOfDay,
   todayISO,
 } from '../lib/stats.ts';
+import { loadWeeklyGoal, saveWeeklyGoal } from '../lib/storage.ts';
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import type { WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
@@ -81,24 +82,26 @@ export function LoggerView({
   );
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [weeklyGoal, setWeeklyGoal] = useState<number>(() => {
-    try {
-      const saved = Number(window.localStorage.getItem('courtlog_weekly_goal_v1'));
-      return Number.isFinite(saved) && saved >= 10 ? Math.floor(saved) : 1000;
-    } catch {
-      return 1000;
-    }
-  });
+  const [weeklyGoal, setWeeklyGoal] = useState<number>(() => loadWeeklyGoal(1000));
   const [editingWeeklyGoal, setEditingWeeklyGoal] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showFeedback = (type: 'ok' | 'err', msg: string, ms: number) => {
+    setSaveFeedback({ type, msg });
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setSaveFeedback(null), ms);
+  };
 
   const updateWeeklyGoal = (val: number) => {
     const clean = Math.max(10, Math.min(50000, Math.floor(val) || 1000));
     setWeeklyGoal(clean);
-    try {
-      window.localStorage.setItem('courtlog_weekly_goal_v1', String(clean));
-    } catch {
-      // ignore storage errors
-    }
+    saveWeeklyGoal(clean);
   };
 
   const summary = useMemo(
@@ -147,14 +150,13 @@ export function LoggerView({
     if (res.ok) {
       const prMsg =
         res.newPRs && res.newPRs.length > 0 ? ` NEW PR: ${res.newPRs.join(' · ')}` : '';
-      setSaveFeedback({
-        type: 'ok',
-        msg: `${editingSessionId ? 'Workout updated!' : 'Workout saved!'}${prMsg}`,
-      });
-      setTimeout(() => setSaveFeedback(null), prMsg ? 4500 : 2800);
+      showFeedback(
+        'ok',
+        `${editingSessionId ? 'Workout updated!' : 'Workout saved!'}${prMsg}`,
+        prMsg ? 4500 : 2800,
+      );
     } else {
-      setSaveFeedback({ type: 'err', msg: res.error ?? 'Enter at least one shot first.' });
-      setTimeout(() => setSaveFeedback(null), 3200);
+      showFeedback('err', res.error ?? 'Enter at least one shot first.', 3200);
     }
   };
 
@@ -162,11 +164,12 @@ export function LoggerView({
     <div className="space-y-5 pb-36 lg:pb-16">
       {/* Minimalist Today Overview Card */}
       <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
+        <h2 className="sr-only">Today&apos;s Shooting Overview</h2>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
             <label
               htmlFor="session-date"
-              className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 min-h-[42px] text-sm font-semibold text-white focus-within:border-[var(--accent-primary)]"
+              className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 min-h-[44px] text-sm font-semibold text-white focus-within:border-[var(--accent-primary)]"
             >
               <Calendar className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
               <input
@@ -175,7 +178,7 @@ export function LoggerView({
                 value={draft.date}
                 onChange={(e) => onDateChange(e.target.value)}
                 aria-label="Workout date"
-                className="bg-transparent text-sm font-semibold text-white outline-none tabular"
+                className="bg-transparent text-base sm:text-sm font-semibold text-white tabular [color-scheme:dark]"
               />
             </label>
 
@@ -184,7 +187,7 @@ export function LoggerView({
                 aria-label="Choose routine"
                 value={activeTemplate.id}
                 onChange={(e) => onSwitchTemplate(e.target.value)}
-                className="min-h-[42px] max-w-[160px] truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-sm font-semibold text-white outline-none"
+                className="min-h-[44px] max-w-[180px] truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-sm font-semibold text-white focus:border-[var(--accent-primary)]"
               >
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -196,14 +199,14 @@ export function LoggerView({
           </div>
 
           {confirmReset ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   onResetDraft();
                   setConfirmReset(false);
                 }}
-                className="btn-tactile min-h-[38px] rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3 text-xs font-semibold text-[var(--miss-text)]"
+                className="btn-tactile min-h-[44px] rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3.5 text-xs font-semibold text-[var(--miss-text)]"
               >
                 Clear
               </button>
@@ -211,7 +214,7 @@ export function LoggerView({
                 type="button"
                 onClick={() => setConfirmReset(false)}
                 aria-label="Cancel clear"
-                className="btn-tactile flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
+                className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -222,7 +225,7 @@ export function LoggerView({
               onClick={() => (editingSessionId ? onResetDraft() : setConfirmReset(true))}
               title={editingSessionId ? 'Cancel edit' : 'Reset'}
               aria-label={editingSessionId ? 'Cancel edit' : 'Reset'}
-              className="btn-tactile flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-white"
+              className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-white"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -267,10 +270,10 @@ export function LoggerView({
           aria-label="Daily shooting goal progress"
         >
           <div
-            className={`progress-fill h-full rounded-full ${
+            className={`progress-fill h-full w-full rounded-full ${
               progressPct >= 100 ? 'bg-[var(--make-solid)]' : 'bball-surface'
             }`}
-            style={{ width: `${progressPct}%` }}
+            style={{ transform: `scaleX(${progressPct / 100})` }}
           />
         </div>
 
@@ -296,7 +299,7 @@ export function LoggerView({
 
               <button
                 type="button"
-                onClick={() => onOpenWorkouts(true)}
+                onClick={() => onOpenWorkouts(false)}
                 className="btn-tactile flex-1 min-h-[52px] min-w-[96px] flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white whitespace-nowrap"
               >
                 Manual log
@@ -310,14 +313,14 @@ export function LoggerView({
                     className={`h-2.5 w-2.5 rounded-full ${
                       timer.status === 'running'
                         ? 'bg-[var(--make-solid)] animate-pulse'
-                        : 'bg-[#F59E0B]'
+                        : 'bg-[var(--warn-solid)]'
                     }`}
                     aria-hidden="true"
                   />
                   <span className="font-display text-3xl font-bold tracking-wider text-white tabular">
                     {formatClock(elapsedSeconds)}
                   </span>
-                  <span className="rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                  <span className="rounded-full bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
                     {timer.status === 'running' ? 'Live' : 'Paused'}
                   </span>
                 </div>
@@ -334,9 +337,9 @@ export function LoggerView({
                   <button
                     type="button"
                     onClick={onPauseTimer}
-                    className="btn-tactile flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm font-bold text-white hover:border-[#F59E0B]"
+                    className="btn-tactile flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm font-bold text-white hover:border-[var(--warn-solid)]"
                   >
-                    <Pause className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+                    <Pause className="h-4 w-4 text-[var(--warn-solid)]" aria-hidden="true" />
                     <span>Pause</span>
                   </button>
                 ) : (
@@ -362,7 +365,7 @@ export function LoggerView({
 
               <div className="flex items-center justify-end border-t border-[var(--border-subtle)] pt-2.5">
                 {confirmDiscard ? (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-[var(--text-muted)]">Discard this workout?</span>
                     <button
                       type="button"
@@ -370,14 +373,14 @@ export function LoggerView({
                         onResetDraft();
                         setConfirmDiscard(false);
                       }}
-                      className="btn-tactile min-h-[34px] rounded-full bg-[var(--miss-solid)] px-3.5 text-xs font-bold text-white"
+                      className="btn-tactile min-h-[44px] rounded-full bg-[var(--miss-solid-btn)] px-4 text-xs font-bold text-white"
                     >
                       Yes, Delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDiscard(false)}
-                      className="btn-tactile min-h-[34px] rounded-full border border-[var(--border-subtle)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
+                      className="btn-tactile min-h-[44px] rounded-full border border-[var(--border-subtle)] px-4 text-xs font-semibold text-[var(--text-secondary)]"
                     >
                       Cancel
                     </button>
@@ -386,7 +389,7 @@ export function LoggerView({
                   <button
                     type="button"
                     onClick={() => setConfirmDiscard(true)}
-                    className="btn-tactile inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-bg)]"
+                    className="btn-tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-bg)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Delete Workout</span>
@@ -400,14 +403,14 @@ export function LoggerView({
             <button
               type="button"
               onClick={() => onOpenWorkouts(false)}
-              className="btn-tactile bball-surface flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold"
+              className="btn-tactile bball-surface flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-full px-5 text-sm font-bold"
             >
               <span>Edit Shots</span>
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="btn-tactile min-h-[48px] flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-5 text-sm font-bold text-white"
+              className="btn-tactile min-h-[48px] flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-5 text-sm font-bold text-white"
             >
               <Save className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
               <span>Update</span>
@@ -416,7 +419,7 @@ export function LoggerView({
         )}
 
         <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]">
             <input
               type="checkbox"
               checked={draft.makesOnly}
@@ -529,7 +532,7 @@ export function LoggerView({
                 <div className="font-display text-2xl font-bold leading-none text-white">
                   {streaks.current}d
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">Day streak</div>
+                <div className="text-xs text-[var(--text-muted)]">Day streak</div>
               </div>
             </div>
 
@@ -559,20 +562,20 @@ export function LoggerView({
                       }
                     }}
                     aria-label="Weekly make goal"
-                    className="w-16 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-1.5 py-0.5 text-xs font-bold text-white outline-none"
+                    className="w-20 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2 py-1 text-base sm:text-xs font-bold text-white"
                   />
                 ) : (
                   <button
                     type="button"
                     onClick={() => setEditingWeeklyGoal(true)}
                     title="Tap to change your weekly make goal"
-                    className="text-xs font-semibold text-[var(--text-muted)] hover:text-white"
+                    className="btn-tactile min-h-[36px] rounded-lg px-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-white"
                   >
                     / {weeklyGoal.toLocaleString()}
                   </button>
                 )}
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-muted)]">
                 Weekly goal ({Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}%)
               </div>
             </div>
@@ -584,7 +587,7 @@ export function LoggerView({
               <div key={dot.iso} className="flex flex-col items-center gap-1">
                 <span
                   title={`${dot.iso}: ${dot.active ? 'Practiced' : 'Rest day'}`}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
                     dot.active
                       ? 'bball-surface'
                       : dot.isToday
@@ -609,8 +612,8 @@ export function LoggerView({
           aria-label="Weekly shooting goal progress"
         >
           <div
-            className="progress-fill h-full rounded-full bball-surface"
-            style={{ width: `${Math.min(100, (streaks.weeklyMakes / weeklyGoal) * 100)}%` }}
+            className="progress-fill h-full w-full rounded-full bball-surface"
+            style={{ transform: `scaleX(${Math.min(1, streaks.weeklyMakes / weeklyGoal)})` }}
           />
         </div>
       </section>
@@ -623,9 +626,9 @@ export function LoggerView({
               <Target className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
                 Today&apos;s Focus
-              </div>
+              </h2>
               {focusDrill ? (
                 <>
                   <div className="mt-0.5 text-base font-bold text-white truncate">
@@ -681,7 +684,10 @@ export function LoggerView({
               const tpl = templates.find((t) => t.id === sess.templateId) ?? templates[0];
               const sum = computeSessionSummary(sess, tpl);
               const prev = findPreviousSession(sessions, sess.date, sess.id);
-              const prevSum = prev ? computeSessionSummary(prev, tpl) : null;
+              const prevTpl = prev
+                ? (templates.find((t) => t.id === prev.templateId) ?? templates[0])
+                : null;
+              const prevSum = prev && prevTpl ? computeSessionSummary(prev, prevTpl) : null;
               const delta =
                 sum.grandTotal.pct !== null && prevSum?.grandTotal.pct != null
                   ? sum.grandTotal.pct - prevSum.grandTotal.pct
@@ -723,7 +729,7 @@ export function LoggerView({
                     </span>
                     {delta !== null && (
                       <span
-                        className={`mt-0.5 text-[11px] font-bold ${
+                        className={`mt-0.5 text-xs font-bold ${
                           delta >= 0 ? 'text-[var(--make-text)]' : 'text-[var(--miss-text)]'
                         }`}
                       >
@@ -742,10 +748,10 @@ export function LoggerView({
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-24 lg:bottom-8 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border px-5 py-2.5 text-xs font-bold shadow-2xl ${
+          className={`fixed bottom-24 lg:bottom-8 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border px-5 py-2.5 text-center text-xs font-bold shadow-2xl ${
             saveFeedback.type === 'ok'
-              ? 'border-[var(--make-border)] bg-[#0F2417] text-[var(--make-text)]'
-              : 'border-[var(--miss-border)] bg-[#291016] text-[var(--miss-text)]'
+              ? 'border-[var(--make-border)] bg-[var(--toast-ok-bg)] text-[var(--make-text)]'
+              : 'border-[var(--miss-border)] bg-[var(--toast-err-bg)] text-[var(--miss-text)]'
           }`}
         >
           {saveFeedback.msg}
@@ -766,11 +772,11 @@ function SimplePill({
 }) {
   return (
     <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-2.5 text-center tabular">
-      <div className="text-[11px] font-medium text-[var(--text-muted)] truncate">{label}</div>
+      <div className="text-xs font-medium text-[var(--text-muted)] truncate">{label}</div>
       <div className="mt-0.5 text-base sm:text-lg font-bold text-white">
         {makesOnly ? stat.makes : formatPct(stat.pct, 0)}
       </div>
-      <div className="text-[11px] text-[var(--text-muted)]">
+      <div className="text-xs text-[var(--text-muted)]">
         {makesOnly ? 'made' : `${stat.makes}/${stat.attempts}`}
       </div>
     </div>
