@@ -25,7 +25,6 @@ import {
   formatTimeOfDay,
   todayISO,
 } from '../lib/stats.ts';
-import { loadWeeklyGoal, saveWeeklyGoal } from '../lib/storage.ts';
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import type { WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
@@ -37,6 +36,8 @@ interface LoggerViewProps {
   editingSessionId: string | null;
   hasActiveProgress: boolean;
   timer: WorkoutTimerState;
+  weeklyGoal: number;
+  onUpdateWeeklyGoal: (goal: number) => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
   onDateChange: (date: string) => void;
@@ -65,6 +66,8 @@ export function LoggerView({
   editingSessionId,
   hasActiveProgress,
   timer,
+  weeklyGoal,
+  onUpdateWeeklyGoal,
   onPauseTimer,
   onResumeTimer,
   onDateChange,
@@ -82,7 +85,6 @@ export function LoggerView({
   );
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [weeklyGoal, setWeeklyGoal] = useState<number>(() => loadWeeklyGoal(1000));
   const [editingWeeklyGoal, setEditingWeeklyGoal] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -99,9 +101,7 @@ export function LoggerView({
   };
 
   const updateWeeklyGoal = (val: number) => {
-    const clean = Math.max(10, Math.min(50000, Math.floor(val) || 1000));
-    setWeeklyGoal(clean);
-    saveWeeklyGoal(clean);
+    onUpdateWeeklyGoal(val);
   };
 
   const summary = useMemo(

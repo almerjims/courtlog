@@ -1,25 +1,38 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TEMPLATE } from '../data/defaultTemplate.ts';
+import type { SavedFormCheck } from '../lib/formAnalyzer.ts';
 import {
+  DEFAULT_PROFILE_ID,
   IDLE_TIMER,
+  clearProfileStorage,
   createEmptyDraft,
+  loadActiveProfileId,
   loadDraft,
+  loadFormChecks,
+  loadProfileUpdatedAt,
+  loadProfiles,
   loadSessions,
   loadTemplates,
   loadTimer,
+  loadWeeklyGoal,
   parseBackupJSON,
+  saveActiveProfileId,
   saveDraft,
   saveFormChecks,
+  saveProfileUpdatedAt,
+  saveProfiles,
   saveSessions,
   saveTemplates,
   saveTimer,
   saveWeeklyGoal,
 } from '../lib/storage.ts';
+import type { SyncedProfileState } from '../lib/sync.ts';
 import { detectNewPRs, todayISO } from '../lib/stats.ts';
 import type {
   DrillLog,
   MoodTag,
   TemplateDrill,
+  UserProfile,
   WorkoutSession,
   WorkoutTemplate,
   WorkoutTimerState,
@@ -45,23 +58,147 @@ export function useElapsedSeconds(timer: WorkoutTimerState | undefined): number 
 }
 
 export function useTrackerStore() {
-  const [templates, setTemplates] = useState<WorkoutTemplate[]>(() => loadTemplates());
-  const [sessions, setSessions] = useState<WorkoutSession[]>(() => loadSessions());
+  const [profiles, setProfiles] = useState<UserProfile[]>(() => loadProfiles());
+  const [activeProfileId, setActiveProfileId] = useState<string>(() =>
+    loadActiveProfileId(loadProfiles()),
+  );
+
+  const [templates, setTemplates] = useState<WorkoutTemplate[]>(() =>
+    loadTemplates(activeProfileId),
+  );
+  const [sessions, setSessions] = useState<WorkoutSession[]>(() => loadSessions(activeProfileId));
   const [draft, setDraft] = useState<WorkoutSession>(() => {
-    const t = loadTemplates();
-    return loadDraft(t[0] ?? DEFAULT_TEMPLATE);
+    const t = loadTemplates(activeProfileId);
+    return loadDraft(t[0] ?? DEFAULT_TEMPLATE, activeProfileId);
   });
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-  const [timer, setTimer] = useState<WorkoutTimerState>(() => loadTimer());
+  const [timer, setTimer] = useState<WorkoutTimerState>(() => loadTimer(activeProfileId));
+  const [weeklyGoal, setWeeklyGoalState] = useState<number>(() =>
+    loadWeeklyGoal(activeProfileId, 1000),
+  );
+  const [formChecks, setFormChecksState] = useState<SavedFormCheck[]>(() =>
+    loadFormChecks(activeProfileId),
+  );
+  const [updatedAt, setUpdatedAt] = useState<string | undefined>(() =>
+    loadProfileUpdatedAt(activeProfileId),
+  );
+  const [localTick, setLocalTick] = useState(0);
 
-  // Auto-save active draft on every change for zero data loss on refresh
-  useEffect(() => {
-    saveDraft(draft);
-  }, [draft]);
+  // Track which profile the current in-memory state belongs to so effects never overwrite another user's slot
+  const loadedProfileRef = useRef(activeProfileId);
+
+  const activeProfile =
+    profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? {
+      id: DEFAULT_PROFILE_ID,
+      name: 'Player 1',
+      createdAt: 0,
+    };
+
+  const bumpSyncTimestamp = useCallback((pid: string) => {
+    const now = new Date().toISOString();
+    setUpdatedAt(now);
+    saveProfileUpdatedAt(now, pid);
+    setLocalTick((t) => t + 1);
+  }, []);
 
   useEffect(() => {
-    saveTimer(timer);
-  }, [timer]);
+    saveProfiles(profiles);
+  }, [profiles]);
+
+  useEffect(() => {
+    saveActiveProfileId(activeProfileId);
+  }, [activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveDraft(draft, activeProfileId);
+  }, [draft, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveTimer(timer, activeProfileId);
+  }, [timer, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveSessions(sessions, activeProfileId);
+  }, [sessions, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveTemplates(templates, activeProfileId);
+  }, [templates, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveWeeklyGoal(weeklyGoal, activeProfileId);
+  }, [weeklyGoal, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveFormChecks(formChecks, activeProfileId);
+  }, [formChecks, activeProfileId]);
+
+  const hydrateProfile = useCallback((nextId: string) => {
+    loadedProfileRef.current = nextId;
+    const nextTemplates = loadTemplates(nextId);
+    setActiveProfileId(nextId);
+    setTemplates(nextTemplates);
+    setSessions(loadSessions(nextId));
+    setDraft(loadDraft(nextTemplates[0] ?? DEFAULT_TEMPLATE, nextId));
+    setTimer(loadTimer(nextId));
+    setWeeklyGoalState(loadWeeklyGoal(nextId, 1000));
+    setFormChecksState(loadFormChecks(nextId));
+    setUpdatedAt(loadProfileUpdatedAt(nextId));
+    setEditingSessionId(null);
+    setLocalTick(0);
+  }, []);
+
+  const switchProfile = useCallback(
+    (nextId: string) => {
+      if (nextId === activeProfileId) return;
+      if (!profiles.some((p) => p.id === nextId)) return;
+      hydrateProfile(nextId);
+    },
+    [activeProfileId, profiles, hydrateProfile],
+  );
+
+  const createProfile = useCallback(
+    (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const created: UserProfile = {
+        id: `user-${Date.now()}`,
+        name: trimmed,
+        createdAt: Date.now(),
+      };
+      setProfiles((prev) => [...prev, created]);
+      hydrateProfile(created.id);
+    },
+    [hydrateProfile],
+  );
+
+  const renameProfile = useCallback(
+    (id: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      setProfiles((prev) => prev.map((p) => (p.id === id ? { ...p, name: trimmed } : p)));
+      if (id === activeProfileId) bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const deleteProfile = useCallback(
+    (id: string) => {
+      if (id === DEFAULT_PROFILE_ID) return;
+      clearProfileStorage(id);
+      setProfiles((prev) => prev.filter((p) => p.id !== id));
+      if (activeProfileId === id) {
+        hydrateProfile(DEFAULT_PROFILE_ID);
+      }
+    },
+    [activeProfileId, hydrateProfile],
+  );
 
   const startTimer = useCallback(() => {
     const now = Date.now();
@@ -99,14 +236,6 @@ export function useTrackerStore() {
     });
   }, []);
 
-  useEffect(() => {
-    saveSessions(sessions);
-  }, [sessions]);
-
-  useEffect(() => {
-    saveTemplates(templates);
-  }, [templates]);
-
   const activeTemplate =
     templates.find((t) => t.id === draft.templateId) ?? templates[0] ?? DEFAULT_TEMPLATE;
 
@@ -124,7 +253,6 @@ export function useTrackerStore() {
         let attempts = next.attempts;
         if (!prev.makesOnly) {
           const numericAttempts = Math.max(0, Math.floor(attempts ?? 0));
-          // Enforce invariant: attempts >= makes
           attempts = Math.max(makes, numericAttempts);
         } else {
           attempts = null;
@@ -244,7 +372,6 @@ export function useTrackerStore() {
       return { ok: false, error: 'Log at least one shot before saving.' };
     }
 
-    // Final boundary validation before persisting
     for (const log of activeLogs) {
       if (!draft.makesOnly && log.attempts !== null && log.attempts < log.makes) {
         return {
@@ -292,8 +419,18 @@ export function useTrackerStore() {
     setEditingSessionId(null);
     setTimer(IDLE_TIMER);
     setDraft(createEmptyDraft(activeTemplate, todayISO()));
+    bumpSyncTimestamp(activeProfileId);
     return { ok: true, newPRs };
-  }, [draft, editingSessionId, activeTemplate, timer, sessions, templates]);
+  }, [
+    draft,
+    editingSessionId,
+    activeTemplate,
+    timer,
+    sessions,
+    templates,
+    activeProfileId,
+    bumpSyncTimestamp,
+  ]);
 
   const startEditingSession = useCallback((session: WorkoutSession) => {
     setEditingSessionId(session.id);
@@ -314,8 +451,9 @@ export function useTrackerStore() {
       if (editingSessionId === sessionId) {
         setDraft((prev) => ({ ...prev, date: nextDate, updatedAt: now }));
       }
+      bumpSyncTimestamp(activeProfileId);
     },
-    [editingSessionId],
+    [editingSessionId, activeProfileId, bumpSyncTimestamp],
   );
 
   const deleteSession = useCallback(
@@ -325,39 +463,43 @@ export function useTrackerStore() {
         setEditingSessionId(null);
         setDraft(createEmptyDraft(activeTemplate, todayISO()));
       }
+      bumpSyncTimestamp(activeProfileId);
     },
-    [editingSessionId, activeTemplate],
+    [editingSessionId, activeTemplate, activeProfileId, bumpSyncTimestamp],
   );
 
-  const upsertTemplate = useCallback((template: WorkoutTemplate) => {
-    setTemplates((prev) => {
-      const exists = prev.some((t) => t.id === template.id);
-      return exists ? prev.map((t) => (t.id === template.id ? template : t)) : [...prev, template];
-    });
-    // Sync target updates into active draft if matching template
-    setDraft((prev) => {
-      if (prev.templateId !== template.id) return prev;
-      const nextDrills = { ...prev.drills };
-      for (const block of template.blocks) {
-        for (const drill of block.drills) {
-          if (!nextDrills[drill.id]) {
-            nextDrills[drill.id] = {
-              drillId: drill.id,
-              makes: 0,
-              attempts: prev.makesOnly ? null : 0,
-              targetMakes: drill.targetMakes,
-            };
-          } else {
-            nextDrills[drill.id] = {
-              ...nextDrills[drill.id],
-              targetMakes: drill.targetMakes,
-            };
+  const upsertTemplate = useCallback(
+    (template: WorkoutTemplate) => {
+      setTemplates((prev) => {
+        const exists = prev.some((t) => t.id === template.id);
+        return exists ? prev.map((t) => (t.id === template.id ? template : t)) : [...prev, template];
+      });
+      setDraft((prev) => {
+        if (prev.templateId !== template.id) return prev;
+        const nextDrills = { ...prev.drills };
+        for (const block of template.blocks) {
+          for (const drill of block.drills) {
+            if (!nextDrills[drill.id]) {
+              nextDrills[drill.id] = {
+                drillId: drill.id,
+                makes: 0,
+                attempts: prev.makesOnly ? null : 0,
+                targetMakes: drill.targetMakes,
+              };
+            } else {
+              nextDrills[drill.id] = {
+                ...nextDrills[drill.id],
+                targetMakes: drill.targetMakes,
+              };
+            }
           }
         }
-      }
-      return { ...prev, templateName: template.name, drills: nextDrills };
-    });
-  }, []);
+        return { ...prev, templateName: template.name, drills: nextDrills };
+      });
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
 
   const deleteTemplate = useCallback(
     (templateId: string) => {
@@ -366,29 +508,105 @@ export function useTrackerStore() {
       if (draft.templateId === templateId) {
         setDraft(createEmptyDraft(DEFAULT_TEMPLATE, draft.date));
       }
+      bumpSyncTimestamp(activeProfileId);
     },
-    [draft.templateId, draft.date],
+    [draft.templateId, draft.date, activeProfileId, bumpSyncTimestamp],
   );
 
-  const importBackup = useCallback((rawJson: string) => {
-    const parsed = parseBackupJSON(rawJson);
-    setTemplates(parsed.templates);
-    setSessions(parsed.sessions);
-    if (parsed.formChecks) saveFormChecks(parsed.formChecks);
-    if (parsed.weeklyGoal) saveWeeklyGoal(parsed.weeklyGoal);
-    return {
-      templateCount: parsed.templates.length,
-      sessionCount: parsed.sessions.length,
-    };
-  }, []);
+  const updateWeeklyGoal = useCallback(
+    (val: number) => {
+      const clean = Math.max(10, Math.min(50000, Math.floor(val) || 1000));
+      setWeeklyGoalState(clean);
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const addFormCheck = useCallback(
+    (entry: SavedFormCheck) => {
+      setFormChecksState((prev) => [entry, ...prev].slice(0, 30));
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const deleteFormCheck = useCallback(
+    (id: string) => {
+      setFormChecksState((prev) => prev.filter((item) => item.id !== id));
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const importBackup = useCallback(
+    (rawJson: string) => {
+      const parsed = parseBackupJSON(rawJson);
+      setTemplates(parsed.templates);
+      setSessions(parsed.sessions);
+      if (parsed.formChecks) setFormChecksState(parsed.formChecks);
+      if (parsed.weeklyGoal) setWeeklyGoalState(parsed.weeklyGoal);
+      bumpSyncTimestamp(activeProfileId);
+      return {
+        templateCount: parsed.templates.length,
+        sessionCount: parsed.sessions.length,
+      };
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const replaceFromRemote = useCallback(
+    (remote: SyncedProfileState) => {
+      setTemplates(remote.templates);
+      setSessions(remote.sessions);
+      setFormChecksState(remote.formChecks);
+      setWeeklyGoalState(remote.weeklyGoal);
+      const stamp = remote.updatedAt ?? new Date().toISOString();
+      setUpdatedAt(stamp);
+      saveProfileUpdatedAt(stamp, activeProfileId);
+      if (remote.profileName && activeProfile.name === 'Player 1') {
+        setProfiles((prev) =>
+          prev.map((p) => (p.id === activeProfileId ? { ...p, name: remote.profileName! } : p)),
+        );
+      }
+    },
+    [activeProfileId, activeProfile.name],
+  );
+
+  const syncState = useMemo<SyncedProfileState>(
+    () => ({
+      version: 1,
+      updatedAt,
+      profileName: activeProfile.name,
+      templates,
+      sessions,
+      formChecks,
+      weeklyGoal,
+    }),
+    [updatedAt, activeProfile.name, templates, sessions, formChecks, weeklyGoal],
+  );
 
   return {
+    profiles,
+    activeProfile,
+    activeProfileId,
+    switchProfile,
+    createProfile,
+    renameProfile,
+    deleteProfile,
     templates,
     sessions,
     draft,
     activeTemplate,
     editingSessionId,
     timer,
+    weeklyGoal,
+    updateWeeklyGoal,
+    formChecks,
+    addFormCheck,
+    deleteFormCheck,
+    syncState,
+    localTick,
+    replaceFromRemote,
     startTimer,
     pauseTimer,
     resumeTimer,

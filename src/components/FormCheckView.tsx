@@ -35,7 +35,6 @@ import {
 } from '../lib/formAnalyzer.ts';
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import { formatClock, todayISO } from '../lib/stats.ts';
-import { loadFormChecks, saveFormChecks } from '../lib/storage.ts';
 import type { WorkoutTimerState } from '../types.ts';
 
 interface FormCheckViewProps {
@@ -43,6 +42,9 @@ interface FormCheckViewProps {
   timer?: WorkoutTimerState;
   onPauseTimer?: () => void;
   onResumeTimer?: () => void;
+  savedChecks: SavedFormCheck[];
+  onAddFormCheck: (entry: SavedFormCheck) => void;
+  onDeleteFormCheck: (id: string) => void;
 }
 
 type CheckMode = 'live' | 'upload';
@@ -52,6 +54,9 @@ export function FormCheckView({
   timer,
   onPauseTimer,
   onResumeTimer,
+  savedChecks,
+  onAddFormCheck,
+  onDeleteFormCheck,
 }: FormCheckViewProps) {
   const elapsedSeconds = useElapsedSeconds(timer);
   const [mode, setMode] = useState<CheckMode>('live');
@@ -95,8 +100,7 @@ export function FormCheckView({
   const [setReport, setSetReport] = useState<LiveSetAssessment | null>(null);
   const [compareTab, setCompareTab] = useState<'worst' | 'best'>('worst');
 
-  // Saved history
-  const [savedChecks, setSavedChecks] = useState<SavedFormCheck[]>(() => loadFormChecks());
+  // Saved history toast & confirmation
   const [savedToast, setSavedToast] = useState(false);
   const [confirmDeleteCheckId, setConfirmDeleteCheckId] = useState<string | null>(null);
 
@@ -109,10 +113,6 @@ export function FormCheckView({
   const liveShotsRef = useRef<LiveShotSample[]>([]);
   const flashTimerRef = useRef<number | null>(null);
   const savedTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    saveFormChecks(savedChecks);
-  }, [savedChecks]);
 
   useEffect(() => {
     if (liveStatus === 'watching') {
@@ -478,7 +478,7 @@ export function FormCheckView({
       topFix: payload.topFix,
       createdAt: Date.now(),
     };
-    setSavedChecks((prev) => [entry, ...prev].slice(0, 30));
+    onAddFormCheck(entry);
     setSavedToast(true);
     if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
     savedTimerRef.current = window.setTimeout(() => setSavedToast(false), 2400);
@@ -1096,7 +1096,7 @@ export function FormCheckView({
                     <button
                       type="button"
                       onClick={() => {
-                        setSavedChecks((prev) => prev.filter((item) => item.id !== check.id));
+                        onDeleteFormCheck(check.id);
                         setConfirmDeleteCheckId(null);
                       }}
                       className="btn-tactile min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3 text-xs font-bold text-white"

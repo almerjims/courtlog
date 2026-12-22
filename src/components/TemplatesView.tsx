@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Cloud,
   Copy,
   Download,
   FileSpreadsheet,
@@ -14,6 +15,7 @@ import {
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
 import { buildSessionsCSV, todayISO } from '../lib/stats.ts';
 import { exportBackupJSON } from '../lib/storage.ts';
+import type { SyncStatus } from '../lib/sync.ts';
 import { AddDrillForm } from './AddDrillForm.tsx';
 import type {
   DrillCategory,
@@ -27,6 +29,10 @@ interface TemplatesViewProps {
   templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
   activeTemplateId: string;
+  activeProfileId: string;
+  activeProfileName: string;
+  syncStatus: SyncStatus;
+  onOpenSync: () => void;
   onSelectTemplate: (id: string) => void;
   onUpsertTemplate: (template: WorkoutTemplate) => void;
   onDeleteTemplate: (id: string) => void;
@@ -45,6 +51,10 @@ export function TemplatesView({
   templates,
   sessions,
   activeTemplateId,
+  activeProfileId,
+  activeProfileName,
+  syncStatus,
+  onOpenSync,
   onSelectTemplate,
   onUpsertTemplate,
   onDeleteTemplate,
@@ -198,7 +208,7 @@ export function TemplatesView({
   };
 
   const handleExport = () => {
-    const json = exportBackupJSON(templates, sessions);
+    const json = exportBackupJSON(templates, sessions, activeProfileId);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -250,20 +260,37 @@ export function TemplatesView({
         </div>
       )}
 
-      {/* Backup */}
+      {/* Sync & Players + Backup */}
       <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-        <h2 className="text-base sm:text-lg font-bold text-white">Backup Your Workouts</h2>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Download a backup file to keep your history safe or move it to another phone.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-white">
+              Device Sync &amp; Backup ({activeProfileName})
+            </h2>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Sync PC and phone privately via GitHub Gist, manage multiple players, or export a manual backup file.
+            </p>
+          </div>
+        </div>
 
         <div className="mt-4 flex flex-wrap gap-2.5">
           <button
             type="button"
-            onClick={handleExport}
+            onClick={onOpenSync}
             className="btn-tactile bball-surface flex min-h-[48px] items-center gap-2 rounded-full px-5 text-sm font-extrabold"
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
+            <Cloud className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {syncStatus === 'synced' ? 'Players & Sync (Linked)' : 'Players & Device Sync'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExport}
+            className="btn-tactile flex min-h-[48px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-5 text-sm font-bold text-white"
+          >
+            <Download className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
             <span>Save Backup ({sessions.length})</span>
           </button>
 

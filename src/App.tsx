@@ -1,10 +1,12 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { BarChart3, Calendar, Home, Sliders } from 'lucide-react';
+import { BarChart3, Calendar, Cloud, CloudOff, Home, Sliders, User } from 'lucide-react';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
+import { useGistSync } from './lib/sync.ts';
 import { LoggerView } from './components/LoggerView.tsx';
 import { WorkoutsView } from './components/WorkoutsView.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
 import { TemplatesView } from './components/TemplatesView.tsx';
+import { SyncDialog } from './components/SyncDialog.tsx';
 import type { NavTab } from './types.ts';
 
 const AnalyticsView = lazy(() =>
@@ -51,7 +53,14 @@ export default function App() {
   const [routinePicked, setRoutinePicked] = useState(false);
   const [statsSubTab, setStatsSubTab] = useState<'stats' | 'form'>(initial.subTab);
   const [fromWorkout, setFromWorkout] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const store = useTrackerStore();
+  const sync = useGistSync(
+    store.activeProfileId,
+    store.syncState,
+    store.localTick,
+    store.replaceFromRemote,
+  );
 
   const hasActiveProgress =
     store.timer.status !== 'idle' ||
@@ -145,10 +154,42 @@ export default function App() {
             })}
           </nav>
 
-          {/* Saved Counter */}
-          <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular">
-            {store.sessions.length} saved
-          </span>
+          {/* Active Player + Private Gist Sync Pill */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSyncOpen(true)}
+              aria-label={`Players and device sync (${store.activeProfile.name}, ${sync.status})`}
+              className="btn-tactile flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
+            >
+              <User className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <span className="max-w-[88px] truncate">{store.activeProfile.name}</span>
+              <span
+                className="h-3.5 w-px bg-[var(--border-subtle)]"
+                aria-hidden="true"
+              />
+              {sync.status === 'offline' ? (
+                <CloudOff className="h-3.5 w-3.5 text-[var(--warn-text)] shrink-0" aria-hidden="true" />
+              ) : (
+                <Cloud
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    sync.status === 'synced'
+                      ? 'text-[var(--make-text)]'
+                      : sync.status === 'error'
+                        ? 'text-[var(--miss-text)]'
+                        : sync.status === 'syncing'
+                          ? 'text-[var(--accent-primary)] animate-pulse'
+                          : 'text-[var(--text-muted)]'
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+
+            <span className="hidden sm:inline-block rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular">
+              {store.sessions.length} saved
+            </span>
+          </div>
         </div>
       </header>
 
@@ -163,6 +204,8 @@ export default function App() {
             editingSessionId={store.editingSessionId}
             hasActiveProgress={hasActiveProgress}
             timer={store.timer}
+            weeklyGoal={store.weeklyGoal}
+            onUpdateWeeklyGoal={store.updateWeeklyGoal}
             onPauseTimer={store.pauseTimer}
             onResumeTimer={store.resumeTimer}
             onDateChange={store.setDraftDate}
@@ -270,6 +313,9 @@ export default function App() {
               timer={store.timer}
               onPauseTimer={store.pauseTimer}
               onResumeTimer={store.resumeTimer}
+              savedChecks={store.formChecks}
+              onAddFormCheck={store.addFormCheck}
+              onDeleteFormCheck={store.deleteFormCheck}
             />
           </Suspense>
         )}
@@ -279,6 +325,10 @@ export default function App() {
             templates={store.templates}
             sessions={store.sessions}
             activeTemplateId={store.activeTemplate.id}
+            activeProfileId={store.activeProfileId}
+            activeProfileName={store.activeProfile.name}
+            syncStatus={sync.status}
+            onOpenSync={() => setSyncOpen(true)}
             onSelectTemplate={(id) => {
               store.switchDraftTemplate(id);
               setTab('workouts');
@@ -289,6 +339,19 @@ export default function App() {
           />
         )}
       </main>
+
+      {syncOpen && (
+        <SyncDialog
+          profiles={store.profiles}
+          activeProfile={store.activeProfile}
+          sync={sync}
+          onSwitchProfile={store.switchProfile}
+          onCreateProfile={store.createProfile}
+          onRenameProfile={store.renameProfile}
+          onDeleteProfile={store.deleteProfile}
+          onClose={() => setSyncOpen(false)}
+        />
+      )}
 
       {/* Floating Liquid Glass Bottom Pill Bar */}
       <nav

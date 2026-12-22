@@ -33,6 +33,7 @@ import {
   todayISO,
 } from '../lib/stats.ts';
 import { FormCheckView } from './FormCheckView.tsx';
+import type { SavedFormCheck } from '../lib/formAnalyzer.ts';
 import type { StatLine, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
 interface AnalyticsViewProps {
@@ -45,6 +46,9 @@ interface AnalyticsViewProps {
   timer?: WorkoutTimerState;
   onPauseTimer?: () => void;
   onResumeTimer?: () => void;
+  savedChecks: SavedFormCheck[];
+  onAddFormCheck: (entry: SavedFormCheck) => void;
+  onDeleteFormCheck: (id: string) => void;
 }
 
 type RangeKey = '7d' | '30d' | 'all';
@@ -59,6 +63,9 @@ export function AnalyticsView({
   timer,
   onPauseTimer,
   onResumeTimer,
+  savedChecks,
+  onAddFormCheck,
+  onDeleteFormCheck,
 }: AnalyticsViewProps) {
   const [range, setRange] = useState<RangeKey>('30d');
   const [routineFilter, setRoutineFilter] = useState<string>('all');
@@ -214,6 +221,9 @@ export function AnalyticsView({
           timer={timer}
           onPauseTimer={onPauseTimer}
           onResumeTimer={onResumeTimer}
+          savedChecks={savedChecks}
+          onAddFormCheck={onAddFormCheck}
+          onDeleteFormCheck={onDeleteFormCheck}
         />
       ) : (
         <>
