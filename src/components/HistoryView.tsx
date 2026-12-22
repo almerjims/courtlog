@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -51,21 +51,109 @@ export function HistoryView({
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [dateSavedId, setDateSavedId] = useState<string | null>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
 
+  const openSessionModal = useCallback((id: string) => {
+    lastTriggerRef.current = document.activeElement as HTMLElement | null;
+    setSelectedId(id);
+  }, []);
+
+  const closeSessionModal = useCallback(() => {
+    setSelectedId(null);
+    setConfirmDeleteId(null);
+    window.requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus();
+    });
+  }, []);
+
+  // Modal Escape key, initial focus, and Tab focus trap
   useEffect(() => {
     if (!selectedId) return;
+    const dialog = modalRef.current;
+    dialog?.focus();
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setSelectedId(null);
-        setConfirmDeleteId(null);
+        e.preventDefault();
+        closeSessionModal();
+        return;
+      }
+      if (e.key === 'Tab' && dialog) {
+        const focusables = dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId]);
+  }, [selectedId, closeSessionModal]);
 
   const streaks = useMemo(() => computeStreaks(sessions), [sessions]);
-  const getTemplate = (id: string) => templates.find((t) => t.id === id) ?? templates[0];
+  const getTemplate = useCallback(
+    (id: string) => templates.find((t) => t.id === id) ?? templates[0],
+    [templates],
+  );
+
+  // Precompute summaries and previous sessions in one pass (avoids O(n^2 log n) sorting per card)
+  const sessionMeta = useMemo(() => {
+    const ordered = [...sessions].sort((a, b) =>
+      a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+    );
+    const map = new Map<
+      string,
+      {
+        tpl: WorkoutTemplate;
+        sum: ReturnType<typeof computeSessionSummary>;
+        prev: WorkoutSession | null;
+        prevTpl: WorkoutTemplate | null;
+        grandDelta: number | null;
+      }
+    >();
+    const sumById = new Map<string, { tpl: WorkoutTemplate; sum: ReturnType<typeof computeSessionSummary> }>();
+    for (const s of ordered) {
+      const tpl = getTemplate(s.templateId);
+      sumById.set(s.id, { tpl, sum: computeSessionSummary(s, tpl) });
+    }
+    for (let i = 0; i < ordered.length; i++) {
+      const s = ordered[i];
+      const entry = sumById.get(s.id)!;
+      // Prefer strictly earlier date; fall back to next earlier same-day entry
+      let prev: WorkoutSession | null = null;
+      let sameDayFallback: WorkoutSession | null = null;
+      for (let j = i + 1; j < ordered.length; j++) {
+        if (ordered[j].date < s.date) {
+          prev = ordered[j];
+          break;
+        }
+        if (!sameDayFallback) sameDayFallback = ordered[j];
+      }
+      prev = prev ?? sameDayFallback;
+      const prevEntry = prev ? sumById.get(prev.id) ?? null : null;
+      const grandDelta =
+        entry.sum.grandTotal.pct !== null && prevEntry?.sum.grandTotal.pct != null
+          ? entry.sum.grandTotal.pct - prevEntry.sum.grandTotal.pct
+          : null;
+      map.set(s.id, {
+        tpl: entry.tpl,
+        sum: entry.sum,
+        prev,
+        prevTpl: prevEntry?.tpl ?? null,
+        grandDelta,
+      });
+    }
+    return map;
+  }, [sessions, getTemplate]);
 
   const heatmapDays = useMemo(() => {
     const byDate = new Map<string, { makes: number; target: number; sessionId: string }>();
@@ -135,15 +223,17 @@ export function HistoryView({
   );
 
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
-  const selectedTemplate = selectedSession ? getTemplate(selectedSession.templateId) : null;
-  const selectedPrev = selectedSession
-    ? findPreviousSession(sessions, selectedSession.date, selectedSession.id)
-    : null;
+  const selectedMeta = selectedSession ? sessionMeta.get(selectedSession.id) ?? null : null;
+  const selectedTemplate = selectedMeta?.tpl ?? null;
+  const selectedSummary = selectedMeta?.sum ?? null;
+  const selectedPrev = selectedMeta?.prev ?? null;
 
   const handleCopy = async (session: WorkoutSession) => {
-    const tpl = getTemplate(session.templateId);
-    const prev = findPreviousSession(sessions, session.date, session.id);
-    const text = buildTextSummary(session, tpl, prev);
+    const meta = sessionMeta.get(session.id);
+    const tpl = meta?.tpl ?? getTemplate(session.templateId);
+    const prev = meta?.prev ?? findPreviousSession(sessions, session.date, session.id);
+    const prevTpl = meta?.prevTpl ?? (prev ? getTemplate(prev.templateId) : null);
+    const text = buildTextSummary(session, tpl, prev, prevTpl);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(session.id);
@@ -154,11 +244,13 @@ export function HistoryView({
   };
 
   const handleShareCard = async (session: WorkoutSession) => {
-    const tpl = getTemplate(session.templateId);
-    const prev = findPreviousSession(sessions, session.date, session.id);
+    const meta = sessionMeta.get(session.id);
+    const tpl = meta?.tpl ?? getTemplate(session.templateId);
+    const prev = meta?.prev ?? findPreviousSession(sessions, session.date, session.id);
+    const prevTpl = meta?.prevTpl ?? (prev ? getTemplate(prev.templateId) : null);
     setSharingId(session.id);
     try {
-      await shareWorkoutCardPNG(session, tpl, prev, streaks.current);
+      await shareWorkoutCardPNG(session, tpl, prev, streaks.current, prevTpl);
     } finally {
       setSharingId(null);
     }
@@ -175,7 +267,7 @@ export function HistoryView({
           sub={`Best: ${streaks.best} days`}
         />
         <MetricTile
-          icon={<CalendarDays className="h-5 w-5 text-[#38BDF8]" aria-hidden="true" />}
+          icon={<CalendarDays className="h-5 w-5 text-[var(--chart-three)]" aria-hidden="true" />}
           label="This Week"
           value={streaks.weeklyMakes.toLocaleString()}
           sub="shots made"
@@ -187,7 +279,7 @@ export function HistoryView({
           sub={`${sessions.length} workout${sessions.length === 1 ? '' : 's'}`}
         />
         <MetricTile
-          icon={<Check className="h-5 w-5 text-[#F59E0B]" aria-hidden="true" />}
+          icon={<Check className="h-5 w-5 text-[var(--warn-solid)]" aria-hidden="true" />}
           label="Goals Hit"
           value={String(goalsHitCount)}
           sub="routines finished"
@@ -204,34 +296,34 @@ export function HistoryView({
           <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
             <span>Rest</span>
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--bg-well)] border border-[var(--border-subtle)]" />
-            <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/35" />
-            <span className="h-3.5 w-3.5 rounded-md bg-[#FF6B2B]/70" />
+            <span className="h-3.5 w-3.5 rounded-md bg-[var(--accent-primary)]/35" />
+            <span className="h-3.5 w-3.5 rounded-md bg-[var(--accent-primary)]/70" />
             <span className="h-3.5 w-3.5 rounded-md bball-surface" />
             <span>Goal</span>
           </div>
         </div>
 
         <div className="overflow-x-auto pb-1">
-          <div className="grid grid-flow-col grid-rows-7 gap-1.5 w-max sm:w-full sm:grid-cols-12">
+          <div className="grid grid-flow-col grid-rows-7 gap-2 w-max sm:w-full sm:grid-cols-12">
             {heatmapDays.map((day) => {
               const ratio = day.target > 0 ? day.makes / day.target : 0;
               const tone =
                 day.makes === 0
                   ? 'bg-[var(--bg-well)] border-[var(--border-subtle)]'
                   : ratio < 0.5
-                    ? 'bg-[#FF6B2B]/35 border-[#FF6B2B]/40'
+                    ? 'bg-[var(--accent-primary)]/35 border-[var(--accent-primary)]/40'
                     : ratio < 1
-                      ? 'bg-[#FF6B2B]/70 border-[#FF6B2B]/75'
-                      : 'bball-surface border-[#FF9457]/70';
+                      ? 'bg-[var(--accent-primary)]/70 border-[var(--accent-primary)]/75'
+                      : 'bball-surface border-[var(--accent-nav)]/70';
               return (
                 <button
                   key={day.date}
                   type="button"
                   disabled={!day.sessionId}
-                  onClick={() => day.sessionId && setSelectedId(day.sessionId)}
+                  onClick={() => day.sessionId && openSessionModal(day.sessionId)}
                   title={`${day.date}: ${day.makes} shots made`}
                   aria-label={`${day.date}: ${day.makes} shots made`}
-                  className={`h-5 w-5 sm:h-6 sm:w-full rounded-md border transition-opacity ${tone} ${
+                  className={`h-6 w-6 sm:h-7 sm:w-full rounded-md border transition-opacity ${tone} ${
                     day.sessionId ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
                   }`}
                 />
@@ -246,13 +338,14 @@ export function HistoryView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base sm:text-lg font-bold text-white">Saved Workouts</h2>
           {usedTemplateIds.length > 1 && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setRoutineFilter('all')}
-                className={`btn-tactile rounded-full px-3 py-1 text-xs font-bold ${
+                aria-pressed={routineFilter === 'all'}
+                className={`btn-tactile min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
                   routineFilter === 'all'
-                    ? 'bg-white text-[#0E0F13]'
+                    ? 'bg-white text-[var(--bg-canvas)]'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                 }`}
               >
@@ -265,9 +358,10 @@ export function HistoryView({
                     key={tid}
                     type="button"
                     onClick={() => setRoutineFilter(tid)}
-                    className={`btn-tactile rounded-full px-3 py-1 text-xs font-bold ${
+                    aria-pressed={routineFilter === tid}
+                    className={`btn-tactile min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
                       routineFilter === tid
-                        ? 'bg-white text-[#0E0F13]'
+                        ? 'bg-white text-[var(--bg-canvas)]'
                         : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                     }`}
                   >
@@ -292,7 +386,7 @@ export function HistoryView({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search notes, date, or routine..."
                 aria-label="Search saved workouts"
-                className="w-full min-h-[40px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-9 pr-4 text-xs font-medium text-white placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+                className="w-full min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-10 pr-4 text-base sm:text-xs font-medium text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
               />
             </label>
             {usedMoods.length > 0 && (
@@ -300,7 +394,7 @@ export function HistoryView({
                 aria-label="Filter by feel"
                 value={moodFilter}
                 onChange={(e) => setMoodFilter(e.target.value)}
-                className="min-h-[40px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-white outline-none"
+                className="min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
               >
                 <option value="all">All Feels</option>
                 {usedMoods.map((m) => (
@@ -331,20 +425,15 @@ export function HistoryView({
         ) : (
           <div className="space-y-2.5">
             {filteredSessions.map((session) => {
-              const tpl = getTemplate(session.templateId);
-              const sum = computeSessionSummary(session, tpl);
-              const prev = findPreviousSession(sessions, session.date, session.id);
-              const prevSum = prev ? computeSessionSummary(prev, tpl) : null;
-              const grandDelta =
-                sum.grandTotal.pct !== null && prevSum?.grandTotal.pct != null
-                  ? sum.grandTotal.pct - prevSum.grandTotal.pct
-                  : null;
+              const meta = sessionMeta.get(session.id);
+              const sum = meta?.sum ?? computeSessionSummary(session, getTemplate(session.templateId));
+              const grandDelta = meta?.grandDelta ?? null;
 
               return (
                 <button
                   key={session.id}
                   type="button"
-                  onClick={() => setSelectedId(session.id)}
+                  onClick={() => openSessionModal(session.id)}
                   className="btn-tactile w-full rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 text-left hover:border-[var(--border-strong)]"
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -411,27 +500,28 @@ export function HistoryView({
       </section>
 
       {/* Workout Detail Sheet */}
-      {selectedSession && selectedTemplate && (
+      {selectedSession && selectedTemplate && selectedSummary && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="session-detail-title"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
-          onClick={() => {
-            setSelectedId(null);
-            setConfirmDeleteId(null);
-          }}
+          onClick={closeSessionModal}
         >
           <div
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl"
+            ref={modalRef}
+            tabIndex={-1}
+            className="sheet-enter max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
               <div className="min-w-0">
+                <h2 id="session-detail-title" className="sr-only">
+                  Workout details for {selectedSession.date} — {selectedSession.templateName}
+                </h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <label
-                    id="session-detail-title"
-                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-1.5 text-sm font-extrabold text-white tabular focus-within:border-[var(--accent-primary)]"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-1.5 text-sm font-extrabold text-white tabular focus-within:border-[var(--accent-primary)]"
                     title="Change workout date"
                   >
                     <CalendarDays className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
@@ -447,11 +537,14 @@ export function HistoryView({
                           setTimeout(() => setDateSavedId(null), 1800);
                         }
                       }}
-                      className="bg-transparent text-base font-extrabold text-white outline-none [color-scheme:dark]"
+                      className="bg-transparent text-base font-extrabold text-white [color-scheme:dark]"
                     />
                   </label>
                   {dateSavedId === selectedSession.id && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--make-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--make-text)]">
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--make-bg)] px-2.5 py-0.5 text-xs font-bold text-[var(--make-text)]"
+                    >
                       <Check className="h-3 w-3" aria-hidden="true" />
                       Date updated
                     </span>
@@ -473,12 +566,9 @@ export function HistoryView({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedId(null);
-                  setConfirmDeleteId(null);
-                }}
-                aria-label="Close"
-                className="btn-tactile flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
+                onClick={closeSessionModal}
+                aria-label="Close workout details"
+                className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -530,10 +620,9 @@ export function HistoryView({
                   type="button"
                   onClick={() => {
                     onDeleteSession(selectedSession.id);
-                    setSelectedId(null);
-                    setConfirmDeleteId(null);
+                    closeSessionModal();
                   }}
-                  className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--miss-solid)] px-4 text-xs font-bold text-white"
+                  className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--miss-solid-btn)] px-4 text-xs font-bold text-white"
                 >
                   Tap Again to Delete
                 </button>
@@ -565,9 +654,7 @@ export function HistoryView({
                 const skippedSet = new Set(selectedSession.skippedDrillIds ?? []);
                 const activeDrills = block.drills.filter((d) => !skippedSet.has(d.id));
                 if (activeDrills.length === 0) return null;
-                const blockSum = computeSessionSummary(selectedSession, selectedTemplate).byBlock[
-                  block.id
-                ];
+                const blockSum = selectedSummary.byBlock[block.id];
                 if (!blockSum) return null;
                 return (
                   <div
@@ -600,7 +687,7 @@ export function HistoryView({
                               <td className="px-4 py-2.5 text-white">
                                 <span>{drill.name}</span>
                                 {log?.bestStreak && log.bestStreak > 0 ? (
-                                  <span className="ml-2 inline-block rounded-full bg-[var(--accent-primary)]/15 px-2 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]">
+                                  <span className="ml-2 inline-block rounded-full bg-[var(--accent-primary)]/15 px-2 py-0.5 text-xs font-bold text-[var(--accent-primary)]">
                                     {log.bestStreak} in a row
                                   </span>
                                 ) : null}
