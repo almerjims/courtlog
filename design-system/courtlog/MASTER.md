@@ -1,49 +1,51 @@
 # CourtLog — Design System Master
 
-> Source: UI/UX Pro Max (`colors.csv` #35 Fitness/Gym App & #140 Running & Cycling GPS; `typography.csv` #49 Sports/Fitness; `charts.csv` #1–#2, #5; `references/pro-rules.md`).
-> Target: Mobile-first Daily Basketball Shooting Tracker (390px courtside one-handed logging + desktop analytics).
+> Synced with live implementation tokens in `design-system/courtlog/tokens.css` and `src/index.css`.
+> Target: Mobile-first Daily Basketball Shooting Tracker (390px courtside one-handed logging + desktop analytics + live MediaPipe Form Check).
 
 ## 1. Visual Direction
-- **Theme:** High-contrast Athletic Dark Mode tuned for bright gym overhead lighting.
-- **No generic AI aesthetics:** Zero neon purple/pink gradients, zero decorative blobs, zero emojis as structural icons.
+- **Theme:** High-contrast Warm Charcoal Athletic Dark Mode tuned for bright overhead gym lighting.
+- **No generic AI aesthetics:** Zero neon purple/pink gradients, zero decorative blobs, zero emojis as structural icons. Consistent Lucide SVG iconography + custom `RecordRingIcon`.
 - **Typography:**
-  - Display / Headers: `Barlow Condensed` (600, 700)
-  - Body / Controls: `Barlow` (400, 500, 600, 700)
-  - Numbers: `font-variant-numeric: tabular-nums` on all makes, attempts, FG%, and delta badges to prevent layout jitter during live tapping.
+  - Display / Scoreboards: `Oswald` (500, 600, 700)
+  - Body / Controls: `Space Grotesk` (400, 500, 600, 700)
+  - Code / Monospace: `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
+  - Numbers: `font-variant-numeric: tabular-nums` (`.tabular`) on all makes, attempts, FG%, clocks, and delta badges.
 
-## 2. Color Tokens (WCAG AA ≥ 4.5:1 Verified)
+## 2. Color Tokens (WCAG AA >= 4.5:1 Verified)
 | Token | Value | Role |
 |---|---|---|
-| `--bg-canvas` | `#0B0F17` | App canvas (deep court obsidian) |
-| `--bg-surface` | `#131A26` | Card / block surface |
-| `--bg-elevated` | `#1B2435` | Input fields, active tabs, pills |
-| `--border-subtle` | `#263247` | Card & row hairlines (clearly visible in gym light) |
-| `--border-strong` | `#364663` | Focused / active borders |
-| `--text-primary` | `#F8FAFC` | Primary copy & numerals (16.2:1 on canvas) |
-| `--text-secondary` | `#CBD5E1` | Subtitles & drill labels (10.4:1 on surface) |
-| `--text-muted` | `#94A3B8` | Metadata & hints (5.6:1 on surface) |
-| `--accent-primary` | `#F97316` | Primary basketball orange CTA & progress fill |
-| `--accent-on-primary` | `#0B0F17` | High-contrast text on orange CTA (7.3:1) |
-| `--make-solid` | `#22C55E` | Make button / positive delta / target hit |
-| `--make-text` | `#4ADE80` | Positive delta badge text |
-| `--miss-solid` | `#EF4444` | Miss button / negative delta / destructive |
-| `--miss-text` | `#F87171` | Negative delta badge text |
-| `--chart-three` | `#38BDF8` | 3-Point trend line |
-| `--chart-mid` | `#F97316` | Mid-Range / Grand Total trend line |
-| `--chart-jump` | `#22C55E` | Jump Shots (Mid + 3PT) trend line |
+| `--bg-canvas` | `#0e0f13` | App canvas (warm obsidian) |
+| `--bg-surface` | `#171920` | Card / block surface |
+| `--bg-elevated` | `#21242e` | Elevated surfaces & hover layers |
+| `--bg-well` | `#12141a` | Input wells, nested pills, chart frames |
+| `--nav-glass-bg` | `rgba(18, 19, 24, 0.84)` | Desktop & mobile liquid glass pill nav |
+| `--border-subtle` | `rgba(255, 255, 255, 0.08)` | Card & row hairlines |
+| `--border-strong` | `rgba(255, 255, 255, 0.16)` | Focused / active borders |
+| `--text-primary` | `#f7f8fa` | Primary copy & numerals (18.0:1 on canvas) |
+| `--text-secondary` | `#c4c8d4` | Subtitles & drill labels (10.5:1 on surface) |
+| `--text-muted` | `#9399ab` | Metadata & hints (>= 5.5:1 on surface/well, >= 5.1:1 on elevated) |
+| `--accent-primary` | `#ff6b2b` | Basketball orange accent & progress highlights (6.2:1 on surface) |
+| `--accent-nav` | `#ff8a54` | Active navigation pill text/icon (5.25:1 on nav pill) |
+| `--accent-on-primary` | `#0e0f13` | High-contrast text on solid `#ff6b2b` |
+| `.bball-surface` | `#b84208 -> #8f2f04` pebbled leather + `#ffffff` | Primary athletic CTA (5.5:1–8.1:1 WCAG AA) |
+| `--make-solid` / `--make-text` | `#22c55e` / `#4ade80` | Make controls, positive deltas, target hit (10.1:1) |
+| `--warn-solid` / `--warn-text` | `#f59e0b` / `#fbbf24` | Paused timer / tweak status |
+| `--miss-solid` / `--miss-text` | `#f43f5e` / `#fb7185` | Miss indicators & borders (6.5:1 text) |
+| `--miss-solid-btn` | `#be123c` | Solid destructive button fill with `#ffffff` text (6.29:1) |
+| `--chart-grand` / `--chart-jump` / `--chart-three` / `--chart-mid` | `#ff6b2b` / `#22c55e` / `#38bdf8` / `#f59e0b` | Distinct chart series colors |
 
 ## 3. Touch, Spacing & Layout Rules
-- **Spacing rhythm:** 4px / 8px scale (`8px`, `12px`, `16px`, `24px`).
-- **Thumb-first tap targets:** Minimum `48x48px` on `+Make`, `+Miss`, stepper buttons, and nav items.
-- **390px Mobile Safety:** No horizontal overflow (`overflow-x: clip`), `whitespace-nowrap shrink-0` on FG% and delta badges, single-column stacked cards on mobile, responsive 2-column grid on desktop (`lg:grid-cols-12`).
-- **Sticky Bottom Bar Clearance:** Main scroll area always reserves bottom padding so the last drill/notes card is never obscured by the sticky progress/save bar or mobile navigation.
+- **Spacing rhythm:** 4px / 8px scale (`gap-2` = 8px minimum between adjacent icon buttons).
+- **Touch targets:** Minimum `44x44px` (`min-h-[44px]`) on interactive controls, `+Make`/`+Miss` courtside quick taps, and `>= 24x24px` WCAG 2.2 AA minimum on dense calendar cells.
+- **390px Mobile Safety:** `min-h-dvh`, `overflow-x: clip`, `text-base sm:text-sm` (16px) on mobile inputs to prevent iOS auto-zoom, wrapping toasts (`max-w-[calc(100vw-2rem)]`).
+- **Safe-area Chrome Clearance:** Floating Save Bar derives its bottom offset from `--mobile-savebar-bottom: calc(var(--mobile-nav-bottom) + 4.75rem)` so it never collides with the mobile pill nav on notched iPhones.
+- **Focus Visibility:** Global `:focus-visible` `2px solid var(--accent-primary)` outline with `scroll-padding-top: 84px` and `scroll-padding-bottom: 184px`.
 
-## 4. Motion & Tactile Engineering (Emil Kowalski)
-- **Tactile press:** `active:scale-[0.97]` with `transition-transform duration-100 ease-out` on `+Make`/`+Miss` buttons — instant, interruptible, zero layout shift.
-- **Progress fill:** Smooth `transform: scaleX(...)` or `width` transition (`duration-300 ease-out`) toward the 200-make target.
-- **Reduced motion:** Global `@media (prefers-reduced-motion: reduce)` disables non-essential transitions and animations.
+## 4. Motion & Tactile Engineering
+- **Tactile press:** `.btn-tactile` (`cursor: pointer`, `active:scale-[0.96]`, `90ms` ease-out).
+- **Progress fill:** GPU-only `transform: scaleX(...)` with `transform-origin: left` (no layout-property animation).
+- **Reduced motion:** `@media (prefers-reduced-motion: reduce)` disables transforms, pulse animations, modal slide-ins, and Recharts animations while keeping color/opacity state feedback intact.
 
-## 5. Chart Rules (`recharts`)
-- Distinct hues AND line styles (solid vs dashed) so color is never the sole indicator.
-- High-contrast dark tooltip (`#0F172A` with `#364663` border) and crisp tabular percentages.
-- Graceful empty state when fewer than 2 sessions are logged.
+## 5. Chart & Data Rules (`recharts`)
+- Distinct hues AND stroke dash patterns, interactive legend toggles, accessible data table / `sr-only` summaries, and court-zone status tiers (`55%+ Hot`, `40–54% Solid`, `<40% Practice`).
