@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CalendarDays,
@@ -27,12 +27,11 @@ import {
   formatPct,
 } from '../lib/stats.ts';
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
+import { AddDrillForm } from './AddDrillForm.tsx';
 import {
   MOOD_TAGS,
-  type DrillCategory,
   type DrillLog,
   type MoodTag,
-  type ShotDirection,
   type TemplateDrill,
   type WorkoutSession,
   type WorkoutTemplate,
@@ -93,21 +92,31 @@ export function WorkoutsView({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [showAddExtra, setShowAddExtra] = useState(false);
-  const [extraName, setExtraName] = useState('');
-  const [extraGoal, setExtraGoal] = useState(10);
-  const [extraCategory, setExtraCategory] = useState<DrillCategory>('midrange');
-  const [extraDirection, setExtraDirection] = useState<ShotDirection>('neutral');
-  const [extraStreak, setExtraStreak] = useState(false);
   const [restSecondsLeft, setRestSecondsLeft] = useState<number | null>(null);
   const [showRestPicker, setShowRestPicker] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
   );
+  const toastTimerRef = useRef<number | null>(null);
 
-  // Subtle Web Audio gym chime when rest timer finishes
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showFeedback = (type: 'ok' | 'err', msg: string, ms: number) => {
+    setSaveFeedback({ type, msg });
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setSaveFeedback(null), ms);
+  };
+
+  // Subtle Web Audio gym chime when rest timer finishes (closes context to prevent browser cap leak)
   const playRestChime = () => {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       [660, 880].forEach((freq, i) => {
@@ -122,6 +131,9 @@ export function WorkoutsView({
         osc.start(ctx.currentTime + i * 0.16);
         osc.stop(ctx.currentTime + i * 0.16 + 0.26);
       });
+      window.setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 650);
     } catch {
       // Ignore if audio context is blocked
     }
@@ -131,8 +143,7 @@ export function WorkoutsView({
     if (restSecondsLeft === null) return;
     if (restSecondsLeft <= 0) {
       playRestChime();
-      setSaveFeedback({ type: 'ok', msg: 'Rest done — back to shooting!' });
-      setTimeout(() => setSaveFeedback(null), 2600);
+      showFeedback('ok', 'Rest done — back to shooting!', 2600);
       setRestSecondsLeft(null);
       return;
     }
@@ -183,14 +194,13 @@ export function WorkoutsView({
     if (res.ok) {
       const prMsg =
         res.newPRs && res.newPRs.length > 0 ? ` NEW PR: ${res.newPRs.join(' · ')}` : '';
-      setSaveFeedback({
-        type: 'ok',
-        msg: `${editingSessionId ? 'Workout updated!' : 'Workout saved!'}${prMsg}`,
-      });
-      setTimeout(() => setSaveFeedback(null), prMsg ? 4500 : 2800);
+      showFeedback(
+        'ok',
+        `${editingSessionId ? 'Workout updated!' : 'Workout saved!'}${prMsg}`,
+        prMsg ? 4500 : 2800,
+      );
     } else {
-      setSaveFeedback({ type: 'err', msg: res.error ?? 'Enter at least one shot first.' });
-      setTimeout(() => setSaveFeedback(null), 3200);
+      showFeedback('err', res.error ?? 'Enter at least one shot first.', 3200);
     }
   };
 
@@ -266,7 +276,7 @@ export function WorkoutsView({
   return (
     <div className="space-y-4 pb-52 lg:pb-28">
       {/* Minimalist Top Bar + Live Timer Pill */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-1">
         <div className="flex items-center gap-2.5 min-w-0">
           {!editingSessionId && timer.status === 'idle' && (
             <button
@@ -274,7 +284,7 @@ export function WorkoutsView({
               onClick={onBackToPicker}
               aria-label="Choose a different routine"
               title="Change routine"
-              className="btn-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white"
+              className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -285,7 +295,7 @@ export function WorkoutsView({
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular">
               <label
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-semibold text-white focus-within:border-[var(--accent-primary)]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold text-white focus-within:border-[var(--accent-primary)]"
                 title="Change workout date"
               >
                 <CalendarDays className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
@@ -294,7 +304,7 @@ export function WorkoutsView({
                   aria-label="Workout date"
                   value={draft.date}
                   onChange={(e) => e.target.value && onDateChange(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-white outline-none [color-scheme:dark]"
+                  className="bg-transparent text-base sm:text-xs font-semibold text-white [color-scheme:dark]"
                 />
               </label>
               <span>
@@ -312,9 +322,9 @@ export function WorkoutsView({
           <button
             type="button"
             onClick={onOpenFormCheck}
-            className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
+            className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
           >
-            <Camera className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+            <Camera className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
             <span>Check Form</span>
           </button>
 
@@ -323,19 +333,20 @@ export function WorkoutsView({
               type="button"
               onClick={() => setRestSecondsLeft(null)}
               title="Tap to stop rest timer"
-              className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 px-3 py-2 text-xs font-bold text-[var(--accent-primary)] tabular"
+              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 px-3.5 text-xs font-bold text-[var(--accent-primary)] tabular"
             >
-              <Timer className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+              <Timer className="h-4 w-4 animate-pulse" aria-hidden="true" />
               <span>Rest {formatClock(restSecondsLeft)}</span>
-              <X className="h-3 w-3" aria-hidden="true" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setShowRestPicker((v) => !v)}
-              className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
+              aria-expanded={showRestPicker}
+              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
             >
-              <Timer className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <Timer className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
               <span>Rest</span>
             </button>
           )}
@@ -345,7 +356,7 @@ export function WorkoutsView({
               <button
                 type="button"
                 onClick={onStartTimer}
-                className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
+                className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
               >
                 <Play className="h-3.5 w-3.5 text-[var(--accent-primary)] fill-current" aria-hidden="true" />
                 <span>Start Timer</span>
@@ -354,19 +365,19 @@ export function WorkoutsView({
               <button
                 type="button"
                 onClick={timer.status === 'running' ? onPauseTimer : onResumeTimer}
-                className="btn-tactile flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-white tabular"
+                className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-white tabular"
               >
                 <span
                   className={`h-2 w-2 rounded-full ${
                     timer.status === 'running'
                       ? 'bg-[var(--make-solid)] animate-pulse'
-                      : 'bg-[#F59E0B]'
+                      : 'bg-[var(--warn-solid)]'
                   }`}
                   aria-hidden="true"
                 />
                 <span>{formatClock(elapsedSeconds)}</span>
                 {timer.status === 'running' ? (
-                  <Pause className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
+                  <Pause className="h-3.5 w-3.5 text-[var(--warn-solid)]" aria-hidden="true" />
                 ) : (
                   <Play className="h-3.5 w-3.5 text-[var(--make-text)] fill-current" aria-hidden="true" />
                 )}
@@ -374,33 +385,33 @@ export function WorkoutsView({
             )
           )}
 
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-secondary)]">
             <input
               type="checkbox"
               checked={draft.makesOnly}
               onChange={(e) => onMakesOnlyChange(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[var(--accent-primary)] rounded"
+              className="h-4 w-4 accent-[var(--accent-primary)] rounded"
             />
             <span>Makes only</span>
           </label>
 
           {!editingSessionId && (timer.status !== 'idle' || summary.grandTotal.makes > 0 || summary.grandTotal.attempts > 0) && (
             confirmDiscard ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     onDiscardWorkout();
                     setConfirmDiscard(false);
                   }}
-                  className="btn-tactile rounded-xl bg-[var(--miss-solid)] px-3 py-2 text-xs font-bold text-white"
+                  className="btn-tactile min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3.5 text-xs font-bold text-white"
                 >
                   Confirm Delete
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDiscard(false)}
-                  className="btn-tactile rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
+                  className="btn-tactile min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   Cancel
                 </button>
@@ -411,7 +422,7 @@ export function WorkoutsView({
                 onClick={() => setConfirmDiscard(true)}
                 aria-label="Delete active workout"
                 title="Delete workout"
-                className="btn-tactile flex items-center gap-1.5 rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3 py-2 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-solid)]/20"
+                className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3.5 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-solid)]/20"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Delete</span>
@@ -423,9 +434,9 @@ export function WorkoutsView({
 
       {/* Rest Timer Preset Bar */}
       {showRestPicker && restSecondsLeft === null && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs">
+        <div className="sheet-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs">
           <span className="font-semibold text-[var(--text-secondary)]">Water break countdown:</span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {[30, 45, 60, 90].map((sec) => (
               <button
                 key={sec}
@@ -434,7 +445,7 @@ export function WorkoutsView({
                   setRestSecondsLeft(sec);
                   setShowRestPicker(false);
                 }}
-                className="btn-tactile rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 py-1 font-bold text-white hover:border-[var(--accent-primary)] tabular"
+                className="btn-tactile min-h-[44px] min-w-[44px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 font-bold text-white hover:border-[var(--accent-primary)] tabular"
               >
                 {sec}s
               </button>
@@ -549,9 +560,9 @@ export function WorkoutsView({
                                 onClick={() => onToggleSkipDrill(drill.id)}
                                 title="Skip this drill today"
                                 aria-label={`Skip ${drill.name} today`}
-                                className="btn-tactile flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-white/5 hover:text-white"
+                                className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-white/5 hover:text-white"
                               >
-                                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                <EyeOff className="h-4 w-4" aria-hidden="true" />
                               </button>
                             </div>
 
@@ -564,6 +575,7 @@ export function WorkoutsView({
                                     inputMode="numeric"
                                     min={1}
                                     autoFocus
+                                    aria-label={`Target makes for ${drill.name}`}
                                     value={log.targetMakes}
                                     onChange={(e) =>
                                       onUpdateDrillLog(drill.id, (cur) => ({
@@ -573,7 +585,7 @@ export function WorkoutsView({
                                     }
                                     onBlur={() => setEditingGoalId(null)}
                                     onKeyDown={(e) => e.key === 'Enter' && setEditingGoalId(null)}
-                                    className="w-14 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-1.5 py-0.5 text-center text-xs font-bold text-white outline-none"
+                                    className="w-16 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2 py-1 text-center text-base sm:text-xs font-bold text-white"
                                   />
                                 </span>
                               ) : (
@@ -581,14 +593,14 @@ export function WorkoutsView({
                                   type="button"
                                   onClick={() => setEditingGoalId(drill.id)}
                                   title="Tap to change today's goal"
-                                  className="rounded-md border border-transparent px-1 -mx-1 hover:border-[var(--border-strong)] hover:text-white"
+                                  className="btn-tactile min-h-[36px] rounded-lg border border-transparent px-1.5 -mx-1 hover:border-[var(--border-strong)] hover:text-white"
                                 >
                                   Goal: {log.targetMakes}
                                 </button>
                               )}
 
                               {drill.editableTarget && (
-                                <div className="inline-flex items-center gap-1">
+                                <div className="inline-flex items-center gap-1.5">
                                   {[5, 10, 30].map((preset) => (
                                     <button
                                       key={preset}
@@ -599,7 +611,7 @@ export function WorkoutsView({
                                           targetMakes: preset,
                                         }))
                                       }
-                                      className={`btn-tactile rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+                                      className={`btn-tactile min-h-[36px] min-w-[36px] rounded-lg border px-2.5 text-xs font-semibold ${
                                         log.targetMakes === preset
                                           ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                                           : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white'
@@ -630,7 +642,7 @@ export function WorkoutsView({
                               )}
 
                               {prevLog && (
-                                <span className="whitespace-nowrap text-[11px] text-[var(--text-muted)]">
+                                <span className="whitespace-nowrap text-xs text-[var(--text-muted)]">
                                   · Last:{' '}
                                   <span className="text-[var(--text-secondary)] font-semibold">
                                     {prevLog.makes}
@@ -644,7 +656,7 @@ export function WorkoutsView({
                             </div>
                           </div>
 
-                          {/* Right: Minimalist Type-Only Numeric Controls (+ optional In-a-Row Streak) */}
+                          {/* Right: Quick Courtside +Make/+Miss Taps + Direct Numeric Inputs */}
                           <MinimalNumericInputs
                             drillName={drill.name}
                             makes={log.makes}
@@ -652,6 +664,19 @@ export function WorkoutsView({
                             makesOnly={draft.makesOnly}
                             trackStreak={drill.trackStreak}
                             bestStreak={log.bestStreak}
+                            onQuickMake={() =>
+                              onUpdateDrillLog(drill.id, (cur) => ({
+                                ...cur,
+                                makes: cur.makes + 1,
+                                attempts: cur.attempts === null ? null : cur.attempts + 1,
+                              }))
+                            }
+                            onQuickMiss={() =>
+                              onUpdateDrillLog(drill.id, (cur) => ({
+                                ...cur,
+                                attempts: cur.attempts === null ? cur.makes + 1 : cur.attempts + 1,
+                              }))
+                            }
                             onChangeMakes={(val) =>
                               onUpdateDrillLog(drill.id, (cur) => ({
                                 ...cur,
@@ -701,9 +726,9 @@ export function WorkoutsView({
                     key={id}
                     type="button"
                     onClick={() => onToggleSkipDrill(id)}
-                    className="btn-tactile inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                    className="btn-tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-white"
                   >
-                    <RotateCcw className="h-3 w-3 text-[var(--accent-primary)]" aria-hidden="true" />
+                    <RotateCcw className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
                     <span>{found?.name ?? 'Restore'}</span>
                   </button>
                 );
@@ -713,95 +738,23 @@ export function WorkoutsView({
         )}
 
         {showAddExtra ? (
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2.5">
-            <div className="text-xs font-bold uppercase tracking-wider text-white">
-              Add Bonus Drill for Today
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-              <input
-                type="text"
-                value={extraName}
-                onChange={(e) => setExtraName(e.target.value)}
-                placeholder="Drill name (e.g., Deep Logo 3s)"
-                className="sm:col-span-5 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-sm text-white outline-none focus:border-[var(--accent-primary)]"
-              />
-              <select
-                value={extraCategory}
-                onChange={(e) => setExtraCategory(e.target.value as DrillCategory)}
-                aria-label="Bonus drill type"
-                className="sm:col-span-2 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-xs font-semibold text-white"
-              >
-                <option value="warmup">Warmup</option>
-                <option value="midrange">Mid-Range</option>
-                <option value="three">3-Pointer</option>
-                <option value="freethrow">Free Throw</option>
-              </select>
-              <select
-                value={extraDirection}
-                onChange={(e) => setExtraDirection(e.target.value as ShotDirection)}
-                aria-label="Bonus drill side"
-                className="sm:col-span-2 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-xs font-semibold text-white"
-              >
-                <option value="neutral">Center</option>
-                <option value="left">Left</option>
-                <option value="right">Right</option>
-              </select>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={extraGoal}
-                onChange={(e) => setExtraGoal(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                aria-label="Bonus drill goal"
-                className="sm:col-span-1 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-center text-sm font-bold text-white tabular"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const trimmed = extraName.trim();
-                  if (!trimmed) return;
-                  onAddExtraDrill({
-                    id: `extra-${Date.now()}`,
-                    name: trimmed,
-                    targetMakes: Math.max(1, extraGoal),
-                    category: extraCategory,
-                    direction: extraDirection,
-                    trackStreak: extraStreak,
-                  });
-                  setExtraName('');
-                  setExtraGoal(10);
-                  setExtraStreak(false);
-                  setShowAddExtra(false);
-                }}
-                className="btn-tactile bball-surface sm:col-span-2 min-h-[42px] rounded-xl px-3 text-xs font-bold"
-              >
-                Add
-              </button>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
-                <input
-                  type="checkbox"
-                  checked={extraStreak}
-                  onChange={(e) => setExtraStreak(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[var(--accent-primary)] rounded"
-                />
-                <span>Track "In a row" streak</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowAddExtra(false)}
-                className="text-[var(--text-muted)] hover:text-white"
-              >
-                Cancel
-              </button>
-            </div>
+          <div className="sheet-enter rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <AddDrillForm
+              heading="Add Bonus Drill for Today"
+              placeholder="e.g., Deep Logo 3s"
+              idPrefix="extra"
+              onAdd={(drill) => {
+                onAddExtraDrill(drill);
+                setShowAddExtra(false);
+              }}
+              onCancel={() => setShowAddExtra(false)}
+            />
           </div>
         ) : (
           <button
             type="button"
             onClick={() => setShowAddExtra(true)}
-            className="btn-tactile flex w-full min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/60 text-xs font-bold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white"
+            className="btn-tactile flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/60 text-xs font-bold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white"
           >
             <Plus className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
             <span>Add Extra Drill for Today</span>
@@ -825,7 +778,7 @@ export function WorkoutsView({
                 type="button"
                 onClick={() => onToggleMood(tag)}
                 aria-pressed={active}
-                className={`btn-tactile min-h-[38px] rounded-xl border px-3.5 text-xs font-semibold ${
+                className={`btn-tactile min-h-[44px] rounded-xl border px-3.5 text-xs font-semibold ${
                   active
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
@@ -837,14 +790,16 @@ export function WorkoutsView({
           })}
         </div>
 
-        <textarea
-          rows={3}
-          value={draft.notes}
-          onChange={(e) => onNotesChange(e.target.value)}
-          placeholder="Quick notes about your shooting today..."
-          aria-label="Workout notes"
-          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm text-white placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
-        />
+        <label className="block space-y-1">
+          <span className="block text-xs font-semibold text-[var(--text-muted)]">Workout Notes</span>
+          <textarea
+            rows={3}
+            value={draft.notes}
+            onChange={(e) => onNotesChange(e.target.value)}
+            placeholder="Quick notes about your shooting today..."
+            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-base sm:text-sm text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
+          />
+        </label>
       </section>
 
       {/* Toast */}
@@ -852,19 +807,19 @@ export function WorkoutsView({
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-40 lg:bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border px-5 py-2.5 text-xs font-bold shadow-2xl ${
+          className={`fixed bottom-[calc(var(--mobile-savebar-bottom)+4.5rem)] lg:bottom-24 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border px-5 py-2.5 text-center text-xs font-bold shadow-2xl ${
             saveFeedback.type === 'ok'
-              ? 'border-[var(--make-border)] bg-[#0F2417] text-[var(--make-text)]'
-              : 'border-[var(--miss-border)] bg-[#291016] text-[var(--miss-text)]'
+              ? 'border-[var(--make-border)] bg-[var(--toast-ok-bg)] text-[var(--make-text)]'
+              : 'border-[var(--miss-border)] bg-[var(--toast-err-bg)] text-[var(--miss-text)]'
           }`}
         >
           {saveFeedback.msg}
         </div>
       )}
 
-      {/* Minimalist Floating Save Bar (sits cleanly above the lifted mobile pill dock) */}
-      <div className="fixed bottom-[106px] lg:bottom-4 left-0 right-0 z-30 px-4 sm:px-6 pointer-events-none">
-        <div className="pointer-events-auto relative mx-auto flex max-w-4xl items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[#171920]/95 px-4 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+      {/* Minimalist Floating Save Bar (safe-area aware above the mobile pill dock) */}
+      <div className="fixed bottom-[var(--mobile-savebar-bottom)] lg:bottom-4 left-0 right-0 z-30 px-4 sm:px-6 pointer-events-none">
+        <div className="pointer-events-auto relative mx-auto flex max-w-4xl items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 px-4 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.6)] backdrop-blur-xl">
           <div
             className="absolute left-0 right-0 top-0 h-[2px] bg-white/5"
             role="progressbar"
@@ -874,8 +829,8 @@ export function WorkoutsView({
             aria-label="Workout progress"
           >
             <div
-              className="progress-fill bball-surface h-full"
-              style={{ width: `${progressPct}%` }}
+              className="progress-fill bball-surface h-full w-full"
+              style={{ transform: `scaleX(${progressPct / 100})` }}
             />
           </div>
 
@@ -896,7 +851,7 @@ export function WorkoutsView({
           <button
             type="button"
             onClick={handleSave}
-            className="btn-tactile bball-surface flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-5 text-sm font-bold"
+            className="btn-tactile bball-surface flex min-h-[44px] shrink-0 items-center gap-2 rounded-full px-5 text-sm font-bold"
           >
             {!editingSessionId && timer.status !== 'idle' ? (
               <>
@@ -923,6 +878,8 @@ function MinimalNumericInputs({
   makesOnly,
   trackStreak,
   bestStreak,
+  onQuickMake,
+  onQuickMiss,
   onChangeMakes,
   onChangeAttempts,
   onChangeStreak,
@@ -933,10 +890,13 @@ function MinimalNumericInputs({
   makesOnly: boolean;
   trackStreak?: boolean;
   bestStreak?: number;
+  onQuickMake: () => void;
+  onQuickMiss: () => void;
   onChangeMakes: (val: number) => void;
   onChangeAttempts: (val: number) => void;
   onChangeStreak?: (val: number) => void;
 }) {
+  const errId = useId();
   const [rawAttempts, setRawAttempts] = useState<string | null>(null);
   const displayAttempts =
     rawAttempts !== null ? rawAttempts : attempts === null || attempts === 0 ? '' : String(attempts);
@@ -944,10 +904,31 @@ function MinimalNumericInputs({
   const belowMakes = parsedDraft !== null && !Number.isNaN(parsedDraft) && parsedDraft < makes;
 
   return (
-    <div className="shrink-0">
+    <div className="shrink-0 space-y-2">
+      {/* One-handed courtside quick-tap buttons + direct numeric edit */}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[46px] focus-within:border-[var(--accent-primary)]">
-          <span className="text-[11px] font-semibold text-[var(--text-muted)]">Made</span>
+        <button
+          type="button"
+          onClick={onQuickMake}
+          aria-label={`Add 1 make for ${drillName}`}
+          className="btn-tactile flex min-h-[44px] min-w-[54px] items-center justify-center rounded-xl border border-[var(--make-border)] bg-[var(--make-bg)] px-2.5 text-xs font-bold text-[var(--make-text)]"
+        >
+          +Make
+        </button>
+
+        {!makesOnly && (
+          <button
+            type="button"
+            onClick={onQuickMiss}
+            aria-label={`Add 1 miss for ${drillName}`}
+            className="btn-tactile flex min-h-[44px] min-w-[50px] items-center justify-center rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-2.5 text-xs font-bold text-[var(--miss-text)]"
+          >
+            +Miss
+          </button>
+        )}
+
+        <label className="flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[44px] focus-within:border-[var(--accent-primary)]">
+          <span className="text-xs font-semibold text-[var(--text-muted)]">Made</span>
           <input
             type="number"
             inputMode="numeric"
@@ -959,7 +940,7 @@ function MinimalNumericInputs({
               const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
               onChangeMakes(Number.isNaN(val) ? 0 : Math.max(0, val));
             }}
-            className="w-12 bg-transparent text-right text-base font-bold text-white tabular outline-none"
+            className="w-12 bg-transparent text-right text-base font-bold text-white tabular"
           />
         </label>
 
@@ -969,19 +950,20 @@ function MinimalNumericInputs({
               /
             </span>
             <label
-              className={`flex items-center gap-2 rounded-xl border bg-[var(--bg-well)] px-3 min-h-[46px] ${
+              className={`flex items-center gap-1.5 rounded-xl border bg-[var(--bg-well)] px-3 min-h-[44px] ${
                 belowMakes
                   ? 'border-[var(--miss-solid)]'
                   : 'border-[var(--border-subtle)] focus-within:border-[var(--accent-primary)]'
               }`}
             >
-              <span className="text-[11px] font-semibold text-[var(--text-muted)]">Total</span>
+              <span className="text-xs font-semibold text-[var(--text-muted)]">Total</span>
               <input
                 type="number"
                 inputMode="numeric"
                 min={makes}
                 aria-label={`${drillName} total shots`}
                 aria-invalid={belowMakes}
+                aria-describedby={belowMakes ? errId : undefined}
                 value={displayAttempts}
                 placeholder={String(makes)}
                 onFocus={() =>
@@ -999,15 +981,15 @@ function MinimalNumericInputs({
                   onChangeAttempts(Number.isNaN(val) ? makes : Math.max(makes, val));
                   setRawAttempts(null);
                 }}
-                className="w-12 bg-transparent text-right text-base font-bold text-white tabular outline-none"
+                className="w-12 bg-transparent text-right text-base font-bold text-white tabular"
               />
             </label>
           </>
         )}
 
         {trackStreak && onChangeStreak && (
-          <label className="flex items-center gap-2 rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--bg-well)] px-3 min-h-[46px] focus-within:border-[var(--accent-primary)]">
-            <span className="text-[11px] font-semibold text-[var(--accent-primary)]">In a row</span>
+          <label className="flex items-center gap-1.5 rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--bg-well)] px-3 min-h-[44px] focus-within:border-[var(--accent-primary)]">
+            <span className="text-xs font-semibold text-[var(--accent-primary)]">In a row</span>
             <input
               type="number"
               inputMode="numeric"
@@ -1020,13 +1002,13 @@ function MinimalNumericInputs({
                 const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
                 onChangeStreak(Number.isNaN(val) ? 0 : Math.max(0, val));
               }}
-              className="w-10 bg-transparent text-right text-base font-bold text-white tabular outline-none"
+              className="w-10 bg-transparent text-right text-base font-bold text-white tabular"
             />
           </label>
         )}
       </div>
       {belowMakes && (
-        <p className="mt-1 text-[11px] text-[var(--miss-text)]">
+        <p id={errId} role="alert" className="text-xs font-semibold text-[var(--miss-text)]">
           Total must be at least {makes}.
         </p>
       )}
