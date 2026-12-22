@@ -21,7 +21,25 @@ import {
   formatDurationShort,
 } from './stats.ts';
 import { angleDeg, assessLiveSet, scoreShootingMetrics } from './formAnalyzer.ts';
-import { createEmptyDraft, parseBackupJSON } from './storage.ts';
+import {
+  DEFAULT_PROFILE_ID,
+  createEmptyDraft,
+  parseBackupJSON,
+  storageKeyFor,
+} from './storage.ts';
+import {
+  GIST_FILE,
+  SyncError,
+  createPrivateGist,
+  fetchGistState,
+  mapSyncError,
+  mergeInitialProfileStates,
+  parseRemoteSyncState,
+  resolveSyncConflict,
+  serializeSyncState,
+  updateGistState,
+  type SyncedProfileState,
+} from './sync.ts';
 
 // 1. Built-in routine target totals (200, 150, 70)
 const emptyDraft = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-10');
@@ -263,4 +281,91 @@ assert.equal(computePersonalRecords([skippedSess], [DEFAULT_TEMPLATE]).bestMakeS
 const crossText = buildTextSummary(s3pt, THREE_PT_150_TEMPLATE, s1, DEFAULT_TEMPLATE);
 assert.ok(crossText.includes('vs prev'), 'Cross-template summary should include vs prev delta');
 
-console.log('All CourtLog stats & storage self-checks passed.');
+// 19. Multi-user storage keys preserve exact legacy keys for existing phones & isolate additional users
+assert.equal(storageKeyFor('sessions', DEFAULT_PROFILE_ID), 'courtlog_sessions_v1');
+assert.equal(storageKeyFor('templates', DEFAULT_PROFILE_ID), 'courtlog_templates_v1');
+assert.equal(storageKeyFor('formChecks', DEFAULT_PROFILE_ID), 'courtlog_form_checks_v1');
+assert.equal(storageKeyFor('weeklyGoal', DEFAULT_PROFILE_ID), 'courtlog_weekly_goal_v1');
+assert.equal(storageKeyFor('sessions', 'user-2'), 'courtlog_u_user-2_sessions_v1');
+assert.notEqual(
+  storageKeyFor('sessions', DEFAULT_PROFILE_ID),
+  storageKeyFor('sessions', 'user-2'),
+);
+
+// 20. Private Gist sync serialization, conflict resolution, initial safe merge & error mapping
+const baseSync: SyncedProfileState = {
+  version: 1,
+  updatedAt: '2026-12-20T08:00:00.000Z',
+  profileName: 'Player 1',
+  templates: [DEFAULT_TEMPLATE],
+  sessions: [s1],
+  formChecks: [],
+  weeklyGoal: 1000,
+};
+const serialized = serializeSyncState({
+  ...baseSync,
+  token: 'ghp_secret',
+  gistId: 'gist-1',
+} as SyncedProfileState & { token: string; gistId: string });
+const parsedSync = JSON.parse(serialized);
+assert.ok(!('token' in parsedSync), 'Sync payload must never leak GitHub token');
+assert.ok(!('gistId' in parsedSync), 'Sync payload must never leak Gist ID');
+assert.equal(parseRemoteSyncState(''), null);
+assert.equal(parseRemoteSyncState('{}'), null);
+assert.equal(parseRemoteSyncState(serialized)?.sessions.length, 1);
+assert.throws(() => parseRemoteSyncState('{bad'), /invalid JSON/i);
+
+const newerSync: SyncedProfileState = {
+  ...baseSync,
+  updatedAt: '2026-12-20T10:00:00.000Z',
+  sessions: [s2],
+};
+assert.equal(resolveSyncConflict(baseSync, newerSync), 'remote');
+assert.equal(resolveSyncConflict(newerSync, baseSync), 'local');
+assert.equal(resolveSyncConflict(newerSync, { ...newerSync }), 'equal');
+
+// Initial merge preserves existing phone sessions alongside remote sessions
+const mergedInit = mergeInitialProfileStates(baseSync, newerSync);
+assert.equal(mergedInit.sessions.length, 2, 'Initial link must keep both local phone and remote sessions');
+assert.match(mapSyncError(new SyncError('unauth', { status: 401 })).message, /401/);
+assert.match(mapSyncError(new SyncError('missing', { status: 404 })).message, /404/);
+assert.match(mapSyncError(new SyncError('limit', { status: 429 })).message, /rate limit/i);
+assert.equal(mapSyncError(new TypeError('Failed to fetch')).status, 'offline');
+
+// 21. Mocked GitHub Gist API roundtrip (POST, truncated raw_url GET, PATCH)
+let lastMethod = '';
+let lastBody = '';
+const mockFetch = (async (url: string | URL, init?: RequestInit) => {
+  lastMethod = init?.method ?? 'GET';
+  lastBody = String(init?.body ?? '');
+  if (lastMethod === 'POST') {
+    return new Response(JSON.stringify({ id: 'gist-777' }), { status: 201 });
+  }
+  if (lastMethod === 'PATCH') {
+    return new Response(JSON.stringify({ id: 'gist-777' }), { status: 200 });
+  }
+  if (String(url).includes('raw.githubusercontent')) {
+    return new Response(serialized, { status: 200 });
+  }
+  return new Response(
+    JSON.stringify({
+      files: {
+        [GIST_FILE]: {
+          truncated: true,
+          raw_url: 'https://raw.githubusercontent.com/u/raw/courtlog-state.json',
+        },
+      },
+    }),
+    { status: 200 },
+  );
+}) as unknown as typeof fetch;
+
+const created = await createPrivateGist('tok_abc', baseSync, mockFetch);
+assert.equal(created.gistId, 'gist-777');
+assert.equal(JSON.parse(lastBody).public, false);
+const pulled = await fetchGistState('tok_abc', 'gist-777', mockFetch);
+assert.equal(pulled?.sessions[0].id, 's1');
+await updateGistState('tok_abc', 'gist-777', newerSync, mockFetch);
+assert.equal(lastMethod, 'PATCH');
+
+console.log('All CourtLog stats, storage, multi-user & sync self-checks passed.');

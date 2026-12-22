@@ -70,6 +70,12 @@ export interface WorkoutTimerState {
 
 export type NavTab = 'logger' | 'workouts' | 'history' | 'analytics' | 'templates';
 
+export interface UserProfile {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export interface StatLine {
   makes: number;
   attempts: number;
