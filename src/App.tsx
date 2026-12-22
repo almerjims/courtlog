@@ -140,8 +140,11 @@ export default function App() {
         Skip to main content
       </a>
 
-      {/* Minimalist Top Header */}
-      <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 backdrop-blur-xl">
+      {/* Minimalist Top Header (padded below iOS status bar / Dynamic Island safe area) */}
+      <header
+        className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-xl"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <img

@@ -7,7 +7,7 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     caret-color: var(--accent-primary);
-    scroll-padding-top: 84px;
+    scroll-padding-top: calc(84px + env(safe-area-inset-top, 0px));
     scroll-padding-bottom: 184px;
     -webkit-tap-highlight-color: transparent;
   }
