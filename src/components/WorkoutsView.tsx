@@ -1,12 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CalendarDays,
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   EyeOff,
+  List,
+  Maximize2,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -15,6 +20,7 @@ import {
   Square,
   Timer,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -60,7 +66,14 @@ interface WorkoutsViewProps {
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onToggleMood: (tag: MoodTag) => void;
   onNotesChange: (notes: string) => void;
-  onSaveSession: () => { ok: boolean; error?: string; newPRs?: string[] };
+  onSaveSession: () => {
+    ok: boolean;
+    error?: string;
+    newPRs?: string[];
+    savedSession?: WorkoutSession;
+    previousSession?: WorkoutSession | null;
+    wasEdit?: boolean;
+  };
 }
 
 export function WorkoutsView({
@@ -94,9 +107,15 @@ export function WorkoutsView({
   const [showAddExtra, setShowAddExtra] = useState(false);
   const [restSecondsLeft, setRestSecondsLeft] = useState<number | null>(null);
   const [showRestPicker, setShowRestPicker] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [focusDrillId, setFocusDrillId] = useState<string | null>(null);
+  const [wakeLocked, setWakeLocked] = useState(false);
+  const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
   );
+  const shotHistoryRef = useRef<Record<string, ('make' | 'miss')[]>>({});
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -105,51 +124,217 @@ export function WorkoutsView({
     };
   }, []);
 
-  const showFeedback = (type: 'ok' | 'err', msg: string, ms: number) => {
+  const showFeedback = useCallback((type: 'ok' | 'err', msg: string, ms: number) => {
     setSaveFeedback({ type, msg });
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setSaveFeedback(null), ms);
-  };
+  }, []);
 
-  // Subtle Web Audio gym chime when rest timer finishes (closes context to prevent browser cap leak)
-  const playRestChime = () => {
+  // Keep phone screen awake while timer is running or Courtside Focus Mode is open
+  useEffect(() => {
+    const shouldKeepAwake = !showRoutinePicker && (timer.status === 'running' || focusMode);
+    if (!shouldKeepAwake) {
+      setWakeLocked(false);
+      return;
+    }
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (!nav.wakeLock) return;
+
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+
+    const acquire = async () => {
+      try {
+        sentinel = await nav.wakeLock!.request('screen');
+        if (!cancelled) setWakeLocked(true);
+      } catch {
+        if (!cancelled) setWakeLocked(false);
+      }
+    };
+
+    void acquire();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      setWakeLocked(false);
+      void sentinel?.release().catch(() => {});
+    };
+  }, [showRoutinePicker, timer.status, focusMode]);
+
+  // Subtle Web Audio chime helper (closes context cleanly to prevent browser cap leak)
+  const playTone = useCallback((freqs: number[]) => {
     try {
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
-      [660, 880].forEach((freq, i) => {
+      freqs.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.16);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.16 + 0.25);
+        gain.gain.setValueAtTime(0.16, ctx.currentTime + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.22);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(ctx.currentTime + i * 0.16);
-        osc.stop(ctx.currentTime + i * 0.16 + 0.26);
+        osc.start(ctx.currentTime + i * 0.14);
+        osc.stop(ctx.currentTime + i * 0.14 + 0.24);
       });
       window.setTimeout(() => {
         ctx.close().catch(() => {});
-      }, 650);
+      }, freqs.length * 160 + 350);
     } catch {
       // Ignore if audio context is blocked
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (restSecondsLeft === null) return;
     if (restSecondsLeft <= 0) {
-      playRestChime();
+      playTone([660, 880]);
       showFeedback('ok', 'Rest done — back to shooting!', 2600);
       setRestSecondsLeft(null);
       return;
     }
     const id = window.setTimeout(() => setRestSecondsLeft((s) => (s !== null ? s - 1 : null)), 1000);
     return () => window.clearTimeout(id);
-  }, [restSecondsLeft]);
+  }, [restSecondsLeft, playTone, showFeedback]);
+
+  const activeDrills = useMemo(() => {
+    const skippedSet = new Set(draft.skippedDrillIds ?? []);
+    const blocks = [
+      ...activeTemplate.blocks,
+      ...((draft.extraDrills?.length ?? 0) > 0
+        ? [{ id: 'extra-drills', name: 'Bonus Drills (Today)', drills: draft.extraDrills ?? [] }]
+        : []),
+    ];
+    return blocks.flatMap((block) =>
+      block.drills
+        .filter((d) => !skippedSet.has(d.id))
+        .map((drill) => ({ drill, blockName: block.name })),
+    );
+  }, [activeTemplate.blocks, draft.extraDrills, draft.skippedDrillIds]);
+
+  const handleQuickShot = useCallback(
+    (drillId: string, type: 'make' | 'miss') => {
+      try {
+        navigator.vibrate?.(type === 'make' ? 12 : 8);
+      } catch {
+        // ignore unsupported vibrate
+      }
+      const curLog = draft.drills[drillId];
+      const curMakes = curLog?.makes ?? 0;
+      const targetMakes =
+        curLog?.targetMakes ??
+        activeDrills.find((item) => item.drill.id === drillId)?.drill.targetMakes ??
+        10;
+
+      const stack = shotHistoryRef.current[drillId] ?? [];
+      const nextStack = [...stack.slice(-49), type];
+      shotHistoryRef.current[drillId] = nextStack;
+      setUndoCounts((prev) => ({ ...prev, [drillId]: nextStack.length }));
+
+      onUpdateDrillLog(drillId, (cur) =>
+        type === 'make'
+          ? {
+              ...cur,
+              makes: cur.makes + 1,
+              attempts: cur.attempts === null ? null : cur.attempts + 1,
+            }
+          : {
+              ...cur,
+              attempts: cur.attempts === null ? cur.makes + 1 : cur.attempts + 1,
+            },
+      );
+
+      if (type === 'make' && curMakes + 1 === targetMakes) {
+        playTone([784, 1046]);
+      }
+    },
+    [draft.drills, activeDrills, onUpdateDrillLog, playTone],
+  );
+
+  const handleUndoShot = useCallback(
+    (drillId: string) => {
+      const stack = shotHistoryRef.current[drillId];
+      if (!stack || stack.length === 0) return;
+      const last = stack[stack.length - 1];
+      const nextStack = stack.slice(0, -1);
+      shotHistoryRef.current[drillId] = nextStack;
+      setUndoCounts((prev) => ({ ...prev, [drillId]: nextStack.length }));
+
+      onUpdateDrillLog(drillId, (cur) => {
+        if (last === 'make') {
+          const makes = Math.max(0, cur.makes - 1);
+          const attempts = cur.attempts === null ? null : Math.max(makes, cur.attempts - 1);
+          return { ...cur, makes, attempts };
+        }
+        const attempts = cur.attempts === null ? null : Math.max(cur.makes, cur.attempts - 1);
+        return { ...cur, attempts };
+      });
+    },
+    [onUpdateDrillLog],
+  );
+
+  const focusIndex = useMemo(() => {
+    if (activeDrills.length === 0) return 0;
+    if (focusDrillId) {
+      const idx = activeDrills.findIndex((item) => item.drill.id === focusDrillId);
+      if (idx >= 0) return idx;
+    }
+    const firstIncomplete = activeDrills.findIndex(({ drill }) => {
+      const log = draft.drills[drill.id];
+      return (log?.makes ?? 0) < (log?.targetMakes ?? drill.targetMakes);
+    });
+    return firstIncomplete >= 0 ? firstIncomplete : 0;
+  }, [activeDrills, focusDrillId, draft.drills]);
+
+  // Desktop keyboard shortcuts in Focus Mode (M=Make, X=Miss, Z=Undo, Left/Right=Prev/Next drill)
+  useEffect(() => {
+    if (!focusMode || showRoutinePicker || activeDrills.length === 0) return;
+    const current = activeDrills[focusIndex];
+    if (!current) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'm') {
+        e.preventDefault();
+        handleQuickShot(current.drill.id, 'make');
+      } else if (key === 'x' && !draft.makesOnly) {
+        e.preventDefault();
+        handleQuickShot(current.drill.id, 'miss');
+      } else if (key === 'z') {
+        e.preventDefault();
+        handleUndoShot(current.drill.id);
+      } else if (e.key === 'ArrowRight' && focusIndex < activeDrills.length - 1) {
+        e.preventDefault();
+        setFocusDrillId(activeDrills[focusIndex + 1].drill.id);
+      } else if (e.key === 'ArrowLeft' && focusIndex > 0) {
+        e.preventDefault();
+        setFocusDrillId(activeDrills[focusIndex - 1].drill.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    focusMode,
+    showRoutinePicker,
+    activeDrills,
+    focusIndex,
+    draft.makesOnly,
+    handleQuickShot,
+    handleUndoShot,
+  ]);
 
   const summary = useMemo(
     () => computeSessionSummary(draft, activeTemplate),
@@ -275,7 +460,7 @@ export function WorkoutsView({
 
   return (
     <div className="space-y-4 pb-52 lg:pb-28">
-      {/* Minimalist Top Bar + Live Timer Pill */}
+      {/* Focused Top Bar: Routine Title + Live Controls (Timer, Rest, Focus, Overflow) */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 px-1">
         <div className="flex items-center gap-2.5 min-w-0">
           {!editingSessionId && timer.status === 'idle' && (
@@ -293,64 +478,19 @@ export function WorkoutsView({
             <h2 className="text-xl font-bold uppercase tracking-wide text-white truncate">
               {activeTemplate.name}
             </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular">
-              <label
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold text-white focus-within:border-[var(--accent-primary)]"
-                title="Change workout date"
-              >
-                <CalendarDays className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
-                <input
-                  type="date"
-                  aria-label="Workout date"
-                  value={draft.date}
-                  onChange={(e) => e.target.value && onDateChange(e.target.value)}
-                  className="bg-transparent text-base sm:text-xs font-semibold text-white [color-scheme:dark]"
-                />
-              </label>
-              <span>
-                {editingSessionId
-                  ? 'Editing saved workout'
-                  : timer.status === 'idle'
-                    ? 'Manual log'
-                    : 'Timer active'}
-              </span>
-            </div>
+            <p className="text-xs text-[var(--text-muted)] tabular">
+              {draft.date} ·{' '}
+              {editingSessionId
+                ? 'Editing workout'
+                : timer.status === 'idle'
+                  ? 'Manual log'
+                  : 'Timer active'}
+              {wakeLocked ? ' · Screen awake' : ''}
+            </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenFormCheck}
-            className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
-          >
-            <Camera className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-            <span>Check Form</span>
-          </button>
-
-          {restSecondsLeft !== null ? (
-            <button
-              type="button"
-              onClick={() => setRestSecondsLeft(null)}
-              title="Tap to stop rest timer"
-              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 px-3.5 text-xs font-bold text-[var(--accent-primary)] tabular"
-            >
-              <Timer className="h-4 w-4 animate-pulse" aria-hidden="true" />
-              <span>Rest {formatClock(restSecondsLeft)}</span>
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowRestPicker((v) => !v)}
-              aria-expanded={showRestPicker}
-              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
-            >
-              <Timer className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-              <span>Rest</span>
-            </button>
-          )}
-
           {!editingSessionId && (
             timer.status === 'idle' ? (
               <button
@@ -359,7 +499,7 @@ export function WorkoutsView({
                 className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
               >
                 <Play className="h-3.5 w-3.5 text-[var(--accent-primary)] fill-current" aria-hidden="true" />
-                <span>Start Timer</span>
+                <span>Timer</span>
               </button>
             ) : (
               <button
@@ -385,33 +525,131 @@ export function WorkoutsView({
             )
           )}
 
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-secondary)]">
-            <input
-              type="checkbox"
-              checked={draft.makesOnly}
-              onChange={(e) => onMakesOnlyChange(e.target.checked)}
-              className="h-4 w-4 accent-[var(--accent-primary)] rounded"
-            />
-            <span>Makes only</span>
-          </label>
+          {restSecondsLeft !== null ? (
+            <button
+              type="button"
+              onClick={() => setRestSecondsLeft(null)}
+              title="Tap to stop rest timer"
+              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 px-3.5 text-xs font-bold text-[var(--accent-primary)] tabular"
+            >
+              <Timer className="h-4 w-4 animate-pulse" aria-hidden="true" />
+              <span>{formatClock(restSecondsLeft)}</span>
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowRestPicker((v) => !v)}
+              aria-expanded={showRestPicker}
+              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
+            >
+              <Timer className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>Rest</span>
+            </button>
+          )}
 
-          {!editingSessionId && (timer.status !== 'idle' || summary.grandTotal.makes > 0 || summary.grandTotal.attempts > 0) && (
-            confirmDiscard ? (
+          <button
+            type="button"
+            onClick={() => setFocusMode((v) => !v)}
+            aria-pressed={focusMode}
+            className={`btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold ${
+              focusMode
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-white hover:border-[var(--border-strong)]'
+            }`}
+          >
+            {focusMode ? (
+              <>
+                <List className="h-4 w-4" aria-hidden="true" />
+                <span>List</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                <span>Focus</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowMoreMenu((v) => !v)}
+            aria-expanded={showMoreMenu}
+            aria-label="Workout options"
+            title="Workout options"
+            className={`btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border ${
+              showMoreMenu
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+            }`}
+          >
+            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Secondary Workout Options (keeps header clean under Miller's Law <= 4 items) */}
+      {showMoreMenu && (
+        <div className="sheet-enter flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 font-semibold text-white focus-within:border-[var(--accent-primary)]"
+              title="Change workout date"
+            >
+              <CalendarDays className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <input
+                type="date"
+                aria-label="Workout date"
+                value={draft.date}
+                onChange={(e) => e.target.value && onDateChange(e.target.value)}
+                className="bg-transparent text-base sm:text-xs font-semibold text-white [color-scheme:dark]"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMoreMenu(false);
+                onOpenFormCheck();
+              }}
+              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 font-semibold text-white hover:border-[var(--accent-primary)]"
+            >
+              <Camera className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>Check Form</span>
+            </button>
+
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 font-semibold text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={draft.makesOnly}
+                onChange={(e) => onMakesOnlyChange(e.target.checked)}
+                className="h-4 w-4 accent-[var(--accent-primary)] rounded"
+              />
+              <span>Makes only</span>
+            </label>
+          </div>
+
+          {!editingSessionId &&
+            (timer.status !== 'idle' ||
+              summary.grandTotal.makes > 0 ||
+              summary.grandTotal.attempts > 0) &&
+            (confirmDiscard ? (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     onDiscardWorkout();
                     setConfirmDiscard(false);
+                    setShowMoreMenu(false);
                   }}
-                  className="btn-tactile min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3.5 text-xs font-bold text-white"
+                  className="btn-tactile min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3.5 font-bold text-white"
                 >
                   Confirm Delete
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDiscard(false)}
-                  className="btn-tactile min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
+                  className="btn-tactile min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 font-semibold text-[var(--text-secondary)]"
                 >
                   Cancel
                 </button>
@@ -421,16 +659,14 @@ export function WorkoutsView({
                 type="button"
                 onClick={() => setConfirmDiscard(true)}
                 aria-label="Delete active workout"
-                title="Delete workout"
-                className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3.5 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-solid)]/20"
+                className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3.5 font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-solid)]/20"
               >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Delete</span>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Delete Workout</span>
               </button>
-            )
-          )}
+            ))}
         </div>
-      </div>
+      )}
 
       {/* Rest Timer Preset Bar */}
       {showRestPicker && restSecondsLeft === null && (
@@ -454,7 +690,189 @@ export function WorkoutsView({
         </div>
       )}
 
-      {/* Minimalist Drill Sections */}
+      {/* COURTSIDE FOCUS MODE (One Drill at a Time — Giant Thumb-Zone Tap Pads) */}
+      {focusMode && activeDrills[focusIndex] ? (
+        (() => {
+          const { drill, blockName } = activeDrills[focusIndex];
+          const log: DrillLog = draft.drills[drill.id] ?? {
+            drillId: drill.id,
+            makes: 0,
+            attempts: draft.makesOnly ? null : 0,
+            targetMakes: drill.targetMakes,
+          };
+          const pct = draft.makesOnly ? null : calcPct(log.makes, log.attempts);
+          const ratio = log.targetMakes > 0 ? Math.min(1, log.makes / log.targetMakes) : 0;
+          const hitTarget = log.makes >= log.targetMakes;
+          const lastEntry = lastLogByDrill.get(drill.id);
+          const prevLog = previousSession?.drills[drill.id] ?? lastEntry?.log;
+          const prevMakesOnly = previousSession?.drills[drill.id]
+            ? previousSession.makesOnly
+            : (lastEntry?.makesOnly ?? true);
+          const prevPct =
+            prevLog && !prevMakesOnly ? calcPct(prevLog.makes, prevLog.attempts) : null;
+          const canUndo = (undoCounts[drill.id] ?? 0) > 0;
+
+          return (
+            <section className="sheet-enter rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-5">
+              {/* Drill Stepper Bar */}
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={focusIndex === 0}
+                  onClick={() => setFocusDrillId(activeDrills[focusIndex - 1].drill.id)}
+                  aria-label="Previous drill"
+                  className="btn-tactile flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-white disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+
+                <div className="min-w-0 text-center">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)] truncate">
+                    {blockName} · {focusIndex + 1} / {activeDrills.length}
+                  </div>
+                  <h3 className="mt-0.5 font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-white truncate">
+                    {drill.name}
+                  </h3>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={focusIndex >= activeDrills.length - 1}
+                  onClick={() => setFocusDrillId(activeDrills[focusIndex + 1].drill.id)}
+                  aria-label="Next drill"
+                  className="btn-tactile flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-white disabled:opacity-30"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Giant Courtside Scoreboard */}
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-5 text-center tabular">
+                <div className="flex items-baseline justify-center gap-2">
+                  <span className="font-display text-7xl font-bold leading-none text-white">
+                    {log.makes}
+                  </span>
+                  <span className="text-xl font-semibold text-[var(--text-muted)]">
+                    / {log.targetMakes}
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm">
+                  {!draft.makesOnly && (
+                    <span className="font-bold text-[var(--accent-primary)]">
+                      {log.makes}/{log.attempts ?? 0} ({formatPct(pct, 0)})
+                    </span>
+                  )}
+                  {prevLog && (
+                    <span className="text-xs text-[var(--text-muted)]">
+                      Last: {prevLog.makes}
+                      {!prevMakesOnly && prevLog.attempts !== null ? `/${prevLog.attempts}` : ''}
+                      {prevPct !== null ? ` (${Math.round(prevPct)}%)` : ''}
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]"
+                  role="progressbar"
+                  aria-valuenow={Math.round(ratio * 100)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`${drill.name} goal progress`}
+                >
+                  <div
+                    className={`progress-fill h-full w-full rounded-full ${
+                      hitTarget ? 'bg-[var(--make-solid)]' : 'bball-surface'
+                    }`}
+                    style={{ transform: `scaleX(${ratio})` }}
+                  />
+                </div>
+              </div>
+
+              {/* Goal Reached Celebration Banner */}
+              {hitTarget && (
+                <div className="sheet-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--make-border)] bg-[var(--make-bg)] px-4 py-3">
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--make-text)]">
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <span>Target reached!</span>
+                  </span>
+                  {focusIndex < activeDrills.length - 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setFocusDrillId(activeDrills[focusIndex + 1].drill.id)}
+                      className="btn-tactile bball-surface min-h-[44px] rounded-full px-4 text-xs font-bold"
+                    >
+                      Next Drill →
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Giant Thumb-Zone 50/50 Tap Pads */}
+              <div className={`grid gap-3 ${draft.makesOnly ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                <button
+                  type="button"
+                  onClick={() => handleQuickShot(drill.id, 'make')}
+                  className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--make-solid-btn)] px-4 text-white shadow-lg"
+                >
+                  <span className="font-display text-3xl font-bold uppercase tracking-wider">
+                    + Made
+                  </span>
+                  <span className="mt-0.5 text-xs font-semibold text-white/80 hidden sm:inline">
+                    Press M
+                  </span>
+                </button>
+
+                {!draft.makesOnly && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickShot(drill.id, 'miss')}
+                    className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--miss-solid-btn)] px-4 text-white shadow-lg"
+                  >
+                    <span className="font-display text-3xl font-bold uppercase tracking-wider">
+                      + Miss
+                    </span>
+                    <span className="mt-0.5 text-xs font-semibold text-white/80 hidden sm:inline">
+                      Press X
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* Quick Undo + Optional Streak + Jump Selector */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={() => handleUndoShot(drill.id)}
+                  className="btn-tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white disabled:opacity-35"
+                >
+                  <Undo2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                  <span>Undo last tap</span>
+                </button>
+
+                <select
+                  aria-label="Jump to drill"
+                  value={drill.id}
+                  onChange={(e) => setFocusDrillId(e.target.value)}
+                  className="min-h-[44px] max-w-[200px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
+                >
+                  {activeDrills.map(({ drill: item }, idx) => {
+                    const itemLog = draft.drills[item.id];
+                    const done = (itemLog?.makes ?? 0) >= (itemLog?.targetMakes ?? item.targetMakes);
+                    return (
+                      <option key={item.id} value={item.id}>
+                        {idx + 1}. {done ? '✓ ' : ''}
+                        {item.name}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            </section>
+          );
+        })()
+      ) : (
+      /* Minimalist Drill Sections (List Mode) */
       <div className="space-y-3">
         {[
           ...activeTemplate.blocks,
@@ -555,15 +973,29 @@ export function WorkoutsView({
                                 </span>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => onToggleSkipDrill(drill.id)}
-                                title="Skip this drill today"
-                                aria-label={`Skip ${drill.name} today`}
-                                className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-white/5 hover:text-white"
-                              >
-                                <EyeOff className="h-4 w-4" aria-hidden="true" />
-                              </button>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFocusDrillId(drill.id);
+                                    setFocusMode(true);
+                                  }}
+                                  title={`Open ${drill.name} in Focus Mode`}
+                                  aria-label={`Open ${drill.name} in Focus Mode`}
+                                  className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--accent-primary)]"
+                                >
+                                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleSkipDrill(drill.id)}
+                                  title="Skip this drill today"
+                                  aria-label={`Skip ${drill.name} today`}
+                                  className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-white/5 hover:text-white"
+                                >
+                                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              </div>
                             </div>
 
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular">
@@ -656,7 +1088,7 @@ export function WorkoutsView({
                             </div>
                           </div>
 
-                          {/* Right: Quick Courtside +Make/+Miss Taps + Direct Numeric Inputs */}
+                          {/* Right: Quick Courtside +Make/+Miss/Undo Taps + Direct Numeric Inputs */}
                           <MinimalNumericInputs
                             drillName={drill.name}
                             makes={log.makes}
@@ -664,19 +1096,10 @@ export function WorkoutsView({
                             makesOnly={draft.makesOnly}
                             trackStreak={drill.trackStreak}
                             bestStreak={log.bestStreak}
-                            onQuickMake={() =>
-                              onUpdateDrillLog(drill.id, (cur) => ({
-                                ...cur,
-                                makes: cur.makes + 1,
-                                attempts: cur.attempts === null ? null : cur.attempts + 1,
-                              }))
-                            }
-                            onQuickMiss={() =>
-                              onUpdateDrillLog(drill.id, (cur) => ({
-                                ...cur,
-                                attempts: cur.attempts === null ? cur.makes + 1 : cur.attempts + 1,
-                              }))
-                            }
+                            canUndo={(undoCounts[drill.id] ?? 0) > 0}
+                            onQuickMake={() => handleQuickShot(drill.id, 'make')}
+                            onQuickMiss={() => handleQuickShot(drill.id, 'miss')}
+                            onUndo={() => handleUndoShot(drill.id)}
                             onChangeMakes={(val) =>
                               onUpdateDrillLog(drill.id, (cur) => ({
                                 ...cur,
@@ -706,6 +1129,7 @@ export function WorkoutsView({
           );
         })}
       </div>
+      )}
 
       {/* Skipped Drills Restore Strip + On-the-Fly Add Extra Drill */}
       <div className="space-y-3">
@@ -878,8 +1302,10 @@ function MinimalNumericInputs({
   makesOnly,
   trackStreak,
   bestStreak,
+  canUndo,
   onQuickMake,
   onQuickMiss,
+  onUndo,
   onChangeMakes,
   onChangeAttempts,
   onChangeStreak,
@@ -890,8 +1316,10 @@ function MinimalNumericInputs({
   makesOnly: boolean;
   trackStreak?: boolean;
   bestStreak?: number;
+  canUndo: boolean;
   onQuickMake: () => void;
   onQuickMiss: () => void;
+  onUndo: () => void;
   onChangeMakes: (val: number) => void;
   onChangeAttempts: (val: number) => void;
   onChangeStreak?: (val: number) => void;
@@ -905,7 +1333,7 @@ function MinimalNumericInputs({
 
   return (
     <div className="shrink-0 space-y-2">
-      {/* One-handed courtside quick-tap buttons + direct numeric edit */}
+      {/* One-handed courtside quick-tap buttons + 1-tap undo + direct numeric edit */}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -924,6 +1352,18 @@ function MinimalNumericInputs({
             className="btn-tactile flex min-h-[44px] min-w-[50px] items-center justify-center rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-2.5 text-xs font-bold text-[var(--miss-text)]"
           >
             +Miss
+          </button>
+        )}
+
+        {canUndo && (
+          <button
+            type="button"
+            onClick={onUndo}
+            aria-label={`Undo last shot for ${drillName}`}
+            title="Undo last tap"
+            className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
+          >
+            <Undo2 className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
 
