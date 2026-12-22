@@ -108,7 +108,7 @@ export function WorkoutsView({
   const [restSecondsLeft, setRestSecondsLeft] = useState<number | null>(null);
   const [showRestPicker, setShowRestPicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
+  const [focusMode, setFocusMode] = useState(true);
   const [focusDrillId, setFocusDrillId] = useState<string | null>(null);
   const [wakeLocked, setWakeLocked] = useState(false);
   const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
@@ -551,11 +551,12 @@ export function WorkoutsView({
           <button
             type="button"
             onClick={() => setFocusMode((v) => !v)}
-            aria-pressed={focusMode}
+            aria-pressed={!focusMode}
+            title={focusMode ? 'Switch to List View' : 'Back to Focus Mode'}
             className={`btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold ${
-              focusMode
+              !focusMode
                 ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-white hover:border-[var(--border-strong)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white'
             }`}
           >
             {focusMode ? (
@@ -565,7 +566,7 @@ export function WorkoutsView({
               </>
             ) : (
               <>
-                <Maximize2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
                 <span>Focus</span>
               </>
             )}
