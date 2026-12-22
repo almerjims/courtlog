@@ -22,6 +22,7 @@ export async function shareWorkoutCardPNG(
   template: WorkoutTemplate,
   previous: WorkoutSession | null,
   streakDays: number,
+  prevTemplate?: WorkoutTemplate | null,
 ): Promise<'shared' | 'downloaded'> {
   const W = 1080;
   const H = 1350;
@@ -32,7 +33,7 @@ export async function shareWorkoutCardPNG(
   if (!ctx) throw new Error('Canvas not supported.');
 
   const summary = computeSessionSummary(session, template);
-  const prevSummary = previous ? computeSessionSummary(previous, template) : null;
+  const prevSummary = previous ? computeSessionSummary(previous, prevTemplate ?? template) : null;
   const grandDelta =
     summary.grandTotal.pct !== null && prevSummary?.grandTotal.pct != null
       ? summary.grandTotal.pct - prevSummary.grandTotal.pct

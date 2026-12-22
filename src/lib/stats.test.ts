@@ -6,11 +6,10 @@ import {
 } from '../data/defaultTemplate.ts';
 import {
   buildSessionsCSV,
+  buildTextSummary,
   computeAllDirectionalSplit,
   computeAllDrillRankings,
   computeCourtZoneStats,
-  computeDirectionalSplit,
-  computeDrillRankings,
   computeMoodInsights,
   computePersonalRecords,
   computeSessionSummary,
@@ -77,13 +76,13 @@ assert.equal(streaks.best, 2);
 assert.equal(streaks.totalMakes, 80);
 
 // 5. Directional split & drill rankings
-const split = computeDirectionalSplit([s1], DEFAULT_TEMPLATE);
+const split = computeAllDirectionalSplit([s1], [DEFAULT_TEMPLATE]);
 assert.equal(split.midLeft.makes, 10);
 assert.equal(split.midRight.makes, 10);
 assert.equal(split.threeLeft.makes, 10);
 assert.equal(split.threeRight.makes, 10);
 
-const rankings = computeDrillRankings([s1], DEFAULT_TEMPLATE);
+const rankings = computeAllDrillRankings([s1], [DEFAULT_TEMPLATE]);
 assert.equal(rankings.hottest[0].drillId, 'free-throws');
 assert.equal(rankings.coldest[0].drillId, '3pt-left-corner');
 
@@ -209,10 +208,59 @@ const allSplit = computeAllDirectionalSplit([s1, s3pt], [DEFAULT_TEMPLATE, THREE
 assert.equal(allSplit.midLeft.makes, 10);
 assert.equal(allSplit.threeRight.makes, 10);
 
-// 15. CSV Export formatting (escapes commas & quotes cleanly)
-s1.notes = 'Great rhythm, "locked in"';
+// 15. CSV Export formatting (escapes commas, quotes & spreadsheet formula prefixes)
+s1.notes = '=SUM(A1), "locked in"';
 const csv = buildSessionsCSV([s1], [DEFAULT_TEMPLATE]);
 assert.ok(csv.startsWith('Date,Routine,Duration (min),Makes,Attempts,FG%'));
-assert.ok(csv.includes('"Great rhythm, ""locked in"""'));
+assert.ok(csv.includes('"\'=SUM(A1), ""locked in"""'));
+
+// 16. Backup validation rejects malformed templates, NaN makes, and invalid moodTags
+assert.throws(
+  () =>
+    parseBackupJSON(
+      JSON.stringify({
+        version: 1,
+        templates: [{ id: 'bad', name: 'Bad' }],
+        sessions: [],
+      }),
+    ),
+  /missing required fields/,
+);
+assert.throws(
+  () =>
+    parseBackupJSON(
+      JSON.stringify({
+        version: 1,
+        templates: [DEFAULT_TEMPLATE],
+        sessions: [
+          {
+            ...s1,
+            drills: {
+              'form-shooting': { drillId: 'form-shooting', makes: 'abc', attempts: 10, targetMakes: 25 },
+            },
+          },
+        ],
+      }),
+    ),
+  /non-negative number/,
+);
+
+// 17. Skipped drills are excluded from streaks & personal record streaks
+const skippedSess = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-21');
+skippedSess.id = 'skip1';
+skippedSess.drills['free-throws'] = {
+  drillId: 'free-throws',
+  makes: 10,
+  attempts: 10,
+  targetMakes: 5,
+  bestStreak: 10,
+};
+skippedSess.skippedDrillIds = ['free-throws'];
+assert.equal(computeStreaks([skippedSess], '2026-12-21').totalMakes, 0);
+assert.equal(computePersonalRecords([skippedSess], [DEFAULT_TEMPLATE]).bestMakeStreak, null);
+
+// 18. Cross-template text summary evaluates previous session with its own template
+const crossText = buildTextSummary(s3pt, THREE_PT_150_TEMPLATE, s1, DEFAULT_TEMPLATE);
+assert.ok(crossText.includes('vs prev'), 'Cross-template summary should include vs prev delta');
 
 console.log('All CourtLog stats & storage self-checks passed.');

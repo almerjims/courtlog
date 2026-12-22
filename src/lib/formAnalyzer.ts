@@ -354,6 +354,11 @@ let cachedImageLandmarker: unknown = null;
 let cachedVideoLandmarker: unknown = null;
 
 async function createPoseLandmarker(runningMode: 'IMAGE' | 'VIDEO') {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(
+      'Form Check needs an internet connection the first time to load the pose model. Connect briefly and try again.',
+    );
+  }
   const vision = await import('@mediapipe/tasks-vision');
   const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
 
@@ -469,6 +474,27 @@ export function drawSkeletonOverlay(
   }
 }
 
+/** Seek an HTMLVideoElement safely without hanging when currentTime already equals target. */
+function seekVideo(video: HTMLVideoElement, targetSec: number): Promise<void> {
+  const clamped = Math.max(0, Math.min(targetSec, Math.max(0, (video.duration || 0) - 0.05)));
+  if (Math.abs(video.currentTime - clamped) < 0.001) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      video.onseeked = null;
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, 2500);
+    video.onseeked = finish;
+    video.currentTime = clamped;
+  });
+}
+
 export async function analyzeShootingVideo(
   file: File,
   hand: ShootingHand,
@@ -480,177 +506,171 @@ export async function analyzeShootingVideo(
 
   onProgress?.(18, 'Preparing video frames...');
   const videoUrl = URL.createObjectURL(file);
-  const video = document.createElement('video');
-  video.src = videoUrl;
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = 'auto';
+  try {
+    const video = document.createElement('video');
+    video.src = videoUrl;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
 
-  await new Promise<void>((resolve, reject) => {
-    video.onloadedmetadata = () => resolve();
-    video.onerror = () => reject(new Error('Could not read video file. Try an MP4 or MOV clip.'));
-  });
-
-  const duration = Math.min(video.duration || 0, 15);
-  if (duration < 0.3) {
-    URL.revokeObjectURL(videoUrl);
-    throw new Error('Video is too short. Record at least a 2–5 second clip of your shot.');
-  }
-
-  // Resize working canvas to max 480px wide for fast, crisp mobile analysis
-  const scale = Math.min(1, 480 / Math.max(1, video.videoWidth));
-  const cw = Math.max(160, Math.round(video.videoWidth * scale));
-  const ch = Math.max(160, Math.round(video.videoHeight * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    URL.revokeObjectURL(videoUrl);
-    throw new Error('Canvas unavailable on this browser.');
-  }
-
-  const sIdx = hand === 'right' ? LM.rShoulder : LM.lShoulder;
-  const eIdx = hand === 'right' ? LM.rElbow : LM.lElbow;
-  const wIdx = hand === 'right' ? LM.rWrist : LM.lWrist;
-  const hIdx = hand === 'right' ? LM.rHip : LM.lHip;
-  const kIdx = hand === 'right' ? LM.rKnee : LM.lKnee;
-  const aIdx = hand === 'right' ? LM.rAnkle : LM.lAnkle;
-
-  const sampleCount = 24;
-  const frames: {
-    timeSec: number;
-    lm: Landmark2D[];
-    elbowDeg: number;
-    kneeDeg: number;
-    wristY: number;
-    hipX: number;
-    torsoH: number;
-  }[] = [];
-
-  for (let i = 0; i < sampleCount; i++) {
-    const t = (duration * i) / (sampleCount - 1);
-    await new Promise<void>((resolve) => {
-      video.onseeked = () => resolve();
-      video.currentTime = Math.min(t, Math.max(0, video.duration - 0.05));
+    await new Promise<void>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve();
+      video.onerror = () => reject(new Error('Could not read video file. Try an MP4 or MOV clip.'));
     });
-    ctx.drawImage(video, 0, 0, cw, ch);
-    const res = landmarker.detect(canvas);
-    const lm = res.landmarks?.[0];
-    if (lm && lm[wIdx] && lm[eIdx] && lm[sIdx] && lm[hIdx] && lm[kIdx] && lm[aIdx]) {
-      const elbow = angleDeg(lm[sIdx], lm[eIdx], lm[wIdx]);
-      const knee = angleDeg(lm[hIdx], lm[kIdx], lm[aIdx]);
-      const torsoH = Math.max(0.08, Math.abs(lm[hIdx].y - lm[sIdx].y));
-      frames.push({
-        timeSec: t,
-        lm,
-        elbowDeg: elbow,
-        kneeDeg: knee,
-        wristY: lm[wIdx].y,
-        hipX: lm[hIdx].x,
-        torsoH,
-      });
+
+    const duration = Math.min(video.duration || 0, 15);
+    if (duration < 0.3) {
+      throw new Error('Video is too short. Record at least a 2–5 second clip of your shot.');
     }
-    onProgress?.(20 + Math.round(((i + 1) / sampleCount) * 65), `Scanning frame ${i + 1} of ${sampleCount}...`);
-  }
 
-  if (frames.length < 3) {
-    URL.revokeObjectURL(videoUrl);
-    throw new Error(
-      'Could not clearly see your full body. Step back so your head, arms, and knees are in frame.',
-    );
-  }
-
-  // Identify 3 key phases:
-  // 1. Release: minimum wristY (highest hand point on screen)
-  let releaseIdx = 0;
-  for (let i = 1; i < frames.length; i++) {
-    if (frames[i].wristY < frames[releaseIdx].wristY) releaseIdx = i;
-  }
-
-  // 2. Dip / Load: deepest knee bend (minimum kneeDeg) at or before release
-  let dipIdx = 0;
-  for (let i = 1; i <= releaseIdx; i++) {
-    if (frames[i].kneeDeg < frames[dipIdx].kneeDeg) dipIdx = i;
-  }
-
-  // 3. Set Point: frame between dip and release with smallest elbow angle (loaded L-shape)
-  let setIdx = Math.max(dipIdx, Math.min(releaseIdx, Math.floor((dipIdx + releaseIdx) / 2)));
-  let minElbow = Infinity;
-  for (let i = dipIdx; i <= releaseIdx; i++) {
-    if (frames[i].elbowDeg < minElbow) {
-      minElbow = frames[i].elbowDeg;
-      setIdx = i;
+    // Resize working canvas to max 480px wide for fast, crisp mobile analysis
+    const scale = Math.min(1, 480 / Math.max(1, video.videoWidth));
+    const cw = Math.max(160, Math.round(video.videoWidth * scale));
+    const ch = Math.max(160, Math.round(video.videoHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas unavailable on this browser.');
     }
-  }
 
-  const dipFrame = frames[dipIdx];
-  const setFrame = frames[setIdx];
-  const relFrame = frames[releaseIdx];
+    const sIdx = hand === 'right' ? LM.rShoulder : LM.lShoulder;
+    const eIdx = hand === 'right' ? LM.rElbow : LM.lElbow;
+    const wIdx = hand === 'right' ? LM.rWrist : LM.lWrist;
+    const hIdx = hand === 'right' ? LM.rHip : LM.lHip;
+    const kIdx = hand === 'right' ? LM.rKnee : LM.lKnee;
+    const aIdx = hand === 'right' ? LM.rAnkle : LM.lAnkle;
 
-  const avgTorso = (dipFrame.torsoH + relFrame.torsoH) / 2;
-  const hipDriftPct = (Math.abs(relFrame.hipX - dipFrame.hipX) / avgTorso) * 100;
+    const sampleCount = 24;
+    const frames: {
+      timeSec: number;
+      lm: Landmark2D[];
+      elbowDeg: number;
+      kneeDeg: number;
+      wristY: number;
+      hipX: number;
+      torsoH: number;
+    }[] = [];
 
-  // Horizontal elbow offset from shoulder-to-wrist midpoint (front-view chicken wing check)
-  const shoulderWristMidX = (setFrame.lm[sIdx].x + setFrame.lm[wIdx].x) / 2;
-  const elbowFlarePct = (Math.abs(setFrame.lm[eIdx].x - shoulderWristMidX) / avgTorso) * 100;
-  const releaseAboveHead = relFrame.lm[wIdx].y < relFrame.lm[LM.nose].y;
+    for (let i = 0; i < sampleCount; i++) {
+      const t = (duration * i) / (sampleCount - 1);
+      await seekVideo(video, t);
+      ctx.drawImage(video, 0, 0, cw, ch);
+      const res = landmarker.detect(canvas);
+      const lm = res.landmarks?.[0];
+      if (lm && lm[wIdx] && lm[eIdx] && lm[sIdx] && lm[hIdx] && lm[kIdx] && lm[aIdx]) {
+        const elbow = angleDeg(lm[sIdx], lm[eIdx], lm[wIdx]);
+        const knee = angleDeg(lm[hIdx], lm[kIdx], lm[aIdx]);
+        const torsoH = Math.max(0.08, Math.abs(lm[hIdx].y - lm[sIdx].y));
+        frames.push({
+          timeSec: t,
+          lm,
+          elbowDeg: elbow,
+          kneeDeg: knee,
+          wristY: lm[wIdx].y,
+          hipX: lm[hIdx].x,
+          torsoH,
+        });
+      }
+      onProgress?.(20 + Math.round(((i + 1) / sampleCount) * 65), `Scanning frame ${i + 1} of ${sampleCount}...`);
+    }
 
-  // Capture annotated keyframe snapshots
-  onProgress?.(90, 'Drawing skeleton overlays...');
-  const captureSnapshot = async (
-    key: PhaseSnapshot['key'],
-    label: string,
-    frame: (typeof frames)[number],
-    degJoint?: { joint: Landmark2D; deg: number },
-  ): Promise<PhaseSnapshot> => {
-    await new Promise<void>((resolve) => {
-      video.onseeked = () => resolve();
-      video.currentTime = frame.timeSec;
-    });
-    ctx.drawImage(video, 0, 0, cw, ch);
-    drawSkeletonOverlay(ctx, cw, ch, frame.lm, hand, degJoint);
-    return {
-      key,
-      label,
-      timeSec: frame.timeSec,
-      imageUrl: canvas.toDataURL('image/jpeg', 0.85),
+    if (frames.length < 3) {
+      throw new Error(
+        'Could not clearly see your full body. Step back so your head, arms, and knees are in frame.',
+      );
+    }
+
+    // Identify 3 key phases:
+    // 1. Release: minimum wristY (highest hand point on screen)
+    let releaseIdx = 0;
+    for (let i = 1; i < frames.length; i++) {
+      if (frames[i].wristY < frames[releaseIdx].wristY) releaseIdx = i;
+    }
+
+    // 2. Dip / Load: deepest knee bend (minimum kneeDeg) at or before release
+    let dipIdx = 0;
+    for (let i = 1; i <= releaseIdx; i++) {
+      if (frames[i].kneeDeg < frames[dipIdx].kneeDeg) dipIdx = i;
+    }
+
+    // 3. Set Point: frame between dip and release with smallest elbow angle (loaded L-shape)
+    let setIdx = Math.max(dipIdx, Math.min(releaseIdx, Math.floor((dipIdx + releaseIdx) / 2)));
+    let minElbow = Infinity;
+    for (let i = dipIdx; i <= releaseIdx; i++) {
+      if (frames[i].elbowDeg < minElbow) {
+        minElbow = frames[i].elbowDeg;
+        setIdx = i;
+      }
+    }
+
+    const dipFrame = frames[dipIdx];
+    const setFrame = frames[setIdx];
+    const relFrame = frames[releaseIdx];
+
+    const avgTorso = (dipFrame.torsoH + relFrame.torsoH) / 2;
+    const hipDriftPct = (Math.abs(relFrame.hipX - dipFrame.hipX) / avgTorso) * 100;
+
+    // Horizontal elbow offset from shoulder-to-wrist midpoint (front-view chicken wing check)
+    const shoulderWristMidX = (setFrame.lm[sIdx].x + setFrame.lm[wIdx].x) / 2;
+    const elbowFlarePct = (Math.abs(setFrame.lm[eIdx].x - shoulderWristMidX) / avgTorso) * 100;
+    const releaseAboveHead = relFrame.lm[wIdx].y < relFrame.lm[LM.nose].y;
+
+    // Capture annotated keyframe snapshots
+    onProgress?.(90, 'Drawing skeleton overlays...');
+    const captureSnapshot = async (
+      key: PhaseSnapshot['key'],
+      label: string,
+      frame: (typeof frames)[number],
+      degJoint?: { joint: Landmark2D; deg: number },
+    ): Promise<PhaseSnapshot> => {
+      await seekVideo(video, frame.timeSec);
+      ctx.drawImage(video, 0, 0, cw, ch);
+      drawSkeletonOverlay(ctx, cw, ch, frame.lm, hand, degJoint);
+      return {
+        key,
+        label,
+        timeSec: frame.timeSec,
+        imageUrl: canvas.toDataURL('image/jpeg', 0.85),
+      };
     };
-  };
 
-  const snapshots: PhaseSnapshot[] = [
-    await captureSnapshot('dip', 'Dip / Load', dipFrame, {
-      joint: dipFrame.lm[kIdx],
-      deg: dipFrame.kneeDeg,
-    }),
-    await captureSnapshot('set', 'Set Point', setFrame, {
-      joint: setFrame.lm[eIdx],
-      deg: setFrame.elbowDeg,
-    }),
-    await captureSnapshot('release', 'Release', relFrame, {
-      joint: relFrame.lm[eIdx],
-      deg: relFrame.elbowDeg,
-    }),
-  ];
+    const snapshots: PhaseSnapshot[] = [
+      await captureSnapshot('dip', 'Dip / Load', dipFrame, {
+        joint: dipFrame.lm[kIdx],
+        deg: dipFrame.kneeDeg,
+      }),
+      await captureSnapshot('set', 'Set Point', setFrame, {
+        joint: setFrame.lm[eIdx],
+        deg: setFrame.elbowDeg,
+      }),
+      await captureSnapshot('release', 'Release', relFrame, {
+        joint: relFrame.lm[eIdx],
+        deg: relFrame.elbowDeg,
+      }),
+    ];
 
-  URL.revokeObjectURL(videoUrl);
-  onProgress?.(100, 'Done!');
+    onProgress?.(100, 'Done!');
 
-  const scored = scoreShootingMetrics({
-    setElbowDeg: setFrame.elbowDeg,
-    releaseExtDeg: relFrame.elbowDeg,
-    dipKneeDeg: dipFrame.kneeDeg,
-    releaseAboveHead,
-    hipDriftPct,
-    elbowFlarePct,
-    angle,
-  });
+    const scored = scoreShootingMetrics({
+      setElbowDeg: setFrame.elbowDeg,
+      releaseExtDeg: relFrame.elbowDeg,
+      dipKneeDeg: dipFrame.kneeDeg,
+      releaseAboveHead,
+      hipDriftPct,
+      elbowFlarePct,
+      angle,
+    });
 
-  return {
-    ...scored,
-    hand,
-    angle,
-    snapshots,
-    analyzedAt: Date.now(),
-  };
+    return {
+      ...scored,
+      hand,
+      angle,
+      snapshots,
+      analyzedAt: Date.now(),
+    };
+  } finally {
+    URL.revokeObjectURL(videoUrl);
+  }
 }

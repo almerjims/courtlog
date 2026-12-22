@@ -159,6 +159,15 @@ export function drillDelta(
   return curPct - prevPct;
 }
 
+function activeSessionMakes(session: WorkoutSession): number {
+  const skipped = new Set(session.skippedDrillIds ?? []);
+  let makes = 0;
+  for (const [id, log] of Object.entries(session.drills)) {
+    if (!skipped.has(id)) makes += log.makes;
+  }
+  return makes;
+}
+
 /** Compute consecutive day streak ending today or yesterday, plus best streak. */
 export function computeStreaks(sessions: WorkoutSession[], refDate = todayISO()): {
   current: number;
@@ -168,17 +177,14 @@ export function computeStreaks(sessions: WorkoutSession[], refDate = todayISO())
 } {
   const uniqueDates = Array.from(new Set(sessions.map((s) => s.date))).sort();
 
-  const totalMakes = sessions.reduce(
-    (sum, s) => sum + Object.values(s.drills).reduce((ds, l) => ds + l.makes, 0),
-    0,
-  );
+  const totalMakes = sessions.reduce((sum, s) => sum + activeSessionMakes(s), 0);
 
   const refMs = Date.parse(`${refDate}T00:00:00Z`);
   const sevenDaysAgoMs = refMs - 6 * 86_400_000;
   const weeklyMakes = sessions.reduce((sum, s) => {
     const ms = Date.parse(`${s.date}T00:00:00Z`);
     if (ms >= sevenDaysAgoMs && ms <= refMs) {
-      return sum + Object.values(s.drills).reduce((ds, l) => ds + l.makes, 0);
+      return sum + activeSessionMakes(s);
     }
     return sum;
   }, 0);
@@ -225,44 +231,6 @@ export interface RankedDrillStat {
   pct: number;
 }
 
-export function computeDrillRankings(
-  sessions: WorkoutSession[],
-  template: WorkoutTemplate,
-): { hottest: RankedDrillStat[]; coldest: RankedDrillStat[] } {
-  const drills = flattenDrills(template);
-  const agg = new Map<string, { makes: number; attempts: number }>();
-
-  for (const s of sessions) {
-    if (s.makesOnly) continue;
-    for (const [id, log] of Object.entries(s.drills)) {
-      if (log.attempts === null || log.attempts <= 0) continue;
-      const cur = agg.get(id) ?? { makes: 0, attempts: 0 };
-      cur.makes += log.makes;
-      cur.attempts += log.attempts;
-      agg.set(id, cur);
-    }
-  }
-
-  const ranked: RankedDrillStat[] = [];
-  for (const d of drills) {
-    const row = agg.get(d.id);
-    if (!row || row.attempts <= 0) continue;
-    ranked.push({
-      drillId: d.id,
-      name: d.name,
-      category: d.category,
-      makes: row.makes,
-      attempts: row.attempts,
-      pct: (row.makes / row.attempts) * 100,
-    });
-  }
-
-  const sortedDesc = [...ranked].sort((a, b) => b.pct - a.pct);
-  const hottest = sortedDesc.slice(0, 3);
-  const coldest = [...ranked].sort((a, b) => a.pct - b.pct).slice(0, 3);
-  return { hottest, coldest };
-}
-
 export interface DirectionalSplit {
   midLeft: StatLine;
   midRight: StatLine;
@@ -272,48 +240,14 @@ export interface DirectionalSplit {
   overallRight: StatLine;
 }
 
-export function computeDirectionalSplit(
-  sessions: WorkoutSession[],
-  template: WorkoutTemplate,
-): DirectionalSplit {
-  const drills = flattenDrills(template);
-  const tally = (
-    catFilter: (d: TemplateDrill) => boolean,
-    dir: 'left' | 'right',
-  ): StatLine => {
-    const matching = new Set(
-      drills.filter((d) => d.direction === dir && catFilter(d)).map((d) => d.id),
-    );
-    let makes = 0;
-    let attempts = 0;
-    for (const s of sessions) {
-      if (s.makesOnly) continue;
-      for (const [id, log] of Object.entries(s.drills)) {
-        if (!matching.has(id) || log.attempts === null || log.attempts <= 0) continue;
-        makes += log.makes;
-        attempts += log.attempts;
-      }
-    }
-    return { makes, attempts, targetMakes: 0, pct: calcPct(makes, attempts) };
-  };
-
-  return {
-    midLeft: tally((d) => d.category === 'midrange', 'left'),
-    midRight: tally((d) => d.category === 'midrange', 'right'),
-    threeLeft: tally((d) => d.category === 'three', 'left'),
-    threeRight: tally((d) => d.category === 'three', 'right'),
-    overallLeft: tally((d) => d.category === 'midrange' || d.category === 'three', 'left'),
-    overallRight: tally((d) => d.category === 'midrange' || d.category === 'three', 'right'),
-  };
-}
-
 export function buildTextSummary(
   session: WorkoutSession,
   template: WorkoutTemplate,
   previous: WorkoutSession | null,
+  prevTemplate?: WorkoutTemplate | null,
 ): string {
   const summary = computeSessionSummary(session, template);
-  const prevSummary = previous ? computeSessionSummary(previous, template) : null;
+  const prevSummary = previous ? computeSessionSummary(previous, prevTemplate ?? template) : null;
   const lines: string[] = [];
 
   const grandDelta =
@@ -439,7 +373,9 @@ export function computePersonalRecords(
       };
     }
 
-    for (const log of Object.values(s.drills)) {
+    const skipped = new Set(s.skippedDrillIds ?? []);
+    for (const [id, log] of Object.entries(s.drills)) {
+      if (skipped.has(id)) continue;
       if (log.bestStreak && log.bestStreak > 0) {
         if (!bestMakeStreak || log.bestStreak > bestMakeStreak.streak) {
           bestMakeStreak = { streak: log.bestStreak, date: s.date };
@@ -507,7 +443,13 @@ export function detectNewPRs(
     badges.push(`Most Makes (${sum.grandTotal.makes})`);
   }
 
-  const maxStreak = Math.max(0, ...Object.values(candidate.drills).map((d) => d.bestStreak ?? 0));
+  const skipped = new Set(candidate.skippedDrillIds ?? []);
+  const maxStreak = Math.max(
+    0,
+    ...Object.entries(candidate.drills)
+      .filter(([id]) => !skipped.has(id))
+      .map(([, d]) => d.bestStreak ?? 0),
+  );
   if (maxStreak > 0 && (!prev.bestMakeStreak || maxStreak > prev.bestMakeStreak.streak)) {
     badges.push(`Best Streak (${maxStreak} in a row)`);
   }
@@ -796,7 +738,11 @@ export function computeAllDirectionalSplit(
 }
 
 function csvCell(val: string | number): string {
-  const s = String(val);
+  let s = String(val);
+  // Prevent Excel/Sheets formula injection on user-typed strings starting with =, +, -, @, tab, or CR
+  if (typeof val === 'string' && /^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (s.includes(',') || s.includes('"') || s.includes('\n')) {
     return `"${s.replace(/"/g, '""')}"`;
   }
