@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowLeftRight,
@@ -63,6 +63,24 @@ export function AnalyticsView({
   const [range, setRange] = useState<RangeKey>('30d');
   const [routineFilter, setRoutineFilter] = useState<string>('all');
   const [selectedBlockId, setSelectedBlockId] = useState<string>('none');
+  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
+  const [showDataTable, setShowDataTable] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const toggleSeries = (key: string) => {
+    setHiddenSeries((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const usedTemplateIds = useMemo(
     () => Array.from(new Set(sessions.map((s) => s.templateId))),
@@ -164,9 +182,9 @@ export function AnalyticsView({
           role="tab"
           aria-selected={subTab === 'stats'}
           onClick={() => onSubTabChange('stats')}
-          className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
             subTab === 'stats'
-              ? 'bg-white text-[#0E0F13]'
+              ? 'bg-white text-[var(--bg-canvas)]'
               : 'text-[var(--text-secondary)] hover:text-white'
           }`}
         >
@@ -179,7 +197,7 @@ export function AnalyticsView({
           role="tab"
           aria-selected={subTab === 'form'}
           onClick={() => onSubTabChange('form')}
-          className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
             subTab === 'form'
               ? 'bball-surface'
               : 'text-[var(--text-secondary)] hover:text-white'
@@ -277,9 +295,9 @@ export function AnalyticsView({
                 type="button"
                 onClick={() => setRange(key)}
                 aria-pressed={range === key}
-                className={`btn-tactile min-h-[36px] rounded-full px-3.5 text-xs font-bold ${
+                className={`btn-tactile min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
                   range === key
-                    ? 'bg-white text-[#0E0F13]'
+                    ? 'bg-white text-[var(--bg-canvas)]'
                     : 'text-[var(--text-muted)] hover:text-white'
                 }`}
               >
@@ -296,7 +314,7 @@ export function AnalyticsView({
                 setRoutineFilter(e.target.value);
                 setSelectedBlockId('none');
               }}
-              className="min-h-[40px] max-w-[170px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-white outline-none"
+              className="min-h-[44px] max-w-[180px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
             >
               <option value="all">All Routines</option>
               {usedTemplateIds.map((id) => {
@@ -314,7 +332,7 @@ export function AnalyticsView({
             aria-label="Add section to chart"
             value={selectedBlockId}
             onChange={(e) => setSelectedBlockId(e.target.value)}
-            className="min-h-[40px] max-w-[180px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-white outline-none"
+            className="min-h-[44px] max-w-[190px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
           >
             <option value="none">+ Compare a Drill Group</option>
             {filterTemplate.blocks.map((b) => (
@@ -331,16 +349,16 @@ export function AnalyticsView({
         <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
           <h2 className="text-base sm:text-lg font-bold text-white">Where You Shoot Best</h2>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            Green = hot spot (55%+) · Orange = solid · Red = practice more
+            Green = Hot (55%+) · Orange = Solid (40–54%) · Red = Practice (&lt;40%)
           </p>
 
-          <div className="mt-4 relative mx-auto w-full max-w-[420px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3">
-            <svg viewBox="0 0 360 230" className="w-full h-auto" role="img" aria-label="Basketball court map showing your accuracy at each spot">
-              <rect x="8" y="8" width="344" height="214" rx="12" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.5" />
+          <div className="mt-4 relative mx-auto w-full max-w-[440px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3">
+            <svg viewBox="0 0 360 236" className="w-full h-auto" role="img" aria-label="Basketball half-court shooting accuracy map">
+              <rect x="8" y="8" width="344" height="220" rx="12" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.5" />
               <rect x="128" y="8" width="104" height="108" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
               <circle cx="180" cy="116" r="34" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
               <line x1="160" y1="24" x2="200" y2="24" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" />
-              <circle cx="180" cy="34" r="7" fill="none" stroke="#FF6B2B" strokeWidth="2.2" />
+              <circle cx="180" cy="34" r="7" fill="none" stroke="var(--accent-primary)" strokeWidth="2.2" />
               <path
                 d="M36 8 V74 C36 154 100 198 180 198 C260 198 324 154 324 74 V8"
                 fill="none"
@@ -351,12 +369,21 @@ export function AnalyticsView({
               <CourtNode x={96} y={96} label="Left Mid" pct={split.midLeft.pct} />
               <CourtNode x={264} y={96} label="Right Mid" pct={split.midRight.pct} />
 
-              <CourtNode x={28} y={44} label="L Corner" pct={spotStats['3pt-left-corner'].pct} compact />
-              <CourtNode x={60} y={162} label="L Wing" pct={spotStats['3pt-left-wing'].pct} />
-              <CourtNode x={180} y={200} label="Top 3" pct={spotStats['3pt-top-of-key'].pct} />
-              <CourtNode x={300} y={162} label="R Wing" pct={spotStats['3pt-right-wing'].pct} />
-              <CourtNode x={332} y={44} label="R Corner" pct={spotStats['3pt-right-corner'].pct} compact />
+              <CourtNode x={32} y={46} label="L Corner" pct={spotStats['3pt-left-corner'].pct} compact />
+              <CourtNode x={62} y={162} label="L Wing" pct={spotStats['3pt-left-wing'].pct} />
+              <CourtNode x={180} y={204} label="Top 3" pct={spotStats['3pt-top-of-key'].pct} />
+              <CourtNode x={298} y={162} label="R Wing" pct={spotStats['3pt-right-wing'].pct} />
+              <CourtNode x={328} y={46} label="R Corner" pct={spotStats['3pt-right-corner'].pct} compact />
             </svg>
+            <ul className="sr-only">
+              <li>Left Mid-Range: {formatPct(split.midLeft.pct, 0)}</li>
+              <li>Right Mid-Range: {formatPct(split.midRight.pct, 0)}</li>
+              <li>Left Corner 3: {formatPct(spotStats['3pt-left-corner'].pct, 0)}</li>
+              <li>Left Wing 3: {formatPct(spotStats['3pt-left-wing'].pct, 0)}</li>
+              <li>Top of Key 3: {formatPct(spotStats['3pt-top-of-key'].pct, 0)}</li>
+              <li>Right Wing 3: {formatPct(spotStats['3pt-right-wing'].pct, 0)}</li>
+              <li>Right Corner 3: {formatPct(spotStats['3pt-right-corner'].pct, 0)}</li>
+            </ul>
           </div>
         </section>
 
@@ -433,26 +460,46 @@ export function AnalyticsView({
       {/* Accuracy Over Time Chart */}
       <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
         <div className="mb-4">
-          <h2 className="text-base sm:text-lg font-bold text-white">Accuracy Over Time</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-medium text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#FF6B2B]" aria-hidden="true" />
-              All Shots
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#22C55E]" aria-hidden="true" />
-              Jump Shots
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#38BDF8]" aria-hidden="true" />
-              3-Pointers
-            </span>
-            {selectedBlockId !== 'none' && (
-              <span className="inline-flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]" aria-hidden="true" />
-                {selectedBlockName}
-              </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-white">Accuracy Over Time</h2>
+            {chartData.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => setShowDataTable((v) => !v)}
+                aria-expanded={showDataTable}
+                className="btn-tactile min-h-[36px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:text-white"
+              >
+                {showDataTable ? 'Hide table' : 'View data table'}
+              </button>
             )}
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-medium">
+            {[
+              { key: 'grandTotal', label: 'All Shots', swatch: 'bg-[var(--chart-grand)]' },
+              { key: 'jumpShots', label: 'Jump Shots', swatch: 'bg-[var(--chart-jump)]' },
+              { key: 'threePoint', label: '3-Pointers', swatch: 'bg-[var(--chart-three)]' },
+              ...(selectedBlockId !== 'none'
+                ? [{ key: 'blockPct', label: selectedBlockName, swatch: 'bg-[var(--chart-mid)]' }]
+                : []),
+            ].map((item) => {
+              const hidden = !!hiddenSeries[item.key];
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => toggleSeries(item.key)}
+                  aria-pressed={!hidden}
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-2 rounded-full border px-3 text-xs font-semibold ${
+                    hidden
+                      ? 'border-[var(--border-subtle)] bg-[var(--bg-well)]/50 text-[var(--text-muted)] line-through opacity-60'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full ${item.swatch}`} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -466,79 +513,118 @@ export function AnalyticsView({
             </p>
           </div>
         ) : (
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
-                <XAxis
-                  dataKey="date"
-                  stroke="#8B91A3"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  stroke="#8B91A3"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(v) => `${v}%`}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#171920',
-                    borderColor: 'rgba(255,255,255,0.15)',
-                    borderRadius: '14px',
-                    fontSize: '12px',
-                    color: '#F7F8FA',
-                  }}
-                  labelFormatter={(_, payload) => payload?.[0]?.payload?.fullDate ?? ''}
-                  formatter={(value: number | string) => [`${value}%`]}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="grandTotal"
-                  name="All Shots"
-                  stroke="#FF6B2B"
-                  strokeWidth={3}
-                  dot={{ r: 4, fill: '#FF6B2B' }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="jumpShots"
-                  name="Jump Shots"
-                  stroke="#22C55E"
-                  strokeWidth={2.5}
-                  dot={{ r: 3.5, fill: '#22C55E' }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="threePoint"
-                  name="3-Pointers"
-                  stroke="#38BDF8"
-                  strokeWidth={2.5}
-                  strokeDasharray="5 4"
-                  dot={{ r: 3.5, fill: '#38BDF8' }}
-                  connectNulls
-                />
-                {selectedBlockId !== 'none' && (
-                  <Line
-                    type="monotone"
-                    dataKey="blockPct"
-                    name={selectedBlockName}
-                    stroke="#F59E0B"
-                    strokeWidth={2.5}
-                    strokeDasharray="2 3"
-                    dot={{ r: 3.5, fill: '#F59E0B' }}
-                    connectNulls
+          <>
+            <div
+              className="h-64 w-full"
+              role="img"
+              aria-label={`Accuracy trend across ${chartData.length} workouts from ${chartData[0].fullDate} to ${chartData[chartData.length - 1].fullDate}`}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    stroke="var(--text-muted)"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
                   />
-                )}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+                  <YAxis
+                    domain={[0, 100]}
+                    stroke="var(--text-muted)"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v) => `${v}%`}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-strong)',
+                      borderRadius: '14px',
+                      fontSize: '12px',
+                      color: 'var(--text-primary)',
+                    }}
+                    labelFormatter={(_, payload) => payload?.[0]?.payload?.fullDate ?? ''}
+                    formatter={(value: number | string) => [`${value}%`]}
+                  />
+                  {!hiddenSeries.grandTotal && (
+                    <Line
+                      type="monotone"
+                      dataKey="grandTotal"
+                      name="All Shots"
+                      stroke="var(--chart-grand)"
+                      strokeWidth={3}
+                      dot={{ r: 4, fill: 'var(--chart-grand)' }}
+                      isAnimationActive={!reducedMotion}
+                      connectNulls
+                    />
+                  )}
+                  {!hiddenSeries.jumpShots && (
+                    <Line
+                      type="monotone"
+                      dataKey="jumpShots"
+                      name="Jump Shots"
+                      stroke="var(--chart-jump)"
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5, fill: 'var(--chart-jump)' }}
+                      isAnimationActive={!reducedMotion}
+                      connectNulls
+                    />
+                  )}
+                  {!hiddenSeries.threePoint && (
+                    <Line
+                      type="monotone"
+                      dataKey="threePoint"
+                      name="3-Pointers"
+                      stroke="var(--chart-three)"
+                      strokeWidth={2.5}
+                      strokeDasharray="5 4"
+                      dot={{ r: 3.5, fill: 'var(--chart-three)' }}
+                      isAnimationActive={!reducedMotion}
+                      connectNulls
+                    />
+                  )}
+                  {selectedBlockId !== 'none' && !hiddenSeries.blockPct && (
+                    <Line
+                      type="monotone"
+                      dataKey="blockPct"
+                      name={selectedBlockName}
+                      stroke="var(--chart-mid)"
+                      strokeWidth={2.5}
+                      strokeDasharray="2 3"
+                      dot={{ r: 3.5, fill: 'var(--chart-mid)' }}
+                      isAnimationActive={!reducedMotion}
+                      connectNulls
+                    />
+                  )}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className={showDataTable ? 'mt-4 overflow-x-auto rounded-2xl border border-[var(--border-subtle)]' : 'sr-only'}>
+              <table className="w-full text-left text-xs tabular">
+                <thead className="bg-[var(--bg-well)] text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Date</th>
+                    <th className="px-3 py-2 font-semibold text-right">All</th>
+                    <th className="px-3 py-2 font-semibold text-right">Jump</th>
+                    <th className="px-3 py-2 font-semibold text-right">3PT</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)] text-[var(--text-secondary)]">
+                  {chartData.map((row) => (
+                    <tr key={row.fullDate}>
+                      <td className="px-3 py-2 text-white font-semibold">{row.fullDate}</td>
+                      <td className="px-3 py-2 text-right">{row.grandTotal !== null ? `${row.grandTotal}%` : '—'}</td>
+                      <td className="px-3 py-2 text-right">{row.jumpShots !== null ? `${row.jumpShots}%` : '—'}</td>
+                      <td className="px-3 py-2 text-right">{row.threePoint !== null ? `${row.threePoint}%` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -558,43 +644,58 @@ export function AnalyticsView({
               Log workouts to watch your weekly volume stack up.
             </div>
           ) : (
-            <div className="h-52 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weeklyVolume} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="weekLabel"
-                    stroke="#8B91A3"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
-                  />
-                  <YAxis
-                    stroke="#8B91A3"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    allowDecimals={false}
-                  />
-                  <Tooltip
-                    cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                    contentStyle={{
-                      backgroundColor: '#171920',
-                      borderColor: 'rgba(255,255,255,0.15)',
-                      borderRadius: '14px',
-                      fontSize: '12px',
-                      color: '#F7F8FA',
-                    }}
-                    labelFormatter={(_, payload) => {
-                      const row = payload?.[0]?.payload;
-                      return row ? `Week of ${row.weekStart} (${row.workouts} workout${row.workouts === 1 ? '' : 's'})` : '';
-                    }}
-                    formatter={(value: number | string) => [`${value} makes`, 'Made']}
-                  />
-                  <Bar dataKey="makes" fill="#FF6B2B" radius={[8, 8, 2, 2]} maxBarSize={36} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <>
+              <div className="h-52 w-full" role="img" aria-label="Weekly shooting volume bar chart for the last 8 weeks">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={weeklyVolume} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="weekLabel"
+                      stroke="var(--text-muted)"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                    />
+                    <YAxis
+                      stroke="var(--text-muted)"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      allowDecimals={false}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                      contentStyle={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-strong)',
+                        borderRadius: '14px',
+                        fontSize: '12px',
+                        color: 'var(--text-primary)',
+                      }}
+                      labelFormatter={(_, payload) => {
+                        const row = payload?.[0]?.payload;
+                        return row ? `Week of ${row.weekStart} (${row.workouts} workout${row.workouts === 1 ? '' : 's'})` : '';
+                      }}
+                      formatter={(value: number | string) => [`${value} makes`, 'Made']}
+                    />
+                    <Bar
+                      dataKey="makes"
+                      fill="var(--chart-grand)"
+                      radius={[8, 8, 2, 2]}
+                      maxBarSize={36}
+                      isAnimationActive={!reducedMotion}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <ul className="sr-only">
+                {weeklyVolume.map((w) => (
+                  <li key={w.weekStart}>
+                    Week of {w.weekStart}: {w.makes} makes across {w.workouts} workouts
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
 
@@ -647,9 +748,9 @@ export function AnalyticsView({
 function PRTile({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 tabular">
-      <div className="text-[11px] font-semibold text-[var(--text-muted)]">{label}</div>
+      <div className="text-xs font-semibold text-[var(--text-muted)]">{label}</div>
       <div className="mt-1 font-display text-3xl font-bold leading-none text-white">{value}</div>
-      <div className="mt-1 text-[11px] text-[var(--text-muted)] truncate">{sub}</div>
+      <div className="mt-1 text-xs text-[var(--text-muted)] truncate">{sub}</div>
     </div>
   );
 }
@@ -669,7 +770,7 @@ function CourtNode({
 }) {
   const fill =
     pct === null
-      ? '#171920'
+      ? 'var(--bg-surface)'
       : pct >= 55
         ? 'rgba(34, 197, 94, 0.24)'
         : pct >= 40
@@ -679,21 +780,34 @@ function CourtNode({
     pct === null
       ? 'rgba(255,255,255,0.18)'
       : pct >= 55
-        ? '#22C55E'
+        ? 'var(--make-solid)'
         : pct >= 40
-          ? '#FF6B2B'
-          : '#F43F5E';
-  const w = compact ? 48 : 56;
-  const h = 32;
+          ? 'var(--accent-primary)'
+          : 'var(--miss-solid)';
+  const dash = pct === null ? undefined : pct >= 55 ? undefined : pct >= 40 ? '4 2' : '2 2';
+  const tier = pct === null ? 'No data' : pct >= 55 ? 'Hot' : pct >= 40 ? 'Solid' : 'Practice';
+  const w = compact ? 54 : 64;
+  const h = 36;
   return (
     <g transform={`translate(${x - w / 2}, ${y - h / 2})`}>
-      <rect width={w} height={h} rx="10" fill={fill} stroke={stroke} strokeWidth="1.4" />
+      <title>
+        {label}: {pct === null ? 'No shots' : `${Math.round(pct)}% (${tier})`}
+      </title>
+      <rect
+        width={w}
+        height={h}
+        rx="10"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="1.6"
+        strokeDasharray={dash}
+      />
       <text
         x={w / 2}
-        y="12.5"
+        y="13.5"
         textAnchor="middle"
-        fill="#C4C8D4"
-        fontSize="7.5"
+        fill="var(--text-secondary)"
+        fontSize="9"
         fontWeight="600"
         fontFamily="Space Grotesk, sans-serif"
       >
@@ -701,10 +815,10 @@ function CourtNode({
       </text>
       <text
         x={w / 2}
-        y="25"
+        y="28"
         textAnchor="middle"
         fill="#FFFFFF"
-        fontSize="10.5"
+        fontSize="11.5"
         fontWeight="800"
         fontFamily="Space Grotesk, sans-serif"
       >
@@ -783,7 +897,7 @@ function DirectionRow({
     >
       <div className="flex items-center justify-between gap-2 text-xs mb-2.5">
         <span className="font-bold text-white">{title}</span>
-        <span className="whitespace-nowrap rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent-primary)] tabular">
+        <span className="whitespace-nowrap rounded-full bg-white/[0.08] px-2.5 py-0.5 text-xs font-bold text-[var(--accent-primary)] tabular">
           {edgeLabel}
         </span>
       </div>
@@ -795,9 +909,12 @@ function DirectionRow({
             <span className="font-bold text-white">{formatPct(left.pct, 0)}</span>
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/5">
-            <div className="h-full rounded-full bg-[#38BDF8]" style={{ width: `${left.pct ?? 0}%` }} />
+            <div
+              className="h-full rounded-full bg-[var(--chart-three)]"
+              style={{ width: `${left.pct ?? 0}%` }}
+            />
           </div>
-          <div className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
             {left.makes} of {left.attempts}
           </div>
         </div>
@@ -810,7 +927,7 @@ function DirectionRow({
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/5">
             <div className="h-full rounded-full bball-surface" style={{ width: `${right.pct ?? 0}%` }} />
           </div>
-          <div className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
             {right.makes} of {right.attempts}
           </div>
         </div>
