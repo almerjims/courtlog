@@ -409,10 +409,10 @@ export default function App() {
         />
       )}
 
-      {/* Floating Liquid Glass Bottom Pill Bar */}
+      {/* Floating Liquid Glass Bottom Pill Bar (below z-[60] modals so sheets always sit cleanly on top) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed left-3 right-3 z-50 lg:hidden pointer-events-none"
+        className="fixed left-3 right-3 z-40 lg:hidden pointer-events-none"
         style={{ bottom: 'var(--mobile-nav-bottom)' }}
       >
         <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
