@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -12,8 +12,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
-import { buildSessionsCSV } from '../lib/stats.ts';
+import { buildSessionsCSV, todayISO } from '../lib/stats.ts';
 import { exportBackupJSON } from '../lib/storage.ts';
+import { AddDrillForm } from './AddDrillForm.tsx';
 import type {
   DrillCategory,
   ShotDirection,
@@ -54,12 +55,15 @@ export function TemplatesView({
   const [newRoutineName, setNewRoutineName] = useState('');
   const [newSectionName, setNewSectionName] = useState('');
   const [addingBlockId, setAddingBlockId] = useState<string | null>(null);
-  const [newDrillName, setNewDrillName] = useState('');
-  const [newDrillTarget, setNewDrillTarget] = useState(10);
-  const [newDrillCategory, setNewDrillCategory] = useState<DrillCategory>('midrange');
-  const [newDrillDirection, setNewDrillDirection] = useState<ShotDirection>('neutral');
-  const [newDrillStreak, setNewDrillStreak] = useState(false);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const statusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+    };
+  }, []);
 
   const selectedTemplate = templates.find((t) => t.id === editingId) ?? templates[0];
   const builtinMatch = BUILTIN_TEMPLATES.find((b) => b.id === selectedTemplate.id);
@@ -70,7 +74,8 @@ export function TemplatesView({
 
   const showStatus = (type: 'ok' | 'err', msg: string) => {
     setStatus({ type, msg });
-    setTimeout(() => setStatus(null), 3200);
+    if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = window.setTimeout(() => setStatus(null), 3200);
   };
 
   const updateSelected = (updater: (tpl: WorkoutTemplate) => WorkoutTemplate) => {
@@ -95,33 +100,23 @@ export function TemplatesView({
     }));
   };
 
-  const handleAddDrill = (blockId: string) => {
-    const trimmed = newDrillName.trim();
-    if (!trimmed) return;
-    const drill: TemplateDrill = {
-      id: `drill-${Date.now()}`,
-      name: trimmed,
-      targetMakes: Math.max(1, newDrillTarget),
-      category: newDrillCategory,
-      direction: newDrillDirection,
-      trackStreak: newDrillStreak,
-    };
+  const handleAddDrill = (blockId: string, drill: TemplateDrill) => {
     updateSelected((tpl) => ({
       ...tpl,
       blocks: tpl.blocks.map((b) =>
         b.id === blockId ? { ...b, drills: [...b.drills, drill] } : b,
       ),
     }));
-    setNewDrillName('');
-    setNewDrillTarget(10);
-    setNewDrillStreak(false);
     setAddingBlockId(null);
-    showStatus('ok', `Added "${trimmed}".`);
+    showStatus('ok', `Added "${drill.name}".`);
   };
 
   const handleAddSection = () => {
     const trimmed = newSectionName.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      showStatus('err', 'Enter a section name first.');
+      return;
+    }
     const blockId = `block-${Date.now()}`;
     updateSelected((tpl) => ({
       ...tpl,
@@ -148,7 +143,10 @@ export function TemplatesView({
 
   const handleCreateRoutine = () => {
     const trimmed = newRoutineName.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      showStatus('err', 'Enter a routine name first.');
+      return;
+    }
     const created: WorkoutTemplate = {
       id: `routine-${Date.now()}`,
       name: trimmed,
@@ -205,7 +203,7 @@ export function TemplatesView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `courtlog-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `courtlog-backup-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showStatus('ok', `Saved backup file with ${sessions.length} workouts.`);
@@ -217,7 +215,7 @@ export function TemplatesView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `courtlog-workouts-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `courtlog-workouts-${todayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     showStatus('ok', `Exported ${sessions.length} workouts to CSV.`);
@@ -318,19 +316,21 @@ export function TemplatesView({
                 onClick={() => {
                   setEditingId(t.id);
                   setAddingBlockId(null);
+                  setConfirmKey(null);
                 }}
-                className={`btn-tactile flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-sm font-bold ${
+                aria-pressed={isSelected}
+                className={`btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-bold ${
                   isSelected
-                    ? 'border-white bg-white text-[#0E0F13]'
+                    ? 'border-white bg-white text-[var(--bg-canvas)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
                 }`}
               >
                 <span>{t.name}</span>
                 {isActive && (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                       isSelected
-                        ? 'bg-[#0E0F13]/15 text-[#0E0F13]'
+                        ? 'bg-[var(--bg-canvas)]/15 text-[var(--bg-canvas)]'
                         : 'bg-[var(--make-bg)] text-[var(--make-text)]'
                     }`}
                   >
@@ -350,7 +350,7 @@ export function TemplatesView({
                 onSelectTemplate(selectedTemplate.id);
                 showStatus('ok', `Switched to "${selectedTemplate.name}".`);
               }}
-              className="btn-tactile flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--make-border)] bg-[var(--make-bg)] px-4 text-xs font-bold text-[var(--make-text)]"
+              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--make-border)] bg-[var(--make-bg)] px-4 text-xs font-bold text-[var(--make-text)]"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Use Routine</span>
@@ -360,29 +360,71 @@ export function TemplatesView({
           <button
             type="button"
             onClick={handleDuplicateRoutine}
-            className="btn-tactile flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white"
+            className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white"
           >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Duplicate</span>
           </button>
 
           {builtinMatch ? (
-            <button
-              type="button"
-              onClick={handleResetBuiltin}
-              className="btn-tactile flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:text-white"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset Default</span>
-            </button>
+            confirmKey === `reset:${selectedTemplate.id}` ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleResetBuiltin();
+                    setConfirmKey(null);
+                  }}
+                  className="btn-tactile min-h-[44px] rounded-full bg-[var(--miss-solid-btn)] px-4 text-xs font-bold text-white"
+                >
+                  Confirm Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmKey(null)}
+                  className="btn-tactile min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmKey(`reset:${selectedTemplate.id}`)}
+                className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:text-white"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset Default</span>
+              </button>
+            )
+          ) : confirmKey === `delete-tpl:${selectedTemplate.id}` ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const fallbackId = templates.find((t) => t.id !== selectedTemplate.id)?.id ?? templates[0].id;
+                  onDeleteTemplate(selectedTemplate.id);
+                  setEditingId(fallbackId);
+                  setConfirmKey(null);
+                  showStatus('ok', `Deleted "${selectedTemplate.name}".`);
+                }}
+                className="btn-tactile min-h-[44px] rounded-full bg-[var(--miss-solid-btn)] px-4 text-xs font-bold text-white"
+              >
+                Confirm Delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmKey(null)}
+                className="btn-tactile min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Cancel
+              </button>
+            </div>
           ) : (
             <button
               type="button"
-              onClick={() => {
-                onDeleteTemplate(selectedTemplate.id);
-                setEditingId(templates[0].id);
-              }}
-              className="btn-tactile flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-4 text-xs font-bold text-[var(--miss-text)]"
+              onClick={() => setConfirmKey(`delete-tpl:${selectedTemplate.id}`)}
+              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-4 text-xs font-bold text-[var(--miss-text)]"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete</span>
@@ -397,12 +439,12 @@ export function TemplatesView({
             onChange={(e) => setNewRoutineName(e.target.value)}
             placeholder="Create a brand new routine..."
             aria-label="New routine name"
-            className="min-h-[46px] flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-sm text-white placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+            className="min-h-[46px] flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-base sm:text-sm text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
           />
           <button
             type="button"
             onClick={handleCreateRoutine}
-            className="btn-tactile flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 text-sm font-bold text-white"
+            className="btn-tactile flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-5 text-sm font-bold text-white"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>New</span>
@@ -414,14 +456,14 @@ export function TemplatesView({
       <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
         <div className="space-y-2">
           <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Routine Name
             </span>
             <input
               type="text"
               value={selectedTemplate.name}
               onChange={(e) => updateSelected((tpl) => ({ ...tpl, name: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base font-bold text-white outline-none focus:border-[var(--accent-primary)]"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base font-bold text-white focus:border-[var(--accent-primary)]"
             />
           </label>
         </div>
@@ -447,10 +489,10 @@ export function TemplatesView({
                       ),
                     }))
                   }
-                  className="min-w-0 flex-1 bg-transparent text-sm font-bold text-white outline-none focus:text-[var(--accent-primary)]"
+                  className="min-w-0 flex-1 bg-transparent text-base sm:text-sm font-bold text-white focus:text-[var(--accent-primary)]"
                 />
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={bIdx === 0}
@@ -460,10 +502,10 @@ export function TemplatesView({
                         blocks: moveItem(tpl.blocks, bIdx, bIdx - 1),
                       }))
                     }
-                    aria-label="Move section up"
-                    className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
+                    aria-label={`Move ${block.name} up`}
+                    className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
                   >
-                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -474,25 +516,36 @@ export function TemplatesView({
                         blocks: moveItem(tpl.blocks, bIdx, bIdx + 1),
                       }))
                     }
-                    aria-label="Move section down"
-                    className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
+                    aria-label={`Move ${block.name} down`}
+                    className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
                   >
-                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
                   {selectedTemplate.blocks.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateSelected((tpl) => ({
-                          ...tpl,
-                          blocks: tpl.blocks.filter((b) => b.id !== block.id),
-                        }))
-                      }
-                      aria-label={`Delete section ${block.name}`}
-                      className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--miss-text)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                    confirmKey === `del-block:${block.id}` ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateSelected((tpl) => ({
+                            ...tpl,
+                            blocks: tpl.blocks.filter((b) => b.id !== block.id),
+                          }));
+                          setConfirmKey(null);
+                        }}
+                        className="btn-tactile min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3 text-xs font-bold text-white"
+                      >
+                        Delete?
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmKey(`del-block:${block.id}`)}
+                        aria-label={`Delete section ${block.name}`}
+                        className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )
                   )}
                 </div>
               </div>
@@ -501,34 +554,43 @@ export function TemplatesView({
               <div className="divide-y divide-[var(--border-subtle)]">
                 {block.drills.map((drill, dIdx) => (
                   <div key={drill.id} className="p-3.5 space-y-2.5">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        aria-label="Drill name"
-                        value={drill.name}
-                        onChange={(e) =>
-                          updateDrill(block.id, drill.id, { name: e.target.value })
-                        }
-                        className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[40px] text-sm font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
-                      />
+                    <div className="flex items-end gap-2">
+                      <label className="min-w-0 flex-1 space-y-1">
+                        <span className="block text-xs font-semibold text-[var(--text-muted)]">
+                          Drill Name
+                        </span>
+                        <input
+                          type="text"
+                          value={drill.name}
+                          onChange={(e) =>
+                            updateDrill(block.id, drill.id, { name: e.target.value })
+                          }
+                          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[44px] text-base sm:text-sm font-semibold text-white focus:border-[var(--accent-primary)]"
+                        />
+                      </label>
 
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        aria-label={`Goal for ${drill.name}`}
-                        value={drill.targetMakes}
-                        onChange={(e) =>
-                          updateDrill(block.id, drill.id, {
-                            targetMakes: Math.max(1, parseInt(e.target.value, 10) || 1),
-                          })
-                        }
-                        className="min-h-[40px] w-16 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-center text-sm font-bold text-white tabular outline-none focus:border-[var(--accent-primary)]"
-                      />
+                      <label className="w-20 shrink-0 space-y-1">
+                        <span className="block text-xs font-semibold text-[var(--text-muted)] text-center">
+                          Goal
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          aria-label={`Goal for ${drill.name}`}
+                          value={drill.targetMakes}
+                          onChange={(e) =>
+                            updateDrill(block.id, drill.id, {
+                              targetMakes: Math.max(1, parseInt(e.target.value, 10) || 1),
+                            })
+                          }
+                          className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-center text-base sm:text-sm font-bold text-white tabular focus:border-[var(--accent-primary)]"
+                        />
+                      </label>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <select
                           value={drill.category}
                           onChange={(e) =>
@@ -537,7 +599,7 @@ export function TemplatesView({
                             })
                           }
                           aria-label="Shot type"
-                          className="min-h-[34px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-[11px] font-semibold text-[var(--text-secondary)]"
+                          className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-semibold text-[var(--text-secondary)]"
                         >
                           <option value="warmup">Warmup / Finish</option>
                           <option value="midrange">Mid-Range</option>
@@ -553,7 +615,7 @@ export function TemplatesView({
                             })
                           }
                           aria-label="Court side"
-                          className="min-h-[34px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-[11px] font-semibold text-[var(--text-secondary)]"
+                          className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-semibold text-[var(--text-secondary)]"
                         >
                           <option value="neutral">Center</option>
                           <option value="left">Left Side</option>
@@ -568,7 +630,7 @@ export function TemplatesView({
                             })
                           }
                           aria-pressed={!!drill.trackStreak}
-                          className={`btn-tactile min-h-[34px] rounded-lg border px-2.5 text-[11px] font-bold ${
+                          className={`btn-tactile min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
                             drill.trackStreak
                               ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                               : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)]'
@@ -578,7 +640,7 @@ export function TemplatesView({
                         </button>
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
                           disabled={dIdx === 0}
@@ -592,10 +654,10 @@ export function TemplatesView({
                               ),
                             }))
                           }
-                          aria-label="Move drill up"
-                          className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
+                          aria-label={`Move ${drill.name} up`}
+                          className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
                         >
-                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ArrowUp className="h-4 w-4" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
@@ -610,29 +672,40 @@ export function TemplatesView({
                               ),
                             }))
                           }
-                          aria-label="Move drill down"
-                          className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
+                          aria-label={`Move ${drill.name} down`}
+                          className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
                         >
-                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ArrowDown className="h-4 w-4" aria-hidden="true" />
                         </button>
                         {block.drills.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateSelected((tpl) => ({
-                                ...tpl,
-                                blocks: tpl.blocks.map((b) =>
-                                  b.id === block.id
-                                    ? { ...b, drills: b.drills.filter((d) => d.id !== drill.id) }
-                                    : b,
-                                ),
-                              }))
-                            }
-                            aria-label={`Remove ${drill.name}`}
-                            className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--miss-text)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
+                          confirmKey === `del-drill:${drill.id}` ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateSelected((tpl) => ({
+                                  ...tpl,
+                                  blocks: tpl.blocks.map((b) =>
+                                    b.id === block.id
+                                      ? { ...b, drills: b.drills.filter((d) => d.id !== drill.id) }
+                                      : b,
+                                  ),
+                                }));
+                                setConfirmKey(null);
+                              }}
+                              className="btn-tactile min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3 text-xs font-bold text-white"
+                            >
+                              Delete?
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmKey(`del-drill:${drill.id}`)}
+                              aria-label={`Remove ${drill.name}`}
+                              className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )
                         )}
                       </div>
                     </div>
@@ -643,81 +716,19 @@ export function TemplatesView({
               {/* Add Drill Inline Per Section */}
               <div className="border-t border-[var(--border-subtle)] p-3">
                 {addingBlockId === block.id ? (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                      <input
-                        type="text"
-                        value={newDrillName}
-                        onChange={(e) => setNewDrillName(e.target.value)}
-                        placeholder="Shot name (e.g., Corner Drift 3s)"
-                        className="sm:col-span-5 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-sm text-white outline-none focus:border-[var(--accent-primary)]"
-                      />
-                      <select
-                        value={newDrillCategory}
-                        onChange={(e) => setNewDrillCategory(e.target.value as DrillCategory)}
-                        aria-label="New shot type"
-                        className="sm:col-span-2 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-xs font-semibold text-white"
-                      >
-                        <option value="warmup">Warmup</option>
-                        <option value="midrange">Mid-Range</option>
-                        <option value="three">3-Pointer</option>
-                        <option value="freethrow">Free Throw</option>
-                      </select>
-                      <select
-                        value={newDrillDirection}
-                        onChange={(e) => setNewDrillDirection(e.target.value as ShotDirection)}
-                        aria-label="New shot side"
-                        className="sm:col-span-2 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-xs font-semibold text-white"
-                      >
-                        <option value="neutral">Center</option>
-                        <option value="left">Left</option>
-                        <option value="right">Right</option>
-                      </select>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        value={newDrillTarget}
-                        onChange={(e) =>
-                          setNewDrillTarget(Math.max(1, parseInt(e.target.value, 10) || 1))
-                        }
-                        aria-label="New shot goal"
-                        className="sm:col-span-1 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 text-center text-sm font-bold text-white tabular"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleAddDrill(block.id)}
-                        className="btn-tactile bball-surface sm:col-span-2 min-h-[42px] rounded-xl px-3 text-xs font-bold"
-                      >
-                        Add
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
-                        <input
-                          type="checkbox"
-                          checked={newDrillStreak}
-                          onChange={(e) => setNewDrillStreak(e.target.checked)}
-                          className="h-3.5 w-3.5 accent-[var(--accent-primary)] rounded"
-                        />
-                        <span>Track "In a row" streak</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setAddingBlockId(null)}
-                        className="text-[var(--text-muted)] hover:text-white"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
+                  <AddDrillForm
+                    placeholder="e.g., Corner Drift 3s"
+                    idPrefix="drill"
+                    onAdd={(drill) => handleAddDrill(block.id, drill)}
+                    onCancel={() => setAddingBlockId(null)}
+                  />
                 ) : (
                   <button
                     type="button"
                     onClick={() => setAddingBlockId(block.id)}
-                    className="btn-tactile inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent-primary)] hover:underline"
+                    className="btn-tactile inline-flex min-h-[44px] items-center gap-1.5 px-1 text-xs font-bold text-[var(--accent-primary)] hover:underline"
                   >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Plus className="h-4 w-4" aria-hidden="true" />
                     <span>Add drill to {block.name}</span>
                   </button>
                 )}
@@ -734,12 +745,12 @@ export function TemplatesView({
             onChange={(e) => setNewSectionName(e.target.value)}
             placeholder="Add new section (e.g., Off-the-Dribble 3s)..."
             aria-label="New section name"
-            className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-sm text-white placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+            className="min-h-[46px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base sm:text-sm text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
           />
           <button
             type="button"
             onClick={handleAddSection}
-            className="btn-tactile flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 text-xs font-bold text-white"
+            className="btn-tactile flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-5 text-xs font-bold text-white"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Add Section</span>
