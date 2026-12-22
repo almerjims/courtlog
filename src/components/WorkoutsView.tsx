@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  applySpotTally,
   calcPct,
   computeSessionSummary,
   drillDelta,
@@ -112,10 +113,19 @@ export function WorkoutsView({
   const [focusDrillId, setFocusDrillId] = useState<string | null>(null);
   const [wakeLocked, setWakeLocked] = useState(false);
   const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
+  const [tallyOpen, setTallyOpen] = useState(false);
+  const [customMissesOpen, setCustomMissesOpen] = useState(false);
+  const [customMisses, setCustomMisses] = useState(11);
+  const [lastTallyUndo, setLastTallyUndo] = useState<{
+    drillId: string;
+    prevLog: DrillLog;
+  } | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
   );
-  const shotHistoryRef = useRef<Record<string, ('make' | 'miss')[]>>({});
+  const shotHistoryRef = useRef<
+    Record<string, ('make' | 'miss' | { prevMakes: number; prevAttempts: number | null })[]>
+  >({});
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -125,9 +135,13 @@ export function WorkoutsView({
   }, []);
 
   const showFeedback = useCallback((type: 'ok' | 'err', msg: string, ms: number) => {
+    setLastTallyUndo(null);
     setSaveFeedback({ type, msg });
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setSaveFeedback(null), ms);
+    toastTimerRef.current = window.setTimeout(() => {
+      setSaveFeedback(null);
+      setLastTallyUndo(null);
+    }, ms);
   }, []);
 
   // Keep phone screen awake while timer is running or Courtside Focus Mode is open
@@ -271,6 +285,9 @@ export function WorkoutsView({
       setUndoCounts((prev) => ({ ...prev, [drillId]: nextStack.length }));
 
       onUpdateDrillLog(drillId, (cur) => {
+        if (typeof last === 'object') {
+          return { ...cur, makes: last.prevMakes, attempts: last.prevAttempts };
+        }
         if (last === 'make') {
           const makes = Math.max(0, cur.makes - 1);
           const attempts = cur.attempts === null ? null : Math.max(makes, cur.attempts - 1);
@@ -295,6 +312,86 @@ export function WorkoutsView({
     });
     return firstIncomplete >= 0 ? firstIncomplete : 0;
   }, [activeDrills, focusDrillId, draft.drills]);
+
+  const currentFocusDrillId = activeDrills[focusIndex]?.drill.id ?? null;
+
+  useEffect(() => {
+    setTallyOpen(false);
+    setCustomMissesOpen(false);
+    setCustomMisses(11);
+  }, [currentFocusDrillId]);
+
+  const handleSpotTally = useCallback(
+    (drill: TemplateDrill, misses: number) => {
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // ignore unsupported vibrate
+      }
+      const prevLog: DrillLog = draft.drills[drill.id] ?? {
+        drillId: drill.id,
+        makes: 0,
+        attempts: draft.makesOnly ? null : 0,
+        targetMakes: drill.targetMakes,
+      };
+      const nextLog = applySpotTally(prevLog, misses, draft.makesOnly);
+
+      const stack = shotHistoryRef.current[drill.id] ?? [];
+      const nextStack = [
+        ...stack.slice(-49),
+        { prevMakes: prevLog.makes, prevAttempts: prevLog.attempts },
+      ];
+      shotHistoryRef.current[drill.id] = nextStack;
+      setUndoCounts((prev) => ({ ...prev, [drill.id]: nextStack.length }));
+
+      onUpdateDrillLog(drill.id, (cur) => applySpotTally(cur, misses, draft.makesOnly));
+      playTone([784, 1046]);
+
+      setTallyOpen(false);
+      setCustomMissesOpen(false);
+      setCustomMisses(11);
+
+      const summaryText = draft.makesOnly
+        ? `Logged ${drill.name}: ${nextLog.makes} makes`
+        : `Logged ${drill.name}: ${nextLog.makes}/${nextLog.attempts} (${formatPct(
+            calcPct(nextLog.makes, nextLog.attempts),
+            0,
+          )})`;
+      showFeedback('ok', summaryText, 5000);
+      setLastTallyUndo({ drillId: drill.id, prevLog });
+
+      // Advance to the next incomplete drill after this one (or immediate next if all others done)
+      const nextAfter = activeDrills.slice(focusIndex + 1).find(({ drill: item }) => {
+        const l = draft.drills[item.id];
+        return (l?.makes ?? 0) < (l?.targetMakes ?? item.targetMakes);
+      });
+      const fallbackNext = nextAfter ?? activeDrills[focusIndex + 1];
+      if (fallbackNext) {
+        setFocusDrillId(fallbackNext.drill.id);
+      }
+    },
+    [draft.drills, draft.makesOnly, activeDrills, focusIndex, onUpdateDrillLog, playTone, showFeedback],
+  );
+
+  const handleUndoLastTally = useCallback(() => {
+    if (!lastTallyUndo) return;
+    const { drillId, prevLog } = lastTallyUndo;
+    const stack = shotHistoryRef.current[drillId] ?? [];
+    if (stack.length > 0 && typeof stack[stack.length - 1] === 'object') {
+      const nextStack = stack.slice(0, -1);
+      shotHistoryRef.current[drillId] = nextStack;
+      setUndoCounts((prev) => ({ ...prev, [drillId]: nextStack.length }));
+    }
+    onUpdateDrillLog(drillId, (cur) => ({
+      ...cur,
+      makes: prevLog.makes,
+      attempts: prevLog.attempts,
+    }));
+    setFocusDrillId(drillId);
+    setLastTallyUndo(null);
+    setSaveFeedback(null);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+  }, [lastTallyUndo, onUpdateDrillLog]);
 
   // Desktop keyboard shortcuts in Focus Mode (M=Make, X=Miss, Z=Undo, Left/Right=Prev/Next drill)
   useEffect(() => {
@@ -839,6 +936,139 @@ export function WorkoutsView({
                 )}
               </div>
 
+              {/* End-of-Spot Tally (Phone on Bench: shooter hits goal, rebounder counts misses) */}
+              {!hitTarget &&
+                (draft.makesOnly ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSpotTally(drill, 0)}
+                    className="btn-tactile flex w-full min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 py-2.5 text-left hover:border-[var(--accent-primary)]"
+                  >
+                    <div>
+                      <div className="text-sm font-bold text-white">
+                        Hit Goal ({log.targetMakes}) → Next Spot
+                      </div>
+                      <div className="text-xs text-[var(--text-muted)]">
+                        Phone on bench? Tap once when you hit {log.targetMakes} makes
+                      </div>
+                    </div>
+                    <Check className="h-4 w-4 shrink-0 text-[var(--make-text)]" aria-hidden="true" />
+                  </button>
+                ) : !tallyOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTallyOpen(true);
+                      setCustomMissesOpen(false);
+                    }}
+                    className="btn-tactile flex w-full min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 py-2.5 text-left hover:border-[var(--accent-primary)]"
+                  >
+                    <div>
+                      <div className="text-sm font-bold text-white">
+                        Hit Goal ({log.targetMakes}) · Log Misses
+                      </div>
+                      <div className="text-xs text-[var(--text-muted)]">
+                        Phone on bench? Tap after hitting {log.targetMakes} makes
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className="h-4 w-4 shrink-0 text-[var(--accent-primary)]"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : (
+                  <div className="sheet-enter rounded-2xl border border-[var(--accent-primary)]/40 bg-[var(--bg-well)] p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-white">
+                          Hit {log.targetMakes} makes — how many misses?
+                        </div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          Tap the miss count to log &amp; jump to the next spot
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTallyOpen(false);
+                          setCustomMissesOpen(false);
+                        }}
+                        aria-label="Close miss tally"
+                        className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 tabular">
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => handleSpotTally(drill, m)}
+                          aria-label={`${m} misses (${log.targetMakes} of ${log.targetMakes + m})`}
+                          className={`btn-tactile flex min-h-[52px] flex-col items-center justify-center rounded-xl border text-base font-bold ${
+                            m === 0
+                              ? 'border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)]'
+                              : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-white hover:border-[var(--accent-primary)]'
+                          }`}
+                        >
+                          <span>{m}</span>
+                          <span className="text-xs font-medium opacity-75">
+                            {Math.round((log.targetMakes / (log.targetMakes + m)) * 100)}%
+                          </span>
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setCustomMissesOpen((v) => !v)}
+                        aria-expanded={customMissesOpen}
+                        className={`btn-tactile flex min-h-[52px] items-center justify-center rounded-xl border text-sm font-bold ${
+                          customMissesOpen
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-subtle)] text-[var(--accent-primary)]'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                        }`}
+                      >
+                        11+
+                      </button>
+                    </div>
+
+                    {customMissesOpen && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 tabular">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setCustomMisses((v) => Math.max(11, v - 1))}
+                            aria-label="Decrease misses"
+                            className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-lg font-bold text-white"
+                          >
+                            −
+                          </button>
+                          <span className="min-w-[84px] text-center text-sm font-bold text-white">
+                            {customMisses} misses
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCustomMisses((v) => Math.min(200, v + 1))}
+                            aria-label="Increase misses"
+                            className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-lg font-bold text-white"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSpotTally(drill, customMisses)}
+                          className="btn-tactile bball-surface min-h-[44px] rounded-xl px-4 text-xs font-bold"
+                        >
+                          Log {log.targetMakes}/{log.targetMakes + customMisses} (
+                          {Math.round((log.targetMakes / (log.targetMakes + customMisses)) * 100)}%)
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+
               {/* Quick Undo + Optional Streak + Jump Selector */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <button
@@ -1232,13 +1462,22 @@ export function WorkoutsView({
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-[calc(var(--mobile-savebar-bottom)+4.5rem)] lg:bottom-24 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border px-5 py-2.5 text-center text-xs font-bold shadow-2xl ${
+          className={`fixed bottom-[calc(var(--mobile-savebar-bottom)+4.5rem)] lg:bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-2xl border px-4 py-2 text-xs font-bold shadow-2xl ${
             saveFeedback.type === 'ok'
               ? 'border-[var(--make-border)] bg-[var(--toast-ok-bg)] text-[var(--make-text)]'
               : 'border-[var(--miss-border)] bg-[var(--toast-err-bg)] text-[var(--miss-text)]'
           }`}
         >
-          {saveFeedback.msg}
+          <span>{saveFeedback.msg}</span>
+          {saveFeedback.type === 'ok' && lastTallyUndo && (
+            <button
+              type="button"
+              onClick={handleUndoLastTally}
+              className="btn-tactile min-h-[44px] shrink-0 rounded-full border border-white/25 bg-white/10 px-3.5 text-xs font-bold text-white hover:bg-white/20"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
 

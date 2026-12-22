@@ -756,6 +756,18 @@ function csvCell(val: string | number): string {
 }
 
 /** Build an Excel / Google Sheets compatible CSV of all saved workouts. */
+export function applySpotTally(
+  cur: DrillLog,
+  misses: number,
+  makesOnly: boolean,
+): DrillLog {
+  const safeMisses = Math.max(0, Math.floor(Number.isFinite(misses) ? misses : 0));
+  const makes = Math.max(cur.makes, cur.targetMakes);
+  return makesOnly
+    ? { ...cur, makes, attempts: null }
+    : { ...cur, makes, attempts: makes + safeMisses };
+}
+
 export function buildSessionsCSV(
   sessions: WorkoutSession[],
   templates: WorkoutTemplate[],

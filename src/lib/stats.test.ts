@@ -5,6 +5,7 @@ import {
   THREE_PT_150_TEMPLATE,
 } from '../data/defaultTemplate.ts';
 import {
+  applySpotTally,
   buildSessionsCSV,
   buildTextSummary,
   computeAllDirectionalSplit,
@@ -369,5 +370,37 @@ const pulled = await fetchGistState('tok_abc', 'gist-777', mockFetch);
 assert.equal(pulled?.sessions[0].id, 's1');
 await updateGistState('tok_abc', 'gist-777', newerSync, mockFetch);
 assert.equal(lastMethod, 'PATCH');
+
+// 22. End-of-spot tally helper (Hit Goal + Misses)
+const tallyStandard = applySpotTally(
+  { drillId: 'd1', makes: 0, attempts: 0, targetMakes: 10 },
+  3,
+  false,
+);
+assert.equal(tallyStandard.makes, 10);
+assert.equal(tallyStandard.attempts, 13);
+
+const tallyPerfect = applySpotTally(
+  { drillId: 'd1', makes: 0, attempts: 0, targetMakes: 10 },
+  0,
+  false,
+);
+assert.equal(tallyPerfect.makes, 10);
+assert.equal(tallyPerfect.attempts, 10);
+
+const tallyMakesOnly = applySpotTally(
+  { drillId: 'd1', makes: 2, attempts: null, targetMakes: 10 },
+  4,
+  true,
+);
+assert.equal(tallyMakesOnly.makes, 10);
+assert.equal(tallyMakesOnly.attempts, null);
+
+const tallyClamped = applySpotTally(
+  { drillId: 'd1', makes: 0, attempts: 0, targetMakes: 10 },
+  -5,
+  false,
+);
+assert.equal(tallyClamped.attempts, 10);
 
 console.log('All CourtLog stats, storage, multi-user & sync self-checks passed.');
