@@ -6,6 +6,9 @@
     font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    caret-color: var(--accent-primary);
+    scroll-padding-top: 84px;
+    scroll-padding-bottom: 184px;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -16,7 +19,12 @@
       rgba(255, 107, 43, 0.11),
       transparent 70%
     );
-    background-attachment: fixed;
+    background-repeat: no-repeat;
+  }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
   }
 
   h1,
@@ -42,6 +50,7 @@
 }
 
 .btn-tactile {
+  cursor: pointer;
   transition:
     transform var(--duration-tap) var(--ease-out-quart),
     background-color var(--duration-ui) ease-out,
@@ -51,30 +60,49 @@
   user-select: none;
 }
 
+.btn-tactile:disabled {
+  cursor: not-allowed;
+}
+
 .btn-tactile:active:not(:disabled) {
   transform: scale(0.96);
 }
 
 .progress-fill {
-  transition: width var(--duration-progress) var(--ease-out-quart);
-  will-change: width;
+  transform-origin: left center;
+  transition: transform var(--duration-progress) var(--ease-out-quart);
 }
 
-/* Composite leather pebbled basketball texture matching classic game-ball grain */
+@keyframes sheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.sheet-enter {
+  animation: sheetEnter var(--duration-ui) var(--ease-out-quart);
+}
+
+/* Composite leather pebbled basketball texture (WCAG AA >= 5.5:1 with #FFFFFF text) */
 .bball-surface {
-  background-color: #d45b17;
+  background-color: #a53805;
   background-image:
-    radial-gradient(circle at 2px 2px, rgba(120, 38, 4, 0.72) 1.35px, transparent 1.65px),
-    radial-gradient(circle at 5.5px 5.5px, rgba(120, 38, 4, 0.72) 1.35px, transparent 1.65px),
-    radial-gradient(circle at 1.4px 1.4px, rgba(255, 168, 96, 0.45) 0.85px, transparent 1.25px),
-    radial-gradient(circle at 4.9px 4.9px, rgba(255, 168, 96, 0.45) 0.85px, transparent 1.25px),
-    linear-gradient(180deg, #df641c 0%, #c84e10 55%, #b3420a 100%);
+    radial-gradient(circle at 2px 2px, rgba(84, 24, 2, 0.72) 1.35px, transparent 1.65px),
+    radial-gradient(circle at 5.5px 5.5px, rgba(84, 24, 2, 0.72) 1.35px, transparent 1.65px),
+    radial-gradient(circle at 1.4px 1.4px, rgba(255, 168, 96, 0.34) 0.85px, transparent 1.25px),
+    radial-gradient(circle at 4.9px 4.9px, rgba(255, 168, 96, 0.34) 0.85px, transparent 1.25px),
+    linear-gradient(180deg, #b84208 0%, #a53805 55%, #8f2f04 100%);
   background-size: 7px 7px, 7px 7px, 7px 7px, 7px 7px, 100% 100%;
   box-shadow:
-    inset 0 1px 0 rgba(255, 198, 148, 0.32),
-    inset 0 -1px 2px rgba(32, 8, 0, 0.55);
-  color: #fff9f5;
-  text-shadow: 0 1px 2px rgba(24, 6, 0, 0.55);
+    inset 0 1px 0 rgba(255, 198, 148, 0.28),
+    inset 0 -1px 2px rgba(24, 6, 0, 0.6);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(20, 5, 0, 0.65);
 }
 
 .bball-surface:hover:not(:disabled) {
@@ -86,12 +114,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  html {
+    scroll-behavior: auto;
+  }
+
+  .btn-tactile:active:not(:disabled) {
+    transform: none;
+  }
+
+  .progress-fill {
+    transition: none;
+  }
+
+  .sheet-enter,
+  .animate-pulse {
+    animation: none !important;
   }
 }
