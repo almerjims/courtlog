@@ -220,6 +220,8 @@ s3pt.drills[threeSpot.id] = { drillId: threeSpot.id, makes: 20, attempts: 25, ta
 const zones = computeCourtZoneStats([s1, s3pt], [DEFAULT_TEMPLATE, THREE_PT_150_TEMPLATE]);
 assert.equal(zones['3pt-left-corner'].makes, 30); // 10 from 200-Make + 20 from 150-Make 3PT
 assert.equal(zones['3pt-right-corner'].makes, 10);
+assert.equal(zones.freethrow.makes, 5);
+assert.equal(zones.paint.makes, 25);
 const allRank = computeAllDrillRankings([s1, s3pt], [DEFAULT_TEMPLATE, THREE_PT_150_TEMPLATE]);
 assert.ok(allRank.hottest.length === 3);
 const allSplit = computeAllDirectionalSplit([s1, s3pt], [DEFAULT_TEMPLATE, THREE_PT_150_TEMPLATE]);

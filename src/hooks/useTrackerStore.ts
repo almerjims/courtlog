@@ -27,7 +27,7 @@ import {
   saveWeeklyGoal,
 } from '../lib/storage.ts';
 import type { SyncedProfileState } from '../lib/sync.ts';
-import { detectNewPRs, todayISO } from '../lib/stats.ts';
+import { detectNewPRs, findPreviousSession, todayISO } from '../lib/stats.ts';
 import type {
   DrillLog,
   MoodTag,
@@ -361,7 +361,14 @@ export function useTrackerStore() {
     setDraft(createEmptyDraft(activeTemplate, todayISO()));
   }, [activeTemplate]);
 
-  const saveCurrentSession = useCallback((): { ok: boolean; error?: string; newPRs?: string[] } => {
+  const saveCurrentSession = useCallback((): {
+    ok: boolean;
+    error?: string;
+    newPRs?: string[];
+    savedSession?: WorkoutSession;
+    previousSession?: WorkoutSession | null;
+    wasEdit?: boolean;
+  } => {
     const skipped = new Set(draft.skippedDrillIds ?? []);
     const activeLogs = Object.entries(draft.drills)
       .filter(([id]) => !skipped.has(id))
@@ -395,6 +402,7 @@ export function useTrackerStore() {
       durationSeconds = Math.max(1, Math.round(finalMs / 1000));
     }
 
+    const wasEdit = editingSessionId !== null;
     const sessionToSave: WorkoutSession = {
       ...draft,
       id: editingSessionId ?? `sess-${now}`,
@@ -407,6 +415,11 @@ export function useTrackerStore() {
     };
 
     const existingWithoutCurrent = sessions.filter((s) => s.id !== sessionToSave.id);
+    const previousSession = findPreviousSession(
+      existingWithoutCurrent,
+      sessionToSave.date,
+      sessionToSave.id,
+    );
     const newPRs = detectNewPRs(sessionToSave, existingWithoutCurrent, templates);
 
     setSessions((prev) => {
@@ -420,7 +433,7 @@ export function useTrackerStore() {
     setTimer(IDLE_TIMER);
     setDraft(createEmptyDraft(activeTemplate, todayISO()));
     bumpSyncTimestamp(activeProfileId);
-    return { ok: true, newPRs };
+    return { ok: true, newPRs, savedSession: sessionToSave, previousSession, wasEdit };
   }, [
     draft,
     editingSessionId,

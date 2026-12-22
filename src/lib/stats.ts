@@ -583,9 +583,13 @@ export type CourtZoneKey =
   | '3pt-left-wing'
   | '3pt-top-of-key'
   | '3pt-right-wing'
-  | '3pt-right-corner';
+  | '3pt-right-corner'
+  | 'freethrow'
+  | 'paint';
 
-function classifyThreePointZone(drill: TemplateDrill): CourtZoneKey | null {
+function classifyCourtZone(drill: TemplateDrill): CourtZoneKey | null {
+  if (drill.category === 'freethrow') return 'freethrow';
+  if (drill.category === 'warmup') return 'paint';
   if (drill.category !== 'three') return null;
   if (
     drill.id === '3pt-left-corner' ||
@@ -611,7 +615,7 @@ function classifyThreePointZone(drill: TemplateDrill): CourtZoneKey | null {
   return null;
 }
 
-/** Aggregate 5-spot 3PT zone stats across all templates & bonus drills. */
+/** Aggregate 5-spot 3PT + Free Throw + Paint/Finishing zone stats across all templates & bonus drills. */
 export function computeCourtZoneStats(
   sessions: WorkoutSession[],
   templates: WorkoutTemplate[],
@@ -622,6 +626,8 @@ export function computeCourtZoneStats(
     '3pt-top-of-key': { makes: 0, attempts: 0, pct: null },
     '3pt-right-wing': { makes: 0, attempts: 0, pct: null },
     '3pt-right-corner': { makes: 0, attempts: 0, pct: null },
+    freethrow: { makes: 0, attempts: 0, pct: null },
+    paint: { makes: 0, attempts: 0, pct: null },
   };
 
   for (const s of sessions) {
@@ -632,7 +638,7 @@ export function computeCourtZoneStats(
 
     for (const d of allDrills) {
       if (skipped.has(d.id)) continue;
-      const zone = classifyThreePointZone(d);
+      const zone = classifyCourtZone(d);
       if (!zone) continue;
       const log = s.drills[d.id];
       if (!log || log.attempts === null || log.attempts <= 0) continue;
