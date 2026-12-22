@@ -113,7 +113,7 @@ export function WorkoutsView({
   const [focusDrillId, setFocusDrillId] = useState<string | null>(null);
   const [wakeLocked, setWakeLocked] = useState(false);
   const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
-  const [tallyOpen, setTallyOpen] = useState(false);
+  const [focusInputMode, setFocusInputMode] = useState<'bench' | 'live'>('bench');
   const [customMissesOpen, setCustomMissesOpen] = useState(false);
   const [customMisses, setCustomMisses] = useState(11);
   const [lastTallyUndo, setLastTallyUndo] = useState<{
@@ -316,7 +316,6 @@ export function WorkoutsView({
   const currentFocusDrillId = activeDrills[focusIndex]?.drill.id ?? null;
 
   useEffect(() => {
-    setTallyOpen(false);
     setCustomMissesOpen(false);
     setCustomMisses(11);
   }, [currentFocusDrillId]);
@@ -347,7 +346,6 @@ export function WorkoutsView({
       onUpdateDrillLog(drill.id, (cur) => applySpotTally(cur, misses, draft.makesOnly));
       playTone([784, 1046]);
 
-      setTallyOpen(false);
       setCustomMissesOpen(false);
       setCustomMisses(11);
 
@@ -844,17 +842,17 @@ export function WorkoutsView({
                 </button>
               </div>
 
-              {/* Giant Courtside Scoreboard */}
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-5 text-center tabular">
+              {/* Compact Courtside Scoreboard */}
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-4 text-center tabular">
                 <div className="flex items-baseline justify-center gap-2">
-                  <span className="font-display text-7xl font-bold leading-none text-white">
+                  <span className="font-display text-6xl sm:text-7xl font-bold leading-none text-white">
                     {log.makes}
                   </span>
                   <span className="text-xl font-semibold text-[var(--text-muted)]">
                     / {log.targetMakes}
                   </span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm">
+                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-3 text-sm">
                   {!draft.makesOnly && (
                     <span className="font-bold text-[var(--accent-primary)]">
                       {log.makes}/{log.attempts ?? 0} ({formatPct(pct, 0)})
@@ -870,7 +868,7 @@ export function WorkoutsView({
                 </div>
 
                 <div
-                  className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]"
+                  className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]"
                   role="progressbar"
                   aria-valuenow={Math.round(ratio * 100)}
                   aria-valuemin={0}
@@ -888,7 +886,7 @@ export function WorkoutsView({
 
               {/* Goal Reached Celebration Banner */}
               {hitTarget && (
-                <div className="sheet-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--make-border)] bg-[var(--make-bg)] px-4 py-3">
+                <div className="sheet-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--make-border)] bg-[var(--make-bg)] px-4 py-2.5">
                   <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--make-text)]">
                     <Check className="h-4 w-4" aria-hidden="true" />
                     <span>Target reached!</span>
@@ -905,128 +903,99 @@ export function WorkoutsView({
                 </div>
               )}
 
-              {/* Giant Thumb-Zone 50/50 Tap Pads */}
-              <div className={`grid gap-3 ${draft.makesOnly ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {/* Focus Input Mode Toggle: Bench Tally (default 1-tap) vs Live Tap */}
+              <div
+                className="grid grid-cols-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
+                role="tablist"
+                aria-label="Shot logging mode"
+              >
                 <button
                   type="button"
-                  onClick={() => handleQuickShot(drill.id, 'make')}
-                  className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--make-solid-btn)] px-4 text-white shadow-lg"
+                  role="tab"
+                  aria-selected={focusInputMode === 'bench'}
+                  onClick={() => setFocusInputMode('bench')}
+                  className={`btn-tactile min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
+                    focusInputMode === 'bench'
+                      ? 'bg-white text-[var(--accent-on-primary)] shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-white'
+                  }`}
                 >
-                  <span className="font-display text-3xl font-bold uppercase tracking-wider">
-                    + Made
-                  </span>
-                  <span className="mt-0.5 text-xs font-semibold text-white/80 hidden sm:inline">
-                    Press M
-                  </span>
+                  Bench Tally (Misses)
                 </button>
-
-                {!draft.makesOnly && (
-                  <button
-                    type="button"
-                    onClick={() => handleQuickShot(drill.id, 'miss')}
-                    className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--miss-solid-btn)] px-4 text-white shadow-lg"
-                  >
-                    <span className="font-display text-3xl font-bold uppercase tracking-wider">
-                      + Miss
-                    </span>
-                    <span className="mt-0.5 text-xs font-semibold text-white/80 hidden sm:inline">
-                      Press X
-                    </span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={focusInputMode === 'live'}
+                  onClick={() => setFocusInputMode('live')}
+                  className={`btn-tactile min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
+                    focusInputMode === 'live'
+                      ? 'bg-white text-[var(--accent-on-primary)] shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  Live Tap (+Made / +Miss)
+                </button>
               </div>
 
-              {/* End-of-Spot Tally (Phone on Bench: shooter hits goal, rebounder counts misses) */}
-              {!hitTarget &&
-                (draft.makesOnly ? (
+              {focusInputMode === 'bench' ? (
+                /* Primary 1-Tap End-of-Spot Tally (Phone on Bench) */
+                draft.makesOnly ? (
                   <button
                     type="button"
                     onClick={() => handleSpotTally(drill, 0)}
-                    className="btn-tactile flex w-full min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 py-2.5 text-left hover:border-[var(--accent-primary)]"
+                    className="btn-tactile bball-surface flex w-full min-h-[68px] items-center justify-center gap-2 rounded-3xl px-5 font-display text-2xl font-bold uppercase tracking-wider shadow-lg"
                   >
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        Hit Goal ({log.targetMakes}) → Next Spot
-                      </div>
-                      <div className="text-xs text-[var(--text-muted)]">
-                        Phone on bench? Tap once when you hit {log.targetMakes} makes
-                      </div>
-                    </div>
-                    <Check className="h-4 w-4 shrink-0 text-[var(--make-text)]" aria-hidden="true" />
-                  </button>
-                ) : !tallyOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTallyOpen(true);
-                      setCustomMissesOpen(false);
-                    }}
-                    className="btn-tactile flex w-full min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 py-2.5 text-left hover:border-[var(--accent-primary)]"
-                  >
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        Hit Goal ({log.targetMakes}) · Log Misses
-                      </div>
-                      <div className="text-xs text-[var(--text-muted)]">
-                        Phone on bench? Tap after hitting {log.targetMakes} makes
-                      </div>
-                    </div>
-                    <ChevronDown
-                      className="h-4 w-4 shrink-0 text-[var(--accent-primary)]"
-                      aria-hidden="true"
-                    />
+                    <Check className="h-6 w-6" aria-hidden="true" />
+                    <span>Hit Goal ({log.targetMakes}) → Next</span>
                   </button>
                 ) : (
-                  <div className="sheet-enter rounded-2xl border border-[var(--accent-primary)]/40 bg-[var(--bg-well)] p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-bold text-white">
-                          Hit {log.targetMakes} makes — how many misses?
-                        </div>
-                        <div className="text-xs text-[var(--text-muted)]">
-                          Tap the miss count to log &amp; jump to the next spot
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTallyOpen(false);
-                          setCustomMissesOpen(false);
-                        }}
-                        aria-label="Close miss tally"
-                        className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white"
-                      >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between gap-2 px-0.5">
+                      <span className="text-sm font-bold text-white">
+                        Hit {log.targetMakes} makes — tap misses
+                      </span>
+                      <span className="text-xs text-[var(--text-muted)]">
+                        Logs &amp; jumps to next
+                      </span>
                     </div>
 
                     <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 tabular">
-                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => handleSpotTally(drill, m)}
-                          aria-label={`${m} misses (${log.targetMakes} of ${log.targetMakes + m})`}
-                          className={`btn-tactile flex min-h-[52px] flex-col items-center justify-center rounded-xl border text-base font-bold ${
-                            m === 0
-                              ? 'border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)]'
-                              : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-white hover:border-[var(--accent-primary)]'
-                          }`}
-                        >
-                          <span>{m}</span>
-                          <span className="text-xs font-medium opacity-75">
-                            {Math.round((log.targetMakes / (log.targetMakes + m)) * 100)}%
-                          </span>
-                        </button>
-                      ))}
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((m) => {
+                        const loggedMisses =
+                          hitTarget && log.attempts !== null
+                            ? Math.max(0, log.attempts - log.makes)
+                            : null;
+                        const isSelected = loggedMisses === m;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => handleSpotTally(drill, m)}
+                            aria-label={`${m} misses (${log.targetMakes} of ${log.targetMakes + m})`}
+                            aria-pressed={isSelected}
+                            className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center rounded-2xl border text-lg font-bold ${
+                              isSelected
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-subtle)] text-[var(--accent-primary)]'
+                                : m === 0
+                                  ? 'border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)]'
+                                  : 'border-[var(--border-strong)] bg-[var(--bg-well)] text-white hover:border-[var(--accent-primary)]'
+                            }`}
+                          >
+                            <span>{m}</span>
+                            <span className="text-xs font-medium opacity-75">
+                              {Math.round((log.targetMakes / (log.targetMakes + m)) * 100)}%
+                            </span>
+                          </button>
+                        );
+                      })}
                       <button
                         type="button"
                         onClick={() => setCustomMissesOpen((v) => !v)}
                         aria-expanded={customMissesOpen}
-                        className={`btn-tactile flex min-h-[52px] items-center justify-center rounded-xl border text-sm font-bold ${
+                        className={`btn-tactile flex min-h-[54px] items-center justify-center rounded-2xl border text-sm font-bold ${
                           customMissesOpen
                             ? 'border-[var(--accent-primary)] bg-[var(--accent-subtle)] text-[var(--accent-primary)]'
-                            : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
                         }`}
                       >
                         11+
@@ -1034,7 +1003,7 @@ export function WorkoutsView({
                     </div>
 
                     {customMissesOpen && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 tabular">
+                      <div className="sheet-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3 tabular">
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -1067,7 +1036,39 @@ export function WorkoutsView({
                       </div>
                     )}
                   </div>
-                ))}
+                )
+              ) : (
+                /* Optional Live Shot-by-Shot Tap Pads */
+                <div className={`grid gap-3 ${draft.makesOnly ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickShot(drill.id, 'make')}
+                    className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--make-solid-btn)] px-4 text-white shadow-lg"
+                  >
+                    <span className="font-display text-3xl font-bold uppercase tracking-wider">
+                      + Made
+                    </span>
+                    <span className="mt-0.5 text-xs font-semibold text-white/80 hidden sm:inline">
+                      Press M
+                    </span>
+                  </button>
+
+                  {!draft.makesOnly && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickShot(drill.id, 'miss')}
+                      className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--miss-solid-btn)] px-4 text-white shadow-lg"
+                    >
+                      <span className="font-display text-3xl font-bold uppercase tracking-wider">
+                        + Miss
+                      </span>
+                      <span className="mt-0.5 text-xs font-semibold text-white/80 hidden sm:inline">
+                        Press X
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Quick Undo + Optional Streak + Jump Selector */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
