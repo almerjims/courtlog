@@ -3,6 +3,7 @@ import {
   Calendar,
   ChevronRight,
   Clock,
+  Cloud,
   Flame,
   Pause,
   Play,
@@ -44,10 +45,18 @@ interface LoggerViewProps {
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onSwitchTemplate: (templateId: string) => void;
   onResetDraft: () => void;
-  onSaveSession: () => { ok: boolean; error?: string; newPRs?: string[] };
+  onSaveSession: () => {
+    ok: boolean;
+    error?: string;
+    newPRs?: string[];
+    savedSession?: WorkoutSession;
+    previousSession?: WorkoutSession | null;
+    wasEdit?: boolean;
+  };
   onOpenWorkouts: (pickFirst?: boolean) => void;
   onOpenHistory: () => void;
   onPickRoutine: (templateId: string) => void;
+  onOpenSync: () => void;
 }
 
 function getGoalMessage(pct: number, makes: number): string {
@@ -78,6 +87,7 @@ export function LoggerView({
   onOpenWorkouts,
   onOpenHistory,
   onPickRoutine,
+  onOpenSync,
 }: LoggerViewProps) {
   const elapsedSeconds = useElapsedSeconds(timer);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
@@ -161,9 +171,9 @@ export function LoggerView({
   };
 
   return (
-    <div className="space-y-5 pb-36 lg:pb-16">
-      {/* Minimalist Today Overview Card */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
+    <div className="space-y-6 pb-36 lg:pb-16">
+      {/* Editorial Open-Canvas Today Hero (breaks stacked-card monotony) */}
+      <section className="px-1 pt-1 pb-5 border-b border-[var(--border-subtle)]">
         <h2 className="sr-only">Today&apos;s Shooting Overview</h2>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
@@ -431,69 +441,29 @@ export function LoggerView({
         </div>
       </section>
 
-      {/* Active Workout Breakdown OR All Routines (never locked to one routine) */}
-      {timer.status !== 'idle' ||
-      editingSessionId !== null ||
-      summary.grandTotal.makes > 0 ||
-      summary.grandTotal.attempts > 0 ? (
-        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex items-center justify-between mb-3">
+      {/* First-Run Focused Welcome Card (collapses 3 empty cards when sessions.length === 0) */}
+      {sessions.length === 0 && !hasActiveProgress ? (
+        <section className="rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-bold text-white">Workout Breakdown</h2>
-              <p className="text-xs text-[var(--text-muted)]">{activeTemplate.name}</p>
+              <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
+                Ready for Your First Session
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                Pick a starter routine below to begin logging shots — or link your PC and phone first.
+              </p>
             </div>
             <button
               type="button"
-              onClick={() => onOpenWorkouts(false)}
-              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+              onClick={onOpenSync}
+              className="btn-tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
             >
-              Continue →
+              <Cloud className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>Sync PC &amp; Phone</span>
             </button>
           </div>
 
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {activeTemplate.blocks.map((block) => {
-              const bStat = summary.byBlock[block.id];
-              const done = bStat.targetMakes > 0 && bStat.makes >= bStat.targetMakes;
-              return (
-                <button
-                  key={block.id}
-                  type="button"
-                  onClick={() => onOpenWorkouts(false)}
-                  className="flex w-full items-center justify-between py-3 text-left text-sm hover:opacity-80 transition-opacity"
-                >
-                  <span className="font-medium text-[var(--text-secondary)]">{block.name}</span>
-                  <span
-                    className={`font-semibold tabular ${
-                      done ? 'text-[var(--make-text)]' : 'text-white'
-                    }`}
-                  >
-                    {bStat.makes}/{bStat.targetMakes}
-                    {!draft.makesOnly && bStat.attempts > 0 && (
-                      <span className="ml-2 text-xs text-[var(--text-muted)]">
-                        {formatPct(bStat.pct, 0)}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ) : (
-        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-white">Your Routines</h2>
-            <button
-              type="button"
-              onClick={() => onOpenWorkouts(true)}
-              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-            >
-              Choose →
-            </button>
-          </div>
-
-          <div className="divide-y divide-[var(--border-subtle)]">
+          <div className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4">
             {templates.map((tpl) => {
               const goal = tpl.blocks.reduce(
                 (sum, b) => sum + b.drills.reduce((ds, d) => ds + d.targetMakes, 0),
@@ -504,7 +474,7 @@ export function LoggerView({
                   key={tpl.id}
                   type="button"
                   onClick={() => onPickRoutine(tpl.id)}
-                  className="flex w-full items-center justify-between gap-2 py-3 text-left hover:opacity-80 transition-opacity"
+                  className="btn-tactile flex w-full min-h-[54px] items-center justify-between gap-2 py-3 text-left hover:opacity-85"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-white truncate">{tpl.name}</div>
@@ -512,237 +482,311 @@ export function LoggerView({
                       {tpl.blocks.length} sections · {goal} makes goal
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
                 </button>
               );
             })}
           </div>
         </section>
-      )}
-
-      {/* 1. Streak & 7-Day Momentum Strip */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-4 tabular">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]">
-                <Flame className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div>
-                <div className="font-display text-2xl font-bold leading-none text-white">
-                  {streaks.current}d
+      ) : (
+        <>
+          {/* Active Workout Breakdown OR All Routines */}
+          {timer.status !== 'idle' ||
+          editingSessionId !== null ||
+          summary.grandTotal.makes > 0 ||
+          summary.grandTotal.attempts > 0 ? (
+            <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h2 className="text-sm font-bold text-white">Workout Breakdown</h2>
+                  <p className="text-xs text-[var(--text-muted)]">{activeTemplate.name}</p>
                 </div>
-                <div className="text-xs text-[var(--text-muted)]">Day streak</div>
-              </div>
-            </div>
-
-            <div className="h-8 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
-
-            <div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="font-display text-2xl font-bold leading-none text-white">
-                  {streaks.weeklyMakes.toLocaleString()}
-                </span>
-                {editingWeeklyGoal ? (
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={10}
-                    step={50}
-                    autoFocus
-                    defaultValue={weeklyGoal}
-                    onBlur={(e) => {
-                      updateWeeklyGoal(parseInt(e.target.value, 10));
-                      setEditingWeeklyGoal(false);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        updateWeeklyGoal(parseInt((e.target as HTMLInputElement).value, 10));
-                        setEditingWeeklyGoal(false);
-                      }
-                    }}
-                    aria-label="Weekly make goal"
-                    className="w-20 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2 py-1 text-base sm:text-xs font-bold text-white"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setEditingWeeklyGoal(true)}
-                    title="Tap to change your weekly make goal"
-                    className="btn-tactile min-h-[36px] rounded-lg px-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-white"
-                  >
-                    / {weeklyGoal.toLocaleString()}
-                  </button>
-                )}
-              </div>
-              <div className="text-xs text-[var(--text-muted)]">
-                Weekly goal ({Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}%)
-              </div>
-            </div>
-          </div>
-
-          {/* 7-Day Check-In Dots */}
-          <div className="flex items-center gap-1.5" aria-label="Last 7 days activity">
-            {weekDots.map((dot) => (
-              <div key={dot.iso} className="flex flex-col items-center gap-1">
-                <span
-                  title={`${dot.iso}: ${dot.active ? 'Practiced' : 'Rest day'}`}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
-                    dot.active
-                      ? 'bball-surface'
-                      : dot.isToday
-                        ? 'border border-[var(--accent-primary)]/60 bg-[var(--bg-well)] text-white'
-                        : 'border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)]'
-                  }`}
-                >
-                  {dot.letter}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Weekly Goal Progress Bar */}
-        <div
-          className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
-          role="progressbar"
-          aria-valuenow={Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Weekly shooting goal progress"
-        >
-          <div
-            className="progress-fill h-full w-full rounded-full bball-surface"
-            style={{ transform: `scaleX(${Math.min(1, streaks.weeklyMakes / weeklyGoal)})` }}
-          />
-        </div>
-      </section>
-
-      {/* 2. Today's Focus Card (Coldest Recent Drill) */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[var(--miss-border)] bg-[var(--miss-bg)] text-[var(--miss-text)]">
-              <Target className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Today&apos;s Focus
-              </h2>
-              {focusDrill ? (
-                <>
-                  <div className="mt-0.5 text-base font-bold text-white truncate">
-                    {focusDrill.name}
-                  </div>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
-                    Your coldest recent spot at{' '}
-                    <strong className="text-[var(--miss-text)]">
-                      {Math.round(focusDrill.pct)}%
-                    </strong>{' '}
-                    ({focusDrill.makes}/{focusDrill.attempts}) — lock this one in today.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="mt-0.5 text-base font-bold text-white">
-                    Log a tracked workout to unlock your focus spot
-                  </div>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    We&apos;ll automatically highlight your lowest-percentage drill here.
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Recent Activity Feed (Strava Style) */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-white">
-            Recent Activity
-          </h2>
-          {sessions.length > 0 && (
-            <button
-              type="button"
-              onClick={onOpenHistory}
-              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-            >
-              See all →
-            </button>
-          )}
-        </div>
-
-        {recentFeed.length === 0 ? (
-          <p className="text-xs text-[var(--text-muted)]">
-            No workouts yet—start your first session above and your recent activity feed will appear here.
-          </p>
-        ) : (
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {recentFeed.map((sess) => {
-              const tpl = templates.find((t) => t.id === sess.templateId) ?? templates[0];
-              const sum = computeSessionSummary(sess, tpl);
-              const prev = findPreviousSession(sessions, sess.date, sess.id);
-              const prevTpl = prev
-                ? (templates.find((t) => t.id === prev.templateId) ?? templates[0])
-                : null;
-              const prevSum = prev && prevTpl ? computeSessionSummary(prev, prevTpl) : null;
-              const delta =
-                sum.grandTotal.pct !== null && prevSum?.grandTotal.pct != null
-                  ? sum.grandTotal.pct - prevSum.grandTotal.pct
-                  : null;
-
-              return (
                 <button
-                  key={sess.id}
                   type="button"
-                  onClick={onOpenHistory}
-                  className="flex w-full items-center justify-between gap-3 py-3 text-left hover:opacity-85 transition-opacity"
+                  onClick={() => onOpenWorkouts(false)}
+                  className="btn-tactile min-h-[36px] text-xs font-semibold text-[var(--accent-primary)] hover:underline"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white tabular">{sess.date}</span>
-                      <span className="truncate text-xs text-[var(--text-muted)]">
-                        {sess.templateName}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs text-[var(--text-secondary)] tabular">
-                      <span>
-                        <strong className="text-white">{sum.grandTotal.makes}</strong>
-                        {!sess.makesOnly && `/${sum.grandTotal.attempts}`} shots
-                      </span>
-                      {sess.durationSeconds && sess.durationSeconds > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
-                          <Clock className="h-3 w-3 text-[var(--accent-primary)]" aria-hidden="true" />
-                          {formatDurationShort(sess.durationSeconds)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  Continue →
+                </button>
+              </div>
 
-                  <div className="flex flex-col items-end shrink-0 tabular">
-                    <span className="font-display text-2xl font-bold leading-none text-[var(--accent-primary)]">
-                      {sess.makesOnly
-                        ? `${sum.grandTotal.makes}`
-                        : formatPct(sum.grandTotal.pct, 0)}
-                    </span>
-                    {delta !== null && (
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {activeTemplate.blocks.map((block) => {
+                  const bStat = summary.byBlock[block.id];
+                  const done = bStat.targetMakes > 0 && bStat.makes >= bStat.targetMakes;
+                  return (
+                    <button
+                      key={block.id}
+                      type="button"
+                      onClick={() => onOpenWorkouts(false)}
+                      className="flex w-full items-center justify-between py-3 text-left text-sm hover:opacity-80 transition-opacity"
+                    >
+                      <span className="font-medium text-[var(--text-secondary)]">{block.name}</span>
                       <span
-                        className={`mt-0.5 text-xs font-bold ${
-                          delta >= 0 ? 'text-[var(--make-text)]' : 'text-[var(--miss-text)]'
+                        className={`font-semibold tabular ${
+                          done ? 'text-[var(--make-text)]' : 'text-white'
                         }`}
                       >
-                        {delta >= 0 ? '↑' : '↓'} {formatDelta(delta)}
+                        {bStat.makes}/{bStat.targetMakes}
+                        {!draft.makesOnly && bStat.attempts > 0 && (
+                          <span className="ml-2 text-xs text-[var(--text-muted)]">
+                            {formatPct(bStat.pct, 0)}
+                          </span>
+                        )}
                       </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-sm font-bold text-white">Your Routines</h2>
+                <button
+                  type="button"
+                  onClick={() => onOpenWorkouts(true)}
+                  className="btn-tactile min-h-[36px] text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+                >
+                  Choose →
+                </button>
+              </div>
+
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {templates.map((tpl) => {
+                  const goal = tpl.blocks.reduce(
+                    (sum, b) => sum + b.drills.reduce((ds, d) => ds + d.targetMakes, 0),
+                    0,
+                  );
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => onPickRoutine(tpl.id)}
+                      className="flex w-full items-center justify-between gap-2 py-3 text-left hover:opacity-80 transition-opacity"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white truncate">{tpl.name}</div>
+                        <div className="text-xs text-[var(--text-muted)] tabular">
+                          {tpl.blocks.length} sections · {goal} makes goal
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 1. Open-Canvas Streak & 7-Day Momentum Strip */}
+          <section className="px-1 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-4 tabular">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]">
+                    <Flame className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <div className="font-display text-2xl font-bold leading-none text-white">
+                      {streaks.current}d
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)]">Day streak</div>
+                  </div>
+                </div>
+
+                <div className="h-8 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
+
+                <div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-display text-2xl font-bold leading-none text-white">
+                      {streaks.weeklyMakes.toLocaleString()}
+                    </span>
+                    {editingWeeklyGoal ? (
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={10}
+                        step={50}
+                        autoFocus
+                        defaultValue={weeklyGoal}
+                        onBlur={(e) => {
+                          updateWeeklyGoal(parseInt(e.target.value, 10));
+                          setEditingWeeklyGoal(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            updateWeeklyGoal(parseInt((e.target as HTMLInputElement).value, 10));
+                            setEditingWeeklyGoal(false);
+                          }
+                        }}
+                        aria-label="Weekly make goal"
+                        className="w-20 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2 py-1 text-base sm:text-xs font-bold text-white"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEditingWeeklyGoal(true)}
+                        title="Tap to change your weekly make goal"
+                        className="btn-tactile min-h-[36px] rounded-lg px-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-white"
+                      >
+                        / {weeklyGoal.toLocaleString()}
+                      </button>
                     )}
                   </div>
+                  <div className="text-xs text-[var(--text-muted)]">
+                    Weekly goal ({Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}%)
+                  </div>
+                </div>
+              </div>
+
+              {/* 7-Day Check-In Dots */}
+              <div className="flex items-center gap-1.5" aria-label="Last 7 days activity">
+                {weekDots.map((dot) => (
+                  <div key={dot.iso} className="flex flex-col items-center gap-1">
+                    <span
+                      title={`${dot.iso}: ${dot.active ? 'Practiced' : 'Rest day'}`}
+                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+                        dot.active
+                          ? 'bball-surface'
+                          : dot.isToday
+                            ? 'border border-[var(--accent-primary)]/60 bg-[var(--bg-well)] text-white'
+                            : 'border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {dot.letter}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Weekly Goal Progress Bar */}
+            <div
+              className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
+              role="progressbar"
+              aria-valuenow={Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Weekly shooting goal progress"
+            >
+              <div
+                className="progress-fill h-full w-full rounded-full bball-surface"
+                style={{ transform: `scaleX(${Math.min(1, streaks.weeklyMakes / weeklyGoal)})` }}
+              />
+            </div>
+          </section>
+
+          {/* 2. Today's Focus Card (Coldest Recent Drill) */}
+          {focusDrill && (
+            <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[var(--miss-border)] bg-[var(--miss-bg)] text-[var(--miss-text)]">
+                    <Target className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Today&apos;s Focus
+                    </h2>
+                    <div className="mt-0.5 text-base font-bold text-white truncate">
+                      {focusDrill.name}
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
+                      Your coldest recent spot at{' '}
+                      <strong className="text-[var(--miss-text)]">
+                        {Math.round(focusDrill.pct)}%
+                      </strong>{' '}
+                      ({focusDrill.makes}/{focusDrill.attempts}) — lock this one in today.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 3. Recent Activity Feed */}
+          {recentFeed.length > 0 && (
+            <section className="px-1 pt-2 border-t border-[var(--border-subtle)]">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-white">
+                  Recent Activity
+                </h2>
+                <button
+                  type="button"
+                  onClick={onOpenHistory}
+                  className="btn-tactile min-h-[36px] text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+                >
+                  See all →
                 </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
+              </div>
+
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {recentFeed.map((sess) => {
+                  const tpl = templates.find((t) => t.id === sess.templateId) ?? templates[0];
+                  const sum = computeSessionSummary(sess, tpl);
+                  const prev = findPreviousSession(sessions, sess.date, sess.id);
+                  const prevTpl = prev
+                    ? (templates.find((t) => t.id === prev.templateId) ?? templates[0])
+                    : null;
+                  const prevSum = prev && prevTpl ? computeSessionSummary(prev, prevTpl) : null;
+                  const delta =
+                    sum.grandTotal.pct !== null && prevSum?.grandTotal.pct != null
+                      ? sum.grandTotal.pct - prevSum.grandTotal.pct
+                      : null;
+
+                  return (
+                    <button
+                      key={sess.id}
+                      type="button"
+                      onClick={onOpenHistory}
+                      className="flex w-full items-center justify-between gap-3 py-3.5 text-left hover:opacity-85 transition-opacity"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-white tabular">{sess.date}</span>
+                          <span className="truncate text-xs text-[var(--text-muted)]">
+                            {sess.templateName}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs text-[var(--text-secondary)] tabular">
+                          <span>
+                            <strong className="text-white">{sum.grandTotal.makes}</strong>
+                            {!sess.makesOnly && `/${sum.grandTotal.attempts}`} shots
+                          </span>
+                          {sess.durationSeconds && sess.durationSeconds > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                              <Clock className="h-3 w-3 text-[var(--accent-primary)]" aria-hidden="true" />
+                              {formatDurationShort(sess.durationSeconds)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col items-end shrink-0 tabular">
+                        <span className="font-display text-2xl font-bold leading-none text-[var(--accent-primary)]">
+                          {sess.makesOnly
+                            ? `${sum.grandTotal.makes}`
+                            : formatPct(sum.grandTotal.pct, 0)}
+                        </span>
+                        {delta !== null && (
+                          <span
+                            className={`mt-0.5 text-xs font-bold ${
+                              delta >= 0 ? 'text-[var(--make-text)]' : 'text-[var(--miss-text)]'
+                            }`}
+                          >
+                            {delta >= 0 ? '↑' : '↓'} {formatDelta(delta)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </>
+      )}
 
       {saveFeedback && (
         <div

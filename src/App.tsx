@@ -2,12 +2,14 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { BarChart3, Calendar, Cloud, CloudOff, Home, Sliders, User } from 'lucide-react';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
 import { useGistSync } from './lib/sync.ts';
+import { computeStreaks } from './lib/stats.ts';
 import { LoggerView } from './components/LoggerView.tsx';
 import { WorkoutsView } from './components/WorkoutsView.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
 import { TemplatesView } from './components/TemplatesView.tsx';
 import { SyncDialog } from './components/SyncDialog.tsx';
-import type { NavTab } from './types.ts';
+import { WorkoutCompleteSheet } from './components/WorkoutCompleteSheet.tsx';
+import type { NavTab, WorkoutSession } from './types.ts';
 
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView.tsx').then((m) => ({ default: m.AnalyticsView })),
@@ -47,6 +49,16 @@ function buildHash(tab: NavTab, subTab: 'stats' | 'form'): string {
   return `#${NAV_ITEMS.find((n) => n.id === tab)?.hash ?? 'home'}`;
 }
 
+function formatRelativeSync(iso?: string): string {
+  if (!iso) return 'Not synced yet';
+  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (!Number.isFinite(diffSec)) return 'Synced';
+  if (diffSec < 60) return 'Last synced just now';
+  if (diffSec < 3600) return `Last synced ${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `Last synced ${Math.floor(diffSec / 3600)}h ago`;
+  return `Last synced ${Math.floor(diffSec / 86400)}d ago`;
+}
+
 export default function App() {
   const initial = parseHashRoute();
   const [tab, setTab] = useState<NavTab>(initial.tab);
@@ -54,6 +66,11 @@ export default function App() {
   const [statsSubTab, setStatsSubTab] = useState<'stats' | 'form'>(initial.subTab);
   const [fromWorkout, setFromWorkout] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [completedWorkout, setCompletedWorkout] = useState<{
+    session: WorkoutSession;
+    previous: WorkoutSession | null;
+    newPRs: string[];
+  } | null>(null);
   const store = useTrackerStore();
   const sync = useGistSync(
     store.activeProfileId,
@@ -61,6 +78,18 @@ export default function App() {
     store.localTick,
     store.replaceFromRemote,
   );
+
+  const handleSaveSession = () => {
+    const res = store.saveCurrentSession();
+    if (res.ok && res.savedSession && !res.wasEdit) {
+      setCompletedWorkout({
+        session: res.savedSession,
+        previous: res.previousSession ?? null,
+        newPRs: res.newPRs ?? [],
+      });
+    }
+    return res;
+  };
 
   const hasActiveProgress =
     store.timer.status !== 'idle' ||
@@ -159,6 +188,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSyncOpen(true)}
+              title={
+                sync.config.enabled
+                  ? `${store.activeProfile.name} · ${formatRelativeSync(sync.config.lastSyncedAt)}`
+                  : `${store.activeProfile.name} · Local only (click to sync PC & phone)`
+              }
               aria-label={`Players and device sync (${store.activeProfile.name}, ${sync.status})`}
               className="btn-tactile flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-white hover:border-[var(--accent-primary)]"
             >
@@ -212,12 +246,13 @@ export default function App() {
             onMakesOnlyChange={store.setDraftMakesOnly}
             onSwitchTemplate={store.switchDraftTemplate}
             onResetDraft={store.resetDraft}
-            onSaveSession={store.saveCurrentSession}
+            onSaveSession={handleSaveSession}
             onOpenWorkouts={(pickFirst = false) => {
               setRoutinePicked(!pickFirst);
               setTab('workouts');
             }}
             onOpenHistory={() => setTab('history')}
+            onOpenSync={() => setSyncOpen(true)}
             onPickRoutine={(templateId) => {
               if (templateId !== store.activeTemplate.id) {
                 store.switchDraftTemplate(templateId);
@@ -266,7 +301,7 @@ export default function App() {
             onMakesOnlyChange={store.setDraftMakesOnly}
             onToggleMood={store.toggleMoodTag}
             onNotesChange={store.setDraftNotes}
-            onSaveSession={store.saveCurrentSession}
+            onSaveSession={handleSaveSession}
           />
         )}
 
@@ -350,6 +385,27 @@ export default function App() {
           onRenameProfile={store.renameProfile}
           onDeleteProfile={store.deleteProfile}
           onClose={() => setSyncOpen(false)}
+        />
+      )}
+
+      {completedWorkout && (
+        <WorkoutCompleteSheet
+          session={completedWorkout.session}
+          template={
+            store.templates.find((t) => t.id === completedWorkout.session.templateId) ??
+            store.activeTemplate
+          }
+          previous={completedWorkout.previous}
+          prevTemplate={
+            completedWorkout.previous
+              ? (store.templates.find((t) => t.id === completedWorkout.previous!.templateId) ??
+                store.templates[0] ??
+                null)
+              : null
+          }
+          newPRs={completedWorkout.newPRs}
+          streakDays={computeStreaks(store.sessions).current}
+          onClose={() => setCompletedWorkout(null)}
         />
       )}
 
