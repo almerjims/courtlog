@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Camera,
   Check,
@@ -25,6 +26,7 @@ import {
   scoreShootingMetrics,
   type CameraAngle,
   type FormAnalysisResult,
+  type FormMetric,
   type LiveSetAssessment,
   type LiveShotSample,
   type PhaseSnapshot,
@@ -33,20 +35,8 @@ import {
 } from '../lib/formAnalyzer.ts';
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import { formatClock, todayISO } from '../lib/stats.ts';
+import { loadFormChecks, saveFormChecks } from '../lib/storage.ts';
 import type { WorkoutTimerState } from '../types.ts';
-
-const FORM_CHECKS_KEY = 'courtlog_form_checks_v1';
-
-function loadSavedChecks(): SavedFormCheck[] {
-  try {
-    const raw = localStorage.getItem(FORM_CHECKS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 interface FormCheckViewProps {
   returnToWorkout?: () => void;
@@ -106,8 +96,9 @@ export function FormCheckView({
   const [compareTab, setCompareTab] = useState<'worst' | 'best'>('worst');
 
   // Saved history
-  const [savedChecks, setSavedChecks] = useState<SavedFormCheck[]>(() => loadSavedChecks());
+  const [savedChecks, setSavedChecks] = useState<SavedFormCheck[]>(() => loadFormChecks());
   const [savedToast, setSavedToast] = useState(false);
+  const [confirmDeleteCheckId, setConfirmDeleteCheckId] = useState<string | null>(null);
 
   const recordInputRef = useRef<HTMLInputElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
@@ -116,10 +107,30 @@ export function FormCheckView({
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const liveShotsRef = useRef<LiveShotSample[]>([]);
+  const flashTimerRef = useRef<number | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(FORM_CHECKS_KEY, JSON.stringify(savedChecks));
+    saveFormChecks(savedChecks);
   }, [savedChecks]);
+
+  useEffect(() => {
+    if (liveStatus === 'watching') {
+      document.body.dataset.liveCamera = 'true';
+    } else {
+      delete document.body.dataset.liveCamera;
+    }
+    return () => {
+      delete document.body.dataset.liveCamera;
+    };
+  }, [liveStatus]);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    };
+  }, []);
 
   const stopCameraTracks = useCallback(() => {
     if (rafRef.current !== null) {
@@ -208,7 +219,7 @@ export function FormCheckView({
       let minElbowRecent = 175;
       let dipHipX = 0.5;
       let flareAtSet = 0;
-      let peakSnapshotUrl: string | undefined;
+      let hasPeakFrame = false;
 
       const snapCanvas = document.createElement('canvas');
 
@@ -274,13 +285,13 @@ export function FormCheckView({
                     peakAboveHead = lm[LM.nose] ? wristY < lm[LM.nose].y : true;
                     peakHipX = hipX;
                     peakTorsoH = torsoH;
-                    peakSnapshotUrl = undefined;
+                    hasPeakFrame = false;
                   }
                 } else {
                   highFrames = 0;
                 }
               } else {
-                // Track peak release frame during upward extension
+                // Track peak release frame during upward extension (defer JPEG encode until rep finishes)
                 if (wristY <= peakWristY || elbow > peakExtDeg) {
                   if (wristY < peakWristY) {
                     peakWristY = wristY;
@@ -293,8 +304,10 @@ export function FormCheckView({
 
                   const sw = Math.min(360, w);
                   const sh = Math.round((h / w) * sw);
-                  snapCanvas.width = sw;
-                  snapCanvas.height = sh;
+                  if (snapCanvas.width !== sw || snapCanvas.height !== sh) {
+                    snapCanvas.width = sw;
+                    snapCanvas.height = sh;
+                  }
                   const sctx = snapCanvas.getContext('2d');
                   if (sctx) {
                     sctx.drawImage(vid, 0, 0, sw, sh);
@@ -302,7 +315,7 @@ export function FormCheckView({
                       joint: lm[eIdx],
                       deg: elbow,
                     });
-                    peakSnapshotUrl = snapCanvas.toDataURL('image/jpeg', 0.72);
+                    hasPeakFrame = true;
                   }
                 }
 
@@ -331,6 +344,10 @@ export function FormCheckView({
                     });
 
                     const shotNum = liveShotsRef.current.length + 1;
+                    // Encode JPEG once per completed shot instead of 20 FPS inside RAF
+                    const snapshotUrl = hasPeakFrame
+                      ? snapCanvas.toDataURL('image/jpeg', 0.72)
+                      : undefined;
                     const sample: LiveShotSample = {
                       shotNumber: shotNum,
                       timestampMs: Date.now(),
@@ -342,13 +359,26 @@ export function FormCheckView({
                       hipDriftPct,
                       elbowFlarePct: flareAtSet,
                       topIssue: shotScored.improvements[0]?.tip ?? null,
-                      snapshotUrl: peakSnapshotUrl,
+                      snapshotUrl,
                     };
 
-                    liveShotsRef.current = [...liveShotsRef.current, sample];
+                    // Retain snapshots only on the current best and worst shots to bound memory
+                    const nextShots = [...liveShotsRef.current, sample];
+                    let bestIdx = 0;
+                    let worstIdx = 0;
+                    for (let i = 1; i < nextShots.length; i++) {
+                      if (nextShots[i].score > nextShots[bestIdx].score) bestIdx = i;
+                      if (nextShots[i].score < nextShots[worstIdx].score) worstIdx = i;
+                    }
+                    liveShotsRef.current = nextShots.map((item, idx) =>
+                      idx === bestIdx || idx === worstIdx
+                        ? item
+                        : { ...item, snapshotUrl: undefined },
+                    );
                     setLiveShotCount(shotNum);
                     setLastShotFlash(`Shot #${shotNum} · ${shotScored.score}/100`);
-                    setTimeout(() => setLastShotFlash(null), 1600);
+                    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+                    flashTimerRef.current = window.setTimeout(() => setLastShotFlash(null), 1600);
 
                     // Hands-free short audio cue after each rep
                     const firstFix = shotScored.metrics.find((m) => m.status !== 'good');
@@ -450,7 +480,8 @@ export function FormCheckView({
     };
     setSavedChecks((prev) => [entry, ...prev].slice(0, 30));
     setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 2400);
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(() => setSavedToast(false), 2400);
   };
 
   const currentSnapshot =
@@ -481,19 +512,19 @@ export function FormCheckView({
             <button
               type="button"
               onClick={timer.status === 'running' ? onPauseTimer : onResumeTimer}
-              className="btn-tactile inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-1.5 text-xs font-bold text-white tabular"
+              className="btn-tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-white tabular"
             >
               <span
                 className={`h-2 w-2 rounded-full ${
                   timer.status === 'running'
                     ? 'bg-[var(--make-solid)] animate-pulse'
-                    : 'bg-[#F59E0B]'
+                    : 'bg-[var(--warn-solid)]'
                 }`}
                 aria-hidden="true"
               />
               <span>{formatClock(elapsedSeconds)}</span>
               {timer.status === 'running' ? (
-                <Pause className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
+                <Pause className="h-3.5 w-3.5 text-[var(--warn-solid)]" aria-hidden="true" />
               ) : (
                 <Play className="h-3.5 w-3.5 text-[var(--make-text)] fill-current" aria-hidden="true" />
               )}
@@ -523,16 +554,16 @@ export function FormCheckView({
                 onClick={() => setVoiceCoach((v) => !v)}
                 aria-pressed={voiceCoach}
                 title="Toggle hands-free voice cues"
-                className={`btn-tactile flex items-center gap-1.5 rounded-full border px-3 min-h-[38px] text-xs font-bold ${
+                className={`btn-tactile flex items-center gap-1.5 rounded-full border px-3.5 min-h-[44px] text-xs font-bold ${
                   voiceCoach
                     ? 'border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)]'
                 }`}
               >
                 {voiceCoach ? (
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Volume2 className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                  <VolumeX className="h-4 w-4" aria-hidden="true" />
                 )}
                 <span>{voiceCoach ? 'Voice On' : 'Voice Off'}</span>
               </button>
@@ -544,40 +575,40 @@ export function FormCheckView({
               aria-label="Form check mode"
               className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
             >
-            <button
-              type="button"
-              onClick={() => {
-                setMode('live');
-                setError(null);
-              }}
-              aria-pressed={mode === 'live'}
-              className={`btn-tactile flex items-center gap-1.5 rounded-full px-3 min-h-[34px] text-xs font-bold ${
-                mode === 'live'
-                  ? 'bg-white text-[#0E0F13]'
-                  : 'text-[var(--text-muted)] hover:text-white'
-              }`}
-            >
-              <Video className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Live Set</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                stopCameraTracks();
-                setLiveStatus('idle');
-                setMode('upload');
-                setError(null);
-              }}
-              aria-pressed={mode === 'upload'}
-              className={`btn-tactile flex items-center gap-1.5 rounded-full px-3 min-h-[34px] text-xs font-bold ${
-                mode === 'upload'
-                  ? 'bg-white text-[#0E0F13]'
-                  : 'text-[var(--text-muted)] hover:text-white'
-              }`}
-            >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Clip</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('live');
+                  setError(null);
+                }}
+                aria-pressed={mode === 'live'}
+                className={`btn-tactile flex items-center gap-1.5 rounded-full px-3.5 min-h-[40px] text-xs font-bold ${
+                  mode === 'live'
+                    ? 'bg-white text-[var(--bg-canvas)]'
+                    : 'text-[var(--text-muted)] hover:text-white'
+                }`}
+              >
+                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Live Set</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopCameraTracks();
+                  setLiveStatus('idle');
+                  setMode('upload');
+                  setError(null);
+                }}
+                aria-pressed={mode === 'upload'}
+                className={`btn-tactile flex items-center gap-1.5 rounded-full px-3.5 min-h-[40px] text-xs font-bold ${
+                  mode === 'upload'
+                    ? 'bg-white text-[var(--bg-canvas)]'
+                    : 'text-[var(--text-muted)] hover:text-white'
+                }`}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Clip</span>
+              </button>
             </div>
           </div>
         </div>
@@ -585,7 +616,7 @@ export function FormCheckView({
         {/* Hand & Angle Controls (locked while camera is actively watching) */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div>
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Shooting Hand
             </span>
             <div className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1">
@@ -596,9 +627,9 @@ export function FormCheckView({
                   disabled={liveStatus !== 'idle'}
                   onClick={() => setHand(h)}
                   aria-pressed={hand === h}
-                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold capitalize disabled:opacity-60 ${
+                  className={`btn-tactile min-h-[40px] rounded-full text-xs font-bold capitalize disabled:opacity-60 ${
                     hand === h
-                      ? 'bg-white text-[#0E0F13]'
+                      ? 'bg-white text-[var(--bg-canvas)]'
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
@@ -609,7 +640,7 @@ export function FormCheckView({
           </div>
 
           <div>
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Camera Angle
             </span>
             <div className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1">
@@ -625,9 +656,9 @@ export function FormCheckView({
                   disabled={liveStatus !== 'idle'}
                   onClick={() => setAngle(a)}
                   aria-pressed={angle === a}
-                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold disabled:opacity-60 ${
+                  className={`btn-tactile min-h-[40px] rounded-full text-xs font-bold disabled:opacity-60 ${
                     angle === a
-                      ? 'bg-white text-[#0E0F13]'
+                      ? 'bg-white text-[var(--bg-canvas)]'
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
@@ -677,7 +708,11 @@ export function FormCheckView({
                   )}
 
                   {lastShotFlash && (
-                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--make-border)] bg-[#0F2417]/95 px-4 py-1.5 text-xs font-bold text-[var(--make-text)] shadow-xl">
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--make-border)] bg-[var(--toast-ok-bg)]/95 px-4 py-1.5 text-xs font-bold text-[var(--make-text)] shadow-xl"
+                    >
                       {lastShotFlash}
                     </div>
                   )}
@@ -785,8 +820,8 @@ export function FormCheckView({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
                   <div
-                    className="progress-fill bball-surface h-full rounded-full"
-                    style={{ width: `${progress}%` }}
+                    className="progress-fill bball-surface h-full w-full rounded-full"
+                    style={{ transform: `scaleX(${progress / 100})` }}
                   />
                 </div>
               </div>
@@ -795,7 +830,10 @@ export function FormCheckView({
         )}
 
         {error && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--miss-border)] bg-[var(--miss-bg)] p-3.5 text-xs font-medium text-[var(--miss-text)]">
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-2xl border border-[var(--miss-border)] bg-[var(--miss-bg)] p-3.5 text-xs font-medium text-[var(--miss-text)]"
+          >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
           </div>
@@ -891,9 +929,9 @@ export function FormCheckView({
                   type="button"
                   onClick={() => setCompareTab('worst')}
                   aria-pressed={compareTab === 'worst'}
-                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold ${
+                  className={`btn-tactile min-h-[40px] rounded-full text-xs font-bold ${
                     compareTab === 'worst'
-                      ? 'bg-white text-[#0E0F13]'
+                      ? 'bg-white text-[var(--bg-canvas)]'
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
@@ -903,9 +941,9 @@ export function FormCheckView({
                   type="button"
                   onClick={() => setCompareTab('best')}
                   aria-pressed={compareTab === 'best'}
-                  className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold ${
+                  className={`btn-tactile min-h-[40px] rounded-full text-xs font-bold ${
                     compareTab === 'best'
-                      ? 'bg-white text-[#0E0F13]'
+                      ? 'bg-white text-[var(--bg-canvas)]'
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
@@ -928,59 +966,8 @@ export function FormCheckView({
             </div>
           )}
 
-          {/* Average Metrics */}
-          {setReport.metrics.length > 0 && (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {setReport.metrics.map((m) => (
-                <div
-                  key={m.id}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
-                      Avg {m.label}
-                    </span>
-                    <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        m.status === 'good'
-                          ? 'bg-[var(--make-solid)]'
-                          : m.status === 'tweak'
-                            ? 'bg-[#F59E0B]'
-                            : 'bg-[var(--miss-solid)]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="mt-1 font-display text-2xl font-bold text-white tabular">
-                    {m.valueText}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">Ideal: {m.idealText}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Improvements & Drills */}
-          {setReport.improvements.length > 0 && (
-            <div className="space-y-2.5">
-              <h3 className="text-sm font-bold text-white">What to Fix Next Set</h3>
-              <div className="space-y-2">
-                {setReport.improvements.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm"
-                  >
-                    <p className="text-white font-medium">{item.tip}</p>
-                    {item.drill && (
-                      <p className="mt-1 text-xs font-semibold text-[var(--accent-primary)]">
-                        Drill: {item.drill}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <FormMetricsGrid metrics={setReport.metrics} labelPrefix="Avg " />
+          <FormImprovementsList title="What to Fix Next Set" improvements={setReport.improvements} />
         </section>
       )}
 
@@ -1012,7 +999,7 @@ export function FormCheckView({
                     clipResult.improvements[0]?.tip ?? 'Form looks clean across all checks!',
                 })
               }
-              className="btn-tactile flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
+              className="btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
             >
               {savedToast ? (
                 <>
@@ -1037,9 +1024,9 @@ export function FormCheckView({
                     type="button"
                     onClick={() => setActivePhase(snap.key)}
                     aria-pressed={activePhase === snap.key}
-                    className={`btn-tactile min-h-[36px] rounded-full text-xs font-bold ${
+                    className={`btn-tactile min-h-[40px] rounded-full text-xs font-bold ${
                       activePhase === snap.key
-                        ? 'bg-white text-[#0E0F13]'
+                        ? 'bg-white text-[var(--bg-canvas)]'
                         : 'text-[var(--text-muted)] hover:text-white'
                     }`}
                   >
@@ -1058,55 +1045,8 @@ export function FormCheckView({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {clipResult.metrics.map((m) => (
-              <div
-                key={m.id}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3"
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
-                    {m.label}
-                  </span>
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      m.status === 'good'
-                        ? 'bg-[var(--make-solid)]'
-                        : m.status === 'tweak'
-                          ? 'bg-[#F59E0B]'
-                          : 'bg-[var(--miss-solid)]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                </div>
-                <div className="mt-1 font-display text-2xl font-bold text-white tabular">
-                  {m.valueText}
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">Ideal: {m.idealText}</div>
-              </div>
-            ))}
-          </div>
-
-          {clipResult.improvements.length > 0 && (
-            <div className="space-y-2.5">
-              <h3 className="text-sm font-bold text-white">What to Improve</h3>
-              <div className="space-y-2">
-                {clipResult.improvements.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm"
-                  >
-                    <p className="text-white font-medium">{item.tip}</p>
-                    {item.drill && (
-                      <p className="mt-1 text-xs font-semibold text-[var(--accent-primary)]">
-                        Drill: {item.drill}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <FormMetricsGrid metrics={clipResult.metrics} />
+          <FormImprovementsList title="What to Improve" improvements={clipResult.improvements} />
 
           {clipResult.strengths.length > 0 && (
             <div className="space-y-2">
@@ -1152,22 +1092,112 @@ export function FormCheckView({
                   <span className="font-display text-2xl font-bold text-[var(--accent-primary)] tabular">
                     {check.score}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSavedChecks((prev) => prev.filter((item) => item.id !== check.id))
-                    }
-                    aria-label="Delete form check"
-                    className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--miss-text)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  {confirmDeleteCheckId === check.id ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSavedChecks((prev) => prev.filter((item) => item.id !== check.id));
+                        setConfirmDeleteCheckId(null);
+                      }}
+                      className="btn-tactile min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3 text-xs font-bold text-white"
+                    >
+                      Delete?
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteCheckId(check.id)}
+                      aria-label={`Delete form check from ${check.date}`}
+                      className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+function FormMetricsGrid({
+  metrics,
+  labelPrefix = '',
+}: {
+  metrics: FormMetric[];
+  labelPrefix?: string;
+}) {
+  if (metrics.length === 0) return null;
+  return (
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      {metrics.map((m) => (
+        <div
+          key={m.id}
+          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3"
+        >
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-xs font-semibold text-[var(--text-muted)] truncate">
+              {labelPrefix}
+              {m.label}
+            </span>
+            <span
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
+                m.status === 'good'
+                  ? 'bg-[var(--make-bg)] text-[var(--make-text)]'
+                  : m.status === 'tweak'
+                    ? 'bg-[var(--warn-bg)] text-[var(--warn-text)]'
+                    : 'bg-[var(--miss-bg)] text-[var(--miss-text)]'
+              }`}
+            >
+              {m.status === 'good' ? (
+                <Check className="h-3 w-3" aria-hidden="true" />
+              ) : m.status === 'tweak' ? (
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>{m.status === 'good' ? 'Good' : m.status === 'tweak' ? 'Tweak' : 'Fix'}</span>
+            </span>
+          </div>
+          <div className="mt-1 font-display text-2xl font-bold text-white tabular">
+            {m.valueText}
+          </div>
+          <div className="text-xs text-[var(--text-muted)]">Ideal: {m.idealText}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FormImprovementsList({
+  title,
+  improvements,
+}: {
+  title: string;
+  improvements: { tip: string; drill?: string }[];
+}) {
+  if (improvements.length === 0) return null;
+  return (
+    <div className="space-y-2.5">
+      <h3 className="text-sm font-bold text-white">{title}</h3>
+      <div className="space-y-2">
+        {improvements.map((item, idx) => (
+          <div
+            key={idx}
+            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 text-sm"
+          >
+            <p className="text-white font-medium">{item.tip}</p>
+            {item.drill && (
+              <p className="mt-1 text-xs font-semibold text-[var(--accent-primary)]">
+                Drill: {item.drill}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
