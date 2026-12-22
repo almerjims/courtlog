@@ -25,10 +25,13 @@ function pwaPrecache(): Plugin {
       walk(distDir);
 
       const sw = fs.readFileSync(swPath, 'utf8');
-      const patched = sw.replace(
-        /\/\*__PRECACHE_URLS__\*\/\s*\[[\s\S]*?\];/,
-        `${JSON.stringify(Array.from(urls), null, 2)};`,
-      );
+      const buildStamp = `courtlog-offline-${Date.now().toString(36)}`;
+      const patched = sw
+        .replace(/\/\*__CACHE_NAME__\*\/\s*'[^']*'/, `'${buildStamp}'`)
+        .replace(
+          /\/\*__PRECACHE_URLS__\*\/\s*\[[\s\S]*?\];/,
+          `${JSON.stringify(Array.from(urls), null, 2)};`,
+        );
       fs.writeFileSync(swPath, patched, 'utf8');
     },
   };

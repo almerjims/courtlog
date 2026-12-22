@@ -11,9 +11,11 @@ createRoot(document.getElementById('root')!).render(
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloaded) return;
+      // Never force-reload on first SW install or while live Form Check camera is running
+      if (!hadController || reloaded || document.body.dataset.liveCamera === 'true') return;
       reloaded = true;
       window.location.reload();
     });

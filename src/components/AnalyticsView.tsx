@@ -43,7 +43,6 @@ interface AnalyticsViewProps {
   onSubTabChange: (tab: 'stats' | 'form') => void;
   returnToWorkout?: () => void;
   timer?: WorkoutTimerState;
-  elapsedSeconds?: number;
   onPauseTimer?: () => void;
   onResumeTimer?: () => void;
 }
@@ -58,7 +57,6 @@ export function AnalyticsView({
   onSubTabChange,
   returnToWorkout,
   timer,
-  elapsedSeconds,
   onPauseTimer,
   onResumeTimer,
 }: AnalyticsViewProps) {
@@ -196,7 +194,6 @@ export function AnalyticsView({
         <FormCheckView
           returnToWorkout={returnToWorkout}
           timer={timer}
-          elapsedSeconds={elapsedSeconds}
           onPauseTimer={onPauseTimer}
           onResumeTimer={onResumeTimer}
         />

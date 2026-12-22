@@ -26,6 +26,7 @@ import {
   formatDelta,
   formatPct,
 } from '../lib/stats.ts';
+import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import {
   MOOD_TAGS,
   type DrillCategory,
@@ -45,7 +46,6 @@ interface WorkoutsViewProps {
   sessions: WorkoutSession[];
   editingSessionId: string | null;
   timer: WorkoutTimerState;
-  elapsedSeconds: number;
   showRoutinePicker: boolean;
   onChooseRoutine: (templateId: string, withTimer: boolean) => void;
   onBackToPicker: () => void;
@@ -71,7 +71,6 @@ export function WorkoutsView({
   sessions,
   editingSessionId,
   timer,
-  elapsedSeconds,
   showRoutinePicker,
   onChooseRoutine,
   onBackToPicker,
@@ -89,6 +88,7 @@ export function WorkoutsView({
   onNotesChange,
   onSaveSession,
 }: WorkoutsViewProps) {
+  const elapsedSeconds = useElapsedSeconds(timer);
   const [collapsedBlocks, setCollapsedBlocks] = useState<Record<string, boolean>>({});
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);

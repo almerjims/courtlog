@@ -9,9 +9,11 @@ import {
   loadTimer,
   parseBackupJSON,
   saveDraft,
+  saveFormChecks,
   saveSessions,
   saveTemplates,
   saveTimer,
+  saveWeeklyGoal,
 } from '../lib/storage.ts';
 import { detectNewPRs, todayISO } from '../lib/stats.ts';
 import type {
@@ -23,6 +25,25 @@ import type {
   WorkoutTimerState,
 } from '../types.ts';
 
+/** Leaf hook so only clock-displaying views re-render once per second while timer runs. */
+export function useElapsedSeconds(timer: WorkoutTimerState | undefined): number {
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!timer || timer.status !== 'running') return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [timer?.status]);
+
+  if (!timer) return 0;
+  return Math.floor(
+    (timer.accumulatedMs +
+      (timer.status === 'running' && timer.resumedAt ? Math.max(0, nowTick - timer.resumedAt) : 0)) /
+      1000,
+  );
+}
+
 export function useTrackerStore() {
   const [templates, setTemplates] = useState<WorkoutTemplate[]>(() => loadTemplates());
   const [sessions, setSessions] = useState<WorkoutSession[]>(() => loadSessions());
@@ -32,7 +53,6 @@ export function useTrackerStore() {
   });
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [timer, setTimer] = useState<WorkoutTimerState>(() => loadTimer());
-  const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   // Auto-save active draft on every change for zero data loss on refresh
   useEffect(() => {
@@ -43,22 +63,8 @@ export function useTrackerStore() {
     saveTimer(timer);
   }, [timer]);
 
-  useEffect(() => {
-    if (timer.status !== 'running') return;
-    setNowTick(Date.now());
-    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [timer.status]);
-
-  const elapsedSeconds = Math.floor(
-    (timer.accumulatedMs +
-      (timer.status === 'running' && timer.resumedAt ? Math.max(0, nowTick - timer.resumedAt) : 0)) /
-      1000,
-  );
-
   const startTimer = useCallback(() => {
     const now = Date.now();
-    setNowTick(now);
     setTimer({
       status: 'running',
       startedAt: now,
@@ -83,7 +89,6 @@ export function useTrackerStore() {
 
   const resumeTimer = useCallback(() => {
     const now = Date.now();
-    setNowTick(now);
     setTimer((prev) => {
       if (prev.status !== 'paused') return prev;
       return {
@@ -92,10 +97,6 @@ export function useTrackerStore() {
         resumedAt: now,
       };
     });
-  }, []);
-
-  const resetTimer = useCallback(() => {
-    setTimer(IDLE_TIMER);
   }, []);
 
   useEffect(() => {
@@ -150,44 +151,6 @@ export function useTrackerStore() {
       });
     },
     [],
-  );
-
-  const recordMake = useCallback(
-    (drillId: string) => {
-      updateDrillLog(drillId, (cur) => ({
-        ...cur,
-        makes: cur.makes + 1,
-        attempts: cur.attempts === null ? null : cur.attempts + 1,
-      }));
-    },
-    [updateDrillLog],
-  );
-
-  const recordMiss = useCallback(
-    (drillId: string) => {
-      updateDrillLog(drillId, (cur) => ({
-        ...cur,
-        attempts: cur.attempts === null ? cur.makes + 1 : cur.attempts + 1,
-      }));
-    },
-    [updateDrillLog],
-  );
-
-  const undoLastShot = useCallback(
-    (drillId: string, type: 'make' | 'miss') => {
-      updateDrillLog(drillId, (cur) => {
-        if (type === 'make') {
-          const makes = Math.max(0, cur.makes - 1);
-          const attempts =
-            cur.attempts === null ? null : Math.max(makes, cur.attempts - 1);
-          return { ...cur, makes, attempts };
-        }
-        const attempts =
-          cur.attempts === null ? null : Math.max(cur.makes, cur.attempts - 1);
-        return { ...cur, attempts };
-      });
-    },
-    [updateDrillLog],
   );
 
   const setDraftDate = useCallback((date: string) => {
@@ -258,6 +221,7 @@ export function useTrackerStore() {
       const target = templates.find((t) => t.id === templateId);
       if (!target) return;
       setEditingSessionId(null);
+      setTimer(IDLE_TIMER);
       setDraft(createEmptyDraft(target, draft.date));
     },
     [templates, draft.date],
@@ -270,17 +234,18 @@ export function useTrackerStore() {
   }, [activeTemplate]);
 
   const saveCurrentSession = useCallback((): { ok: boolean; error?: string; newPRs?: string[] } => {
-    const totalMakes = Object.values(draft.drills).reduce((s, d) => s + d.makes, 0);
-    const totalAttempts = Object.values(draft.drills).reduce(
-      (s, d) => s + (d.attempts ?? 0),
-      0,
-    );
+    const skipped = new Set(draft.skippedDrillIds ?? []);
+    const activeLogs = Object.entries(draft.drills)
+      .filter(([id]) => !skipped.has(id))
+      .map(([, log]) => log);
+    const totalMakes = activeLogs.reduce((s, d) => s + d.makes, 0);
+    const totalAttempts = activeLogs.reduce((s, d) => s + (d.attempts ?? 0), 0);
     if (totalMakes === 0 && totalAttempts === 0) {
       return { ok: false, error: 'Log at least one shot before saving.' };
     }
 
     // Final boundary validation before persisting
-    for (const log of Object.values(draft.drills)) {
+    for (const log of activeLogs) {
       if (!draft.makesOnly && log.attempts !== null && log.attempts < log.makes) {
         return {
           ok: false,
@@ -409,6 +374,8 @@ export function useTrackerStore() {
     const parsed = parseBackupJSON(rawJson);
     setTemplates(parsed.templates);
     setSessions(parsed.sessions);
+    if (parsed.formChecks) saveFormChecks(parsed.formChecks);
+    if (parsed.weeklyGoal) saveWeeklyGoal(parsed.weeklyGoal);
     return {
       templateCount: parsed.templates.length,
       sessionCount: parsed.sessions.length,
@@ -422,15 +389,10 @@ export function useTrackerStore() {
     activeTemplate,
     editingSessionId,
     timer,
-    elapsedSeconds,
     startTimer,
     pauseTimer,
     resumeTimer,
-    resetTimer,
     updateDrillLog,
-    recordMake,
-    recordMiss,
-    undoLastShot,
     setDraftDate,
     setDraftMakesOnly,
     toggleMoodTag,

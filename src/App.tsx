@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BarChart3, Calendar, Home, Sliders } from 'lucide-react';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
 import { LoggerView } from './components/LoggerView.tsx';
@@ -23,19 +23,33 @@ function RecordRingIcon({ className }: { className?: string }) {
 const NAV_ITEMS: {
   id: NavTab;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  hash: string;
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }[] = [
-  { id: 'logger', label: 'Home', icon: Home },
-  { id: 'history', label: 'History', icon: Calendar },
-  { id: 'workouts', label: 'Workout', icon: RecordRingIcon },
-  { id: 'analytics', label: 'Stats', icon: BarChart3 },
-  { id: 'templates', label: 'Settings', icon: Sliders },
+  { id: 'logger', label: 'Home', hash: 'home', icon: Home },
+  { id: 'history', label: 'History', hash: 'history', icon: Calendar },
+  { id: 'workouts', label: 'Workout', hash: 'workout', icon: RecordRingIcon },
+  { id: 'analytics', label: 'Stats', hash: 'stats', icon: BarChart3 },
+  { id: 'templates', label: 'Settings', hash: 'settings', icon: Sliders },
 ];
 
+function parseHashRoute(): { tab: NavTab; subTab: 'stats' | 'form' } {
+  const raw = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (raw === 'form') return { tab: 'analytics', subTab: 'form' };
+  const match = NAV_ITEMS.find((n) => n.hash === raw || n.id === raw);
+  return { tab: match ? match.id : 'logger', subTab: 'stats' };
+}
+
+function buildHash(tab: NavTab, subTab: 'stats' | 'form'): string {
+  if (tab === 'analytics' && subTab === 'form') return '#form';
+  return `#${NAV_ITEMS.find((n) => n.id === tab)?.hash ?? 'home'}`;
+}
+
 export default function App() {
-  const [tab, setTab] = useState<NavTab>('logger');
+  const initial = parseHashRoute();
+  const [tab, setTab] = useState<NavTab>(initial.tab);
   const [routinePicked, setRoutinePicked] = useState(false);
-  const [statsSubTab, setStatsSubTab] = useState<'stats' | 'form'>('stats');
+  const [statsSubTab, setStatsSubTab] = useState<'stats' | 'form'>(initial.subTab);
   const [fromWorkout, setFromWorkout] = useState(false);
   const store = useTrackerStore();
 
@@ -43,6 +57,29 @@ export default function App() {
     store.timer.status !== 'idle' ||
     store.editingSessionId !== null ||
     Object.values(store.draft.drills).some((d) => d.makes > 0 || (d.attempts ?? 0) > 0);
+
+  // Sync URL hash for deep links & hardware Back button navigation
+  useEffect(() => {
+    const nextHash = buildHash(tab, statsSubTab);
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
+  }, [tab, statsSubTab]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const route = parseHashRoute();
+      setTab(route.tab);
+      setStatsSubTab(route.subTab);
+      if (route.tab !== 'analytics') setFromWorkout(false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('popstate', onHashChange);
+    };
+  }, []);
 
   const handleSelectNav = (nextTab: NavTab) => {
     if (nextTab === 'workouts' && !hasActiveProgress) {
@@ -52,17 +89,28 @@ export default function App() {
       setFromWorkout(false);
     }
     setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   return (
-    <div className="min-h-screen text-[var(--text-primary)]">
+    <div className="min-h-dvh text-[var(--text-primary)]">
+      {/* Skip to main content for keyboard navigation */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-[var(--accent-primary)] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-[var(--accent-on-primary)]"
+      >
+        Skip to main content
+      </a>
+
       {/* Minimalist Top Header */}
-      <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[#0E0F13]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <img
               src="./logo.png"
               alt=""
+              width={40}
+              height={40}
               aria-hidden="true"
               className="h-10 w-10 rounded-xl object-cover ring-1 ring-white/10"
             />
@@ -74,7 +122,7 @@ export default function App() {
           {/* Desktop Liquid Glass Pill Navigation */}
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-1 rounded-full border border-white/15 bg-[#121318]/80 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl"
+            className="hidden lg:flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl"
           >
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
               const active = tab === id;
@@ -84,13 +132,13 @@ export default function App() {
                   type="button"
                   onClick={() => handleSelectNav(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`btn-tactile flex min-h-[38px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
+                  className={`btn-tactile flex min-h-[40px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
                     active
-                      ? 'bg-white/[0.14] text-[#FF6B2B] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      ? 'bg-white/[0.14] text-[var(--accent-nav)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
                       : 'text-white/85 hover:text-white'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4" aria-hidden={true} />
                   <span>{label}</span>
                 </button>
               );
@@ -105,7 +153,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-4xl px-4 pt-5 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 pt-5 sm:px-6 outline-none">
         {tab === 'logger' && (
           <LoggerView
             draft={store.draft}
@@ -113,12 +161,10 @@ export default function App() {
             templates={store.templates}
             sessions={store.sessions}
             editingSessionId={store.editingSessionId}
+            hasActiveProgress={hasActiveProgress}
             timer={store.timer}
-            elapsedSeconds={store.elapsedSeconds}
-            onStartTimer={store.startTimer}
             onPauseTimer={store.pauseTimer}
             onResumeTimer={store.resumeTimer}
-            onResetTimer={store.resetTimer}
             onDateChange={store.setDraftDate}
             onMakesOnlyChange={store.setDraftMakesOnly}
             onSwitchTemplate={store.switchDraftTemplate}
@@ -147,7 +193,6 @@ export default function App() {
             sessions={store.sessions}
             editingSessionId={store.editingSessionId}
             timer={store.timer}
-            elapsedSeconds={store.elapsedSeconds}
             showRoutinePicker={!routinePicked && !hasActiveProgress}
             onChooseRoutine={(templateId, withTimer) => {
               if (templateId !== store.activeTemplate.id) {
@@ -223,7 +268,6 @@ export default function App() {
                   : undefined
               }
               timer={store.timer}
-              elapsedSeconds={store.elapsedSeconds}
               onPauseTimer={store.pauseTimer}
               onResumeTimer={store.resumeTimer}
             />
@@ -246,28 +290,28 @@ export default function App() {
         )}
       </main>
 
-      {/* Strava-Style Floating Liquid Glass Bottom Pill Bar (lifted above bottom edge to stay clear of Netlify badge) */}
+      {/* Floating Liquid Glass Bottom Pill Bar */}
       <nav
         aria-label="Mobile navigation"
         className="fixed left-3 right-3 z-50 lg:hidden pointer-events-none"
-        style={{ bottom: 'max(1.75rem, calc(env(safe-area-inset-bottom) + 1rem))' }}
+        style={{ bottom: 'var(--mobile-nav-bottom)' }}
       >
-        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-full border border-white/15 bg-[#121318]/82 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
+        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const active = tab === id;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => setTab(id)}
+                onClick={() => handleSelectNav(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] font-semibold transition-colors ${
+                className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-full px-1 text-xs font-semibold transition-colors ${
                   active
-                    ? 'bg-white/[0.15] text-[#FF6B2B] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+                    ? 'bg-white/[0.15] text-[var(--accent-nav)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
                     : 'text-white/90 hover:text-white'
                 }`}
               >
-                <Icon className="h-[22px] w-[22px]" />
+                <Icon className="h-[22px] w-[22px]" aria-hidden={true} />
                 <span className="truncate leading-tight">{label}</span>
               </button>
             );

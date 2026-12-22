@@ -31,6 +31,7 @@ import {
   type SavedFormCheck,
   type ShootingHand,
 } from '../lib/formAnalyzer.ts';
+import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import { formatClock, todayISO } from '../lib/stats.ts';
 import type { WorkoutTimerState } from '../types.ts';
 
@@ -50,7 +51,6 @@ function loadSavedChecks(): SavedFormCheck[] {
 interface FormCheckViewProps {
   returnToWorkout?: () => void;
   timer?: WorkoutTimerState;
-  elapsedSeconds?: number;
   onPauseTimer?: () => void;
   onResumeTimer?: () => void;
 }
@@ -60,10 +60,10 @@ type CheckMode = 'live' | 'upload';
 export function FormCheckView({
   returnToWorkout,
   timer,
-  elapsedSeconds = 0,
   onPauseTimer,
   onResumeTimer,
 }: FormCheckViewProps) {
+  const elapsedSeconds = useElapsedSeconds(timer);
   const [mode, setMode] = useState<CheckMode>('live');
   const [hand, setHand] = useState<ShootingHand>('right');
   const [angle, setAngle] = useState<CameraAngle>('side');

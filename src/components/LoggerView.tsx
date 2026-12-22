@@ -25,6 +25,7 @@ import {
   formatTimeOfDay,
   todayISO,
 } from '../lib/stats.ts';
+import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import type { WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
 interface LoggerViewProps {
@@ -33,12 +34,10 @@ interface LoggerViewProps {
   templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
   editingSessionId: string | null;
+  hasActiveProgress: boolean;
   timer: WorkoutTimerState;
-  elapsedSeconds: number;
-  onStartTimer: () => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
-  onResetTimer: () => void;
   onDateChange: (date: string) => void;
   onMakesOnlyChange: (makesOnly: boolean) => void;
   onSwitchTemplate: (templateId: string) => void;
@@ -63,12 +62,10 @@ export function LoggerView({
   templates,
   sessions,
   editingSessionId,
+  hasActiveProgress,
   timer,
-  elapsedSeconds,
-  onStartTimer: _onStartTimer,
   onPauseTimer,
   onResumeTimer,
-  onResetTimer: _onResetTimer,
   onDateChange,
   onMakesOnlyChange,
   onSwitchTemplate,
@@ -78,6 +75,7 @@ export function LoggerView({
   onOpenHistory,
   onPickRoutine,
 }: LoggerViewProps) {
+  const elapsedSeconds = useElapsedSeconds(timer);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(
     null,
   );
@@ -181,7 +179,7 @@ export function LoggerView({
               />
             </label>
 
-            {templates.length > 1 && !editingSessionId && (
+            {templates.length > 1 && !editingSessionId && !hasActiveProgress && (
               <select
                 aria-label="Choose routine"
                 value={activeTemplate.id}
