@@ -70,6 +70,7 @@ export function AnalyticsView({
   const [range, setRange] = useState<RangeKey>('30d');
   const [routineFilter, setRoutineFilter] = useState<string>('all');
   const [selectedBlockId, setSelectedBlockId] = useState<string>('none');
+  const [selectedCourtZone, setSelectedCourtZone] = useState<string | null>(null);
   const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
   const [showDataTable, setShowDataTable] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() =>
@@ -354,47 +355,117 @@ export function AnalyticsView({
         </div>
       </section>
 
-      {/* Court Map + Left vs Right Side */}
+      {/* Interactive 9-Zone Court Map + Left vs Right Side */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <h2 className="text-base sm:text-lg font-bold text-white">Where You Shoot Best</h2>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            Green = Hot (55%+) · Orange = Solid (40–54%) · Red = Practice (&lt;40%)
-          </p>
-
-          <div className="mt-4 relative mx-auto w-full max-w-[440px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3">
-            <svg viewBox="0 0 360 236" className="w-full h-auto" role="img" aria-label="Basketball half-court shooting accuracy map">
-              <rect x="8" y="8" width="344" height="220" rx="12" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.5" />
-              <rect x="128" y="8" width="104" height="108" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
-              <circle cx="180" cy="116" r="34" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
-              <line x1="160" y1="24" x2="200" y2="24" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" />
-              <circle cx="180" cy="34" r="7" fill="none" stroke="var(--accent-primary)" strokeWidth="2.2" />
-              <path
-                d="M36 8 V74 C36 154 100 198 180 198 C260 198 324 154 324 74 V8"
-                fill="none"
-                stroke="rgba(255,255,255,0.16)"
-                strokeWidth="1.5"
-              />
-
-              <CourtNode x={96} y={96} label="Left Mid" pct={split.midLeft.pct} />
-              <CourtNode x={264} y={96} label="Right Mid" pct={split.midRight.pct} />
-
-              <CourtNode x={32} y={46} label="L Corner" pct={spotStats['3pt-left-corner'].pct} compact />
-              <CourtNode x={62} y={162} label="L Wing" pct={spotStats['3pt-left-wing'].pct} />
-              <CourtNode x={180} y={204} label="Top 3" pct={spotStats['3pt-top-of-key'].pct} />
-              <CourtNode x={298} y={162} label="R Wing" pct={spotStats['3pt-right-wing'].pct} />
-              <CourtNode x={328} y={46} label="R Corner" pct={spotStats['3pt-right-corner'].pct} compact />
-            </svg>
-            <ul className="sr-only">
-              <li>Left Mid-Range: {formatPct(split.midLeft.pct, 0)}</li>
-              <li>Right Mid-Range: {formatPct(split.midRight.pct, 0)}</li>
-              <li>Left Corner 3: {formatPct(spotStats['3pt-left-corner'].pct, 0)}</li>
-              <li>Left Wing 3: {formatPct(spotStats['3pt-left-wing'].pct, 0)}</li>
-              <li>Top of Key 3: {formatPct(spotStats['3pt-top-of-key'].pct, 0)}</li>
-              <li>Right Wing 3: {formatPct(spotStats['3pt-right-wing'].pct, 0)}</li>
-              <li>Right Corner 3: {formatPct(spotStats['3pt-right-corner'].pct, 0)}</li>
-            </ul>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-white">Where You Shoot Best</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                Tap any spot · Green = Hot (55%+) · Orange = Solid (40–54%) · Red = Practice (&lt;40%)
+              </p>
+            </div>
           </div>
+
+          {(() => {
+            const courtZones = [
+              { id: 'paint', x: 180, y: 62, label: 'Paint', fullLabel: 'Paint / Finishing', stat: spotStats.paint, compact: true },
+              { id: 'freethrow', x: 180, y: 118, label: 'FT Line', fullLabel: 'Free Throws', stat: spotStats.freethrow, compact: true },
+              { id: 'mid-left', x: 94, y: 98, label: 'Left Mid', fullLabel: 'Left Mid-Range', stat: split.midLeft, compact: false },
+              { id: 'mid-right', x: 266, y: 98, label: 'Right Mid', fullLabel: 'Right Mid-Range', stat: split.midRight, compact: false },
+              { id: '3pt-left-corner', x: 32, y: 46, label: 'L Corner', fullLabel: 'Left Corner 3', stat: spotStats['3pt-left-corner'], compact: true },
+              { id: '3pt-left-wing', x: 62, y: 162, label: 'L Wing', fullLabel: 'Left Wing 3', stat: spotStats['3pt-left-wing'], compact: false },
+              { id: '3pt-top-of-key', x: 180, y: 204, label: 'Top 3', fullLabel: 'Top of Key 3', stat: spotStats['3pt-top-of-key'], compact: false },
+              { id: '3pt-right-wing', x: 298, y: 162, label: 'R Wing', fullLabel: 'Right Wing 3', stat: spotStats['3pt-right-wing'], compact: false },
+              { id: '3pt-right-corner', x: 328, y: 46, label: 'R Corner', fullLabel: 'Right Corner 3', stat: spotStats['3pt-right-corner'], compact: true },
+            ];
+            const activeZone = courtZones.find((z) => z.id === selectedCourtZone) ?? null;
+
+            return (
+              <>
+                <div className="mt-4 relative mx-auto w-full max-w-[440px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3">
+                  <svg
+                    viewBox="0 0 360 236"
+                    className="w-full h-auto"
+                    role="img"
+                    aria-label="Interactive basketball half-court shooting accuracy map with 9 zones"
+                  >
+                    <rect x="8" y="8" width="344" height="220" rx="12" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.5" />
+                    <rect x="128" y="8" width="104" height="110" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+                    <circle cx="180" cy="118" r="34" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+                    <line x1="160" y1="22" x2="200" y2="22" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" />
+                    <circle cx="180" cy="31" r="6.5" fill="none" stroke="var(--accent-primary)" strokeWidth="2.2" />
+                    <path
+                      d="M36 8 V74 C36 154 100 198 180 198 C260 198 324 154 324 74 V8"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.16)"
+                      strokeWidth="1.5"
+                    />
+
+                    {courtZones.map((z) => (
+                      <CourtNode
+                        key={z.id}
+                        x={z.x}
+                        y={z.y}
+                        label={z.label}
+                        pct={z.stat.pct}
+                        compact={z.compact}
+                        selected={selectedCourtZone === z.id}
+                        onSelect={() =>
+                          setSelectedCourtZone((cur) => (cur === z.id ? null : z.id))
+                        }
+                      />
+                    ))}
+                  </svg>
+                  <ul className="sr-only">
+                    {courtZones.map((z) => (
+                      <li key={z.id}>
+                        {z.fullLabel}: {formatPct(z.stat.pct, 0)} ({z.stat.makes}/{z.stat.attempts})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {activeZone && (
+                  <div
+                    role="status"
+                    className="sheet-enter mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 py-3 text-xs tabular"
+                  >
+                    <div>
+                      <div className="font-bold text-white">{activeZone.fullLabel}</div>
+                      <div className="text-[var(--text-muted)]">
+                        {activeZone.stat.attempts > 0
+                          ? `${activeZone.stat.makes} made out of ${activeZone.stat.attempts} shots`
+                          : 'No tracked shots in this spot yet'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-2xl font-bold text-white">
+                        {formatPct(activeZone.stat.pct, 1)}
+                      </span>
+                      {activeZone.stat.pct !== null && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-bold ${
+                            activeZone.stat.pct >= 55
+                              ? 'bg-[var(--make-bg)] text-[var(--make-text)]'
+                              : activeZone.stat.pct >= 40
+                                ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                                : 'bg-[var(--miss-bg)] text-[var(--miss-text)]'
+                          }`}
+                        >
+                          {activeZone.stat.pct >= 55
+                            ? 'Hot'
+                            : activeZone.stat.pct >= 40
+                              ? 'Solid'
+                              : 'Practice'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </section>
 
         <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
@@ -771,12 +842,16 @@ function CourtNode({
   label,
   pct,
   compact = false,
+  selected = false,
+  onSelect,
 }: {
   x: number;
   y: number;
   label: string;
   pct: number | null;
   compact?: boolean;
+  selected?: boolean;
+  onSelect: () => void;
 }) {
   const fill =
     pct === null
@@ -786,20 +861,43 @@ function CourtNode({
         : pct >= 40
           ? 'rgba(255, 107, 43, 0.24)'
           : 'rgba(244, 63, 94, 0.24)';
-  const stroke =
-    pct === null
+  const stroke = selected
+    ? '#FFFFFF'
+    : pct === null
       ? 'rgba(255,255,255,0.18)'
       : pct >= 55
         ? 'var(--make-solid)'
         : pct >= 40
           ? 'var(--accent-primary)'
           : 'var(--miss-solid)';
-  const dash = pct === null ? undefined : pct >= 55 ? undefined : pct >= 40 ? '4 2' : '2 2';
+  const dash = selected
+    ? undefined
+    : pct === null
+      ? undefined
+      : pct >= 55
+        ? undefined
+        : pct >= 40
+          ? '4 2'
+          : '2 2';
   const tier = pct === null ? 'No data' : pct >= 55 ? 'Hot' : pct >= 40 ? 'Solid' : 'Practice';
   const w = compact ? 54 : 64;
   const h = 36;
   return (
-    <g transform={`translate(${x - w / 2}, ${y - h / 2})`}>
+    <g
+      transform={`translate(${x - w / 2}, ${y - h / 2})`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={`${label}: ${pct === null ? 'No shots' : `${Math.round(pct)}% (${tier})`}`}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      className="cursor-pointer outline-none"
+    >
       <title>
         {label}: {pct === null ? 'No shots' : `${Math.round(pct)}% (${tier})`}
       </title>
@@ -809,7 +907,7 @@ function CourtNode({
         rx="10"
         fill={fill}
         stroke={stroke}
-        strokeWidth="1.6"
+        strokeWidth={selected ? '2.4' : '1.6'}
         strokeDasharray={dash}
       />
       <text

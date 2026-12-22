@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   CloudOff,
   Copy,
+  ExternalLink,
   Plus,
   RefreshCw,
   Trash2,
@@ -62,6 +65,7 @@ export function SyncDialog({
   const [gistId, setGistId] = useState(sync.config.gistId);
   const [copied, setCopied] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   const [newPlayerName, setNewPlayerName] = useState('');
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -347,6 +351,37 @@ export function SyncDialog({
             <strong className="text-white">private</strong> GitHub Gist. Your token stays on this device only.
           </p>
 
+          {/* Collapsible 3-step inline setup guide */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowGuide((v) => !v)}
+              aria-expanded={showGuide}
+              className="btn-tactile inline-flex min-h-[36px] items-center gap-1.5 text-xs font-bold text-[var(--accent-primary)] hover:underline"
+            >
+              <span>How to link PC &amp; Phone (3 steps)</span>
+              {showGuide ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+            {showGuide && (
+              <ol className="sheet-enter mt-2 space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--text-secondary)] list-decimal list-inside">
+                <li>
+                  Tap <strong className="text-white">Generate GitHub Token</strong> below (pre-checked for{' '}
+                  <code className="font-mono text-white">gist</code> only) and copy the token.
+                </li>
+                <li>
+                  On <strong className="text-white">Device 1</strong> (start on your phone if you already have workouts there): paste the token, leave Gist ID blank, and tap <strong className="text-white">Create private Gist</strong>. Copy the Gist ID it creates.
+                </li>
+                <li>
+                  On <strong className="text-white">Device 2</strong> (your PC): paste the same token + Gist ID and tap <strong className="text-white">Link &amp; merge</strong>. Existing workouts on both devices are merged safely.
+                </li>
+              </ol>
+            )}
+          </div>
+
           {sync.error && (
             <div
               role="alert"
@@ -446,11 +481,26 @@ export function SyncDialog({
             </div>
           ) : (
             <form onSubmit={handleConnect} className="space-y-3">
-              <label className="block space-y-1">
-                <span className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  GitHub Personal Access Token (gist scope only)
-                </span>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <label
+                    htmlFor="gist-token-input"
+                    className="text-xs font-semibold text-[var(--text-secondary)]"
+                  >
+                    GitHub Personal Access Token (gist scope only)
+                  </label>
+                  <a
+                    href="https://github.com/settings/tokens/new?scopes=gist&description=CourtLog%20Sync"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-primary)] hover:underline"
+                  >
+                    <span>Generate GitHub Token</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </div>
                 <input
+                  id="gist-token-input"
                   type="password"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
@@ -463,7 +513,7 @@ export function SyncDialog({
                 <span className="block text-xs text-[var(--text-muted)]">
                   Stored locally for {activeProfile.name} only. Never uploaded to the Gist.
                 </span>
-              </label>
+              </div>
 
               <label className="block space-y-1">
                 <span className="block text-xs font-semibold text-[var(--text-secondary)]">
