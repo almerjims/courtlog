@@ -41,6 +41,14 @@ import {
   updateGistState,
   type SyncedProfileState,
 } from './sync.ts';
+import {
+  createDefaultHandleTemplate,
+  getSuggestedWorkoutKey,
+  getTierForMinutes,
+  getTierProgress,
+  getTotalActiveMinutes,
+  resolveDrillParams,
+} from './handleEngine.ts';
 
 // 1. Built-in routine target totals (200, 150, 70)
 const emptyDraft = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-10');
@@ -403,4 +411,55 @@ const tallyClamped = applySpotTally(
 );
 assert.equal(tallyClamped.attempts, 10);
 
-console.log('All CourtLog stats, storage, multi-user & sync self-checks passed.');
+// 23. Handle Sprint time-based progression engine & Auto vs Override resolution
+assert.equal(getTierForMinutes(0).level, 1);
+assert.equal(getTierForMinutes(124).level, 1);
+assert.equal(getTierForMinutes(125).level, 2);
+assert.equal(getTierForMinutes(249).level, 2);
+assert.equal(getTierForMinutes(250).level, 3);
+assert.equal(getTierForMinutes(374).level, 3);
+assert.equal(getTierForMinutes(375).level, 4);
+assert.equal(getTierForMinutes(999).level, 4);
+
+const prog142 = getTierProgress(142);
+assert.equal(prog142.tier.level, 2);
+assert.equal(prog142.minutesRemaining, 108);
+assert.equal(getTierProgress(400).nextTier, null);
+
+assert.equal(getSuggestedWorkoutKey([]), 'A');
+assert.equal(
+  getSuggestedWorkoutKey([
+    { id: 'h1', date: '2026-12-20', workoutKey: 'A', durationSeconds: 600, tierLevel: 1, completedBlocks: 2, createdAt: 100 },
+  ]),
+  'B',
+);
+assert.equal(
+  getTotalActiveMinutes([
+    { id: 'h1', date: '2026-12-20', workoutKey: 'A', durationSeconds: 900, tierLevel: 1, completedBlocks: 4, createdAt: 100 },
+    { id: 'h2', date: '2026-12-21', workoutKey: 'B', durationSeconds: 300, tierLevel: 1, completedBlocks: 1, createdAt: 200 },
+  ]),
+  20,
+);
+
+const defHandle = createDefaultHandleTemplate();
+assert.equal(defHandle.A.length, 4);
+assert.equal(defHandle.B.length, 4);
+
+const t1Block1 = resolveDrillParams(defHandle.A[0].drills[0], 1, getTierForMinutes(0));
+assert.equal(t1Block1.workSeconds, 45);
+assert.equal(t1Block1.restSeconds, 15);
+const t4Block1 = resolveDrillParams(defHandle.A[0].drills[0], 1, getTierForMinutes(400));
+assert.equal(t4Block1.workSeconds, 60);
+assert.equal(t4Block1.restSeconds, 0);
+const customOverride = resolveDrillParams(
+  { ...defHandle.A[0].drills[0], workSeconds: 30, restSeconds: 20 },
+  1,
+  getTierForMinutes(400),
+);
+assert.equal(customOverride.workSeconds, 30);
+assert.equal(customOverride.restSeconds, 20);
+const t4Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(400));
+assert.equal(t4Attacks.randomCues, true);
+assert.equal(t4Attacks.targetReps, 30);
+
+console.log('All CourtLog stats, storage, multi-user, sync & Handle Sprint self-checks passed.');

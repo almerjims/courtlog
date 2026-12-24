@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { BarChart3, Calendar, Cloud, CloudOff, Home, Sliders, User } from 'lucide-react';
+import { BarChart3, Calendar, Cloud, CloudOff, Home, Sliders, User, Zap } from 'lucide-react';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
 import { useGistSync } from './lib/sync.ts';
 import { computeStreaks } from './lib/stats.ts';
@@ -13,6 +13,10 @@ import type { NavTab, WorkoutSession } from './types.ts';
 
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView.tsx').then((m) => ({ default: m.AnalyticsView })),
+);
+
+const HandleView = lazy(() =>
+  import('./components/HandleView.tsx').then((m) => ({ default: m.HandleView })),
 );
 
 function RecordRingIcon({ className }: { className?: string }) {
@@ -33,6 +37,7 @@ const NAV_ITEMS: {
   { id: 'logger', label: 'Home', hash: 'home', icon: Home },
   { id: 'history', label: 'History', hash: 'history', icon: Calendar },
   { id: 'workouts', label: 'Workout', hash: 'workout', icon: RecordRingIcon },
+  { id: 'handle', label: 'Handle', hash: 'handle', icon: Zap },
   { id: 'analytics', label: 'Stats', hash: 'stats', icon: BarChart3 },
   { id: 'templates', label: 'Settings', hash: 'settings', icon: Sliders },
 ];
@@ -308,6 +313,18 @@ export default function App() {
           />
         )}
 
+        {tab === 'handle' && (
+          <Suspense
+            fallback={
+              <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
+                Loading Handle Sprint...
+              </div>
+            }
+          >
+            <HandleView />
+          </Suspense>
+        )}
+
         {tab === 'history' && (
           <HistoryView
             sessions={store.sessions}
@@ -418,7 +435,7 @@ export default function App() {
         className="fixed left-3 right-3 z-40 lg:hidden pointer-events-none"
         style={{ bottom: 'var(--mobile-nav-bottom)' }}
       >
-        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
+        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-6 items-center rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const active = tab === id;
             return (
@@ -427,13 +444,13 @@ export default function App() {
                 type="button"
                 onClick={() => handleSelectNav(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-full px-1 text-xs font-semibold transition-colors ${
+                className={`btn-tactile flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-[10px] font-semibold transition-colors ${
                   active
                     ? 'bg-white/[0.15] text-[var(--accent-nav)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
                     : 'text-white/90 hover:text-white'
                 }`}
               >
-                <Icon className="h-[22px] w-[22px]" aria-hidden={true} />
+                <Icon className="h-[20px] w-[20px]" aria-hidden={true} />
                 <span className="truncate leading-tight">{label}</span>
               </button>
             );
