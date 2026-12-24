@@ -4,10 +4,12 @@ import {
   ArrowLeftRight,
   BarChart2,
   Camera,
+  Check,
   Flame,
   Snowflake,
   TrendingUp,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import {
   Bar,
@@ -20,6 +22,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import {
+  HANDLE_TIERS,
+  getTierProgress,
+  getTotalActiveMinutes,
+} from '../lib/handleEngine.ts';
 import {
   computeAllDirectionalSplit,
   computeAllDrillRankings,
@@ -35,13 +42,15 @@ import {
 import { FormCheckView } from './FormCheckView.tsx';
 import type { SavedFormCheck } from '../lib/formAnalyzer.ts';
 import type { StatLine, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
+import type { HandleSessionLog } from '../types/handle.ts';
 
 interface AnalyticsViewProps {
   sessions: WorkoutSession[];
+  handleSessions: HandleSessionLog[];
   activeTemplate: WorkoutTemplate;
   templates: WorkoutTemplate[];
-  subTab: 'stats' | 'form';
-  onSubTabChange: (tab: 'stats' | 'form') => void;
+  subTab: 'stats' | 'handle' | 'form';
+  onSubTabChange: (tab: 'stats' | 'handle' | 'form') => void;
   returnToWorkout?: () => void;
   timer?: WorkoutTimerState;
   onPauseTimer?: () => void;
@@ -55,6 +64,7 @@ type RangeKey = '7d' | '30d' | 'all';
 
 export function AnalyticsView({
   sessions,
+  handleSessions,
   activeTemplate,
   templates,
   subTab,
@@ -174,30 +184,101 @@ export function AnalyticsView({
     [filteredSessions, templates],
   );
 
+  const handleStats = useMemo(() => {
+    const totalMinutes = getTotalActiveMinutes(handleSessions);
+    const progress = getTierProgress(totalMinutes);
+    const countA = handleSessions.filter((s) => s.workoutKey === 'A').length;
+    const countB = handleSessions.filter((s) => s.workoutKey === 'B').length;
+    const totalReps = handleSessions.reduce((sum, s) => sum + (s.totalReps ?? 0), 0);
+
+    // Build 8-week Monday-to-Sunday active minutes chart
+    const ref = new Date(`${todayISO()}T00:00:00Z`);
+    const day = ref.getUTCDay();
+    const mondayOffset = day === 0 ? -6 : 1 - day;
+    const currentMondayMs = ref.getTime() + mondayOffset * 86_400_000;
+    const weeks: {
+      startMs: number;
+      endMs: number;
+      weekStart: string;
+      weekLabel: string;
+      minutes: number;
+      sessions: number;
+    }[] = [];
+    for (let i = 7; i >= 0; i--) {
+      const startMs = currentMondayMs - i * 7 * 86_400_000;
+      const endMs = startMs + 6 * 86_400_000;
+      const d = new Date(startMs);
+      weeks.push({
+        startMs,
+        endMs,
+        weekStart: d.toISOString().slice(0, 10),
+        weekLabel: `${d.getUTCMonth() + 1}/${d.getUTCDate()}`,
+        minutes: 0,
+        sessions: 0,
+      });
+    }
+    for (const s of handleSessions) {
+      const ms = Date.parse(`${s.date}T00:00:00Z`);
+      if (Number.isNaN(ms)) continue;
+      for (const w of weeks) {
+        if (ms >= w.startMs && ms <= w.endMs) {
+          w.minutes += Math.max(1, Math.round(s.durationSeconds / 60));
+          w.sessions += 1;
+          break;
+        }
+      }
+    }
+
+    return {
+      totalMinutes,
+      progress,
+      countA,
+      countB,
+      totalReps,
+      weekly: weeks,
+      hasWeekly: weeks.some((w) => w.minutes > 0),
+    };
+  }, [handleSessions]);
+
   const selectedBlockName =
     filterTemplate.blocks.find((b) => b.id === selectedBlockId)?.name ?? '';
 
   return (
     <div className="space-y-5 pb-32 lg:pb-12">
-      {/* Sub-Tab Switcher: Shooting Stats | Form Check */}
+      {/* Sub-Tab Switcher: Shooting | Handle | Form Check */}
       <div
         role="tablist"
         aria-label="Stats sections"
-        className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+        className="grid grid-cols-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
       >
         <button
           type="button"
           role="tab"
           aria-selected={subTab === 'stats'}
           onClick={() => onSubTabChange('stats')}
-          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-xs sm:text-sm font-bold ${
             subTab === 'stats'
               ? 'bg-white text-[var(--bg-canvas)]'
               : 'text-[var(--text-secondary)] hover:text-white'
           }`}
         >
-          <TrendingUp className="h-4 w-4" aria-hidden="true" />
-          <span>Shooting Stats</span>
+          <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Shooting</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'handle'}
+          onClick={() => onSubTabChange('handle')}
+          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-xs sm:text-sm font-bold ${
+            subTab === 'handle'
+              ? 'bball-surface'
+              : 'text-[var(--text-secondary)] hover:text-white'
+          }`}
+        >
+          <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Handle</span>
         </button>
 
         <button
@@ -205,14 +286,14 @@ export function AnalyticsView({
           role="tab"
           aria-selected={subTab === 'form'}
           onClick={() => onSubTabChange('form')}
-          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-xs sm:text-sm font-bold ${
             subTab === 'form'
-              ? 'bball-surface'
+              ? 'bg-white text-[var(--bg-canvas)]'
               : 'text-[var(--text-secondary)] hover:text-white'
           }`}
         >
-          <Camera className="h-4 w-4" aria-hidden="true" />
-          <span>Form Check</span>
+          <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Form</span>
         </button>
       </div>
 
@@ -226,6 +307,158 @@ export function AnalyticsView({
           onAddFormCheck={onAddFormCheck}
           onDeleteFormCheck={onDeleteFormCheck}
         />
+      ) : subTab === 'handle' ? (
+        <div className="space-y-5">
+          {/* Handle Key Totals */}
+          <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center gap-2 mb-3.5">
+              <Zap className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide text-white">
+                Handle Sprint Stats
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <PRTile
+                label="Active Time"
+                value={`${handleStats.totalMinutes}m`}
+                sub={`Tier ${handleStats.progress.tier.level}: ${handleStats.progress.tier.name}`}
+              />
+              <PRTile
+                label="Sessions"
+                value={String(handleSessions.length)}
+                sub={
+                  handleStats.progress.nextTier
+                    ? `${handleStats.progress.minutesRemaining}m to Tier ${handleStats.progress.nextTier.level}`
+                    : 'Max Tier Unlocked'
+                }
+              />
+              <PRTile
+                label="A / B Split"
+                value={`${handleStats.countA} / ${handleStats.countB}`}
+                sub="Workout A vs B"
+              />
+              <PRTile
+                label="Attack Reps"
+                value={handleStats.totalReps.toLocaleString()}
+                sub="Logged in live runner"
+              />
+            </div>
+          </section>
+
+          {/* 4-Tier Progression Roadmap */}
+          <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3.5">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-white">Tier Roadmap</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Unlocks automatically from total active minutes logged
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              {HANDLE_TIERS.map((t) => {
+                const unlocked = handleStats.totalMinutes >= t.minMinutes;
+                const isCurrent = handleStats.progress.tier.level === t.level;
+                return (
+                  <div
+                    key={t.level}
+                    className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                      isCurrent
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/10'
+                        : unlocked
+                          ? 'border-[var(--make-border)] bg-[var(--make-bg)]/50'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-well)] opacity-65'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--accent-primary)]">
+                          Tier {t.level}
+                        </span>
+                        <span className="text-sm font-bold text-white truncate">{t.name}</span>
+                        {isCurrent && (
+                          <span className="rounded-full bg-[var(--accent-primary)] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                            Current
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
+                        {t.maxMinutes !== null
+                          ? `${t.minMinutes}–${t.maxMinutes} mins`
+                          : `${t.minMinutes}+ mins (Endless)`}{' '}
+                        · {t.block1Work}s/{t.block1Rest}s · {t.block4TargetReps}+ attacks
+                      </p>
+                    </div>
+                    {unlocked && (
+                      <Check
+                        className="h-5 w-5 shrink-0 text-[var(--make-text)]"
+                        aria-label="Unlocked"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Weekly Handle Minutes Bar Chart */}
+          <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center gap-2 mb-1">
+              <BarChart2 className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <h2 className="text-base sm:text-lg font-bold text-white">Weekly Handle Minutes</h2>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mb-4">
+              Active minutes logged per week (last 8 weeks)
+            </p>
+
+            {!handleStats.hasWeekly ? (
+              <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-center text-xs text-[var(--text-muted)]">
+                Log a Handle Sprint session (live or manual) to see your weekly minutes build up.
+              </div>
+            ) : (
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={handleStats.weekly} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="weekLabel"
+                      stroke="#8B91A3"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                    />
+                    <YAxis
+                      stroke="#8B91A3"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      allowDecimals={false}
+                      tickFormatter={(v) => `${v}m`}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                      contentStyle={{
+                        backgroundColor: '#171920',
+                        borderColor: 'rgba(255,255,255,0.15)',
+                        borderRadius: '14px',
+                        fontSize: '12px',
+                        color: '#F7F8FA',
+                      }}
+                      labelFormatter={(_, payload) => {
+                        const row = payload?.[0]?.payload;
+                        return row
+                          ? `Week of ${row.weekStart} (${row.sessions} session${row.sessions === 1 ? '' : 's'})`
+                          : '';
+                      }}
+                      formatter={(value: number | string) => [`${value} mins`, 'Active']}
+                    />
+                    <Bar dataKey="minutes" fill="#FF6B2B" radius={[8, 8, 2, 2]} maxBarSize={36} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </section>
+        </div>
       ) : (
         <>
           {/* Personal Records (PRs) Trophy Card */}

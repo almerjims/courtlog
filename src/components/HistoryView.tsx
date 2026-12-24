@@ -11,6 +11,7 @@ import {
   Trash2,
   Trophy,
   X,
+  Zap,
 } from 'lucide-react';
 import { shareWorkoutCardPNG } from '../lib/shareCard.ts';
 import {
@@ -27,21 +28,28 @@ import {
   todayISO,
 } from '../lib/stats.ts';
 import type { WorkoutSession, WorkoutTemplate } from '../types.ts';
+import type { HandleSessionLog } from '../types/handle.ts';
 
 interface HistoryViewProps {
   sessions: WorkoutSession[];
+  handleSessions: HandleSessionLog[];
   templates: WorkoutTemplate[];
   onEditSession: (session: WorkoutSession) => void;
   onUpdateSessionDate: (sessionId: string, nextDate: string) => void;
   onDeleteSession: (sessionId: string) => void;
+  onUpdateHandleDate: (id: string, nextDate: string) => void;
+  onDeleteHandleSession: (id: string) => void;
 }
 
 export function HistoryView({
   sessions,
+  handleSessions,
   templates,
   onEditSession,
   onUpdateSessionDate,
   onDeleteSession,
+  onUpdateHandleDate,
+  onDeleteHandleSession,
 }: HistoryViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [routineFilter, setRoutineFilter] = useState<string>('all');
@@ -99,7 +107,11 @@ export function HistoryView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedId, closeSessionModal]);
 
-  const streaks = useMemo(() => computeStreaks(sessions), [sessions]);
+  const handleDates = useMemo(() => handleSessions.map((h) => h.date), [handleSessions]);
+  const streaks = useMemo(
+    () => computeStreaks(sessions, todayISO(), handleDates),
+    [sessions, handleDates],
+  );
   const getTemplate = useCallback(
     (id: string) => templates.find((t) => t.id === id) ?? templates[0],
     [templates],
@@ -156,7 +168,10 @@ export function HistoryView({
   }, [sessions, getTemplate]);
 
   const heatmapDays = useMemo(() => {
-    const byDate = new Map<string, { makes: number; target: number; sessionId: string }>();
+    const byDate = new Map<
+      string,
+      { makes: number; target: number; handleMins: number; sessionId?: string }
+    >();
     for (const s of sessions) {
       const tpl = templates.find((t) => t.id === s.templateId) ?? templates[0];
       const sum = computeSessionSummary(s, tpl);
@@ -164,11 +179,28 @@ export function HistoryView({
       byDate.set(s.date, {
         makes: (cur?.makes ?? 0) + sum.grandTotal.makes,
         target: Math.max(cur?.target ?? 0, sum.grandTotal.targetMakes),
+        handleMins: cur?.handleMins ?? 0,
         sessionId: cur?.sessionId ?? s.id,
       });
     }
+    for (const h of handleSessions) {
+      const cur = byDate.get(h.date);
+      const mins = Math.max(1, Math.round(h.durationSeconds / 60));
+      byDate.set(h.date, {
+        makes: cur?.makes ?? 0,
+        target: cur?.target ?? 0,
+        handleMins: (cur?.handleMins ?? 0) + mins,
+        sessionId: cur?.sessionId,
+      });
+    }
 
-    const days: { date: string; makes: number; target: number; sessionId?: string }[] = [];
+    const days: {
+      date: string;
+      makes: number;
+      target: number;
+      handleMins: number;
+      sessionId?: string;
+    }[] = [];
     const end = new Date(`${todayISO()}T00:00:00`);
     for (let i = 83; i >= 0; i--) {
       const d = new Date(end);
@@ -181,11 +213,12 @@ export function HistoryView({
         date: iso,
         makes: hit?.makes ?? 0,
         target: hit?.target ?? 0,
+        handleMins: hit?.handleMins ?? 0,
         sessionId: hit?.sessionId,
       });
     }
     return days;
-  }, [sessions, templates]);
+  }, [sessions, handleSessions, templates]);
 
   const goalsHitCount = useMemo(
     () =>
@@ -202,20 +235,44 @@ export function HistoryView({
     [sessions],
   );
 
-  const filteredSessions = useMemo(() => {
+  const unifiedFeed = useMemo(() => {
+    type HistoryEntry =
+      | { kind: 'shooting'; date: string; createdAt: number; session: WorkoutSession }
+      | { kind: 'handle'; date: string; createdAt: number; session: HandleSessionLog };
+
     const q = searchQuery.trim().toLowerCase();
-    return sessions.filter((s) => {
-      if (routineFilter !== 'all' && s.templateId !== routineFilter) return false;
-      if (moodFilter !== 'all' && !s.moodTags.includes(moodFilter as typeof s.moodTags[number])) {
-        return false;
+    const out: HistoryEntry[] = [];
+
+    if (routineFilter !== 'handle') {
+      for (const s of sessions) {
+        if (routineFilter !== 'all' && s.templateId !== routineFilter) continue;
+        if (moodFilter !== 'all' && !s.moodTags.includes(moodFilter as typeof s.moodTags[number])) {
+          continue;
+        }
+        if (q) {
+          const hay = `${s.date} ${s.templateName} ${s.notes} ${s.moodTags.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) continue;
+        }
+        out.push({ kind: 'shooting', date: s.date, createdAt: s.createdAt, session: s });
       }
-      if (q) {
-        const hay = `${s.date} ${s.templateName} ${s.notes} ${s.moodTags.join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+    }
+
+    if ((routineFilter === 'all' || routineFilter === 'handle') && moodFilter === 'all') {
+      for (const h of handleSessions) {
+        if (q) {
+          const hay = `${h.date} handle sprint workout ${h.workoutKey} tier ${h.tierLevel} ${h.manual ? 'manual' : ''}`.toLowerCase();
+          if (!hay.includes(q)) continue;
+        }
+        out.push({ kind: 'handle', date: h.date, createdAt: h.createdAt, session: h });
       }
-      return true;
-    });
-  }, [sessions, routineFilter, moodFilter, searchQuery]);
+    }
+
+    return out.sort((a, b) =>
+      a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+    );
+  }, [sessions, handleSessions, routineFilter, moodFilter, searchQuery]);
+
+  const totalSavedCount = sessions.length + handleSessions.length;
 
   const usedTemplateIds = useMemo(
     () => Array.from(new Set(sessions.map((s) => s.templateId))),
@@ -308,21 +365,29 @@ export function HistoryView({
             {heatmapDays.map((day) => {
               const ratio = day.target > 0 ? day.makes / day.target : 0;
               const tone =
-                day.makes === 0
+                day.makes === 0 && day.handleMins === 0
                   ? 'bg-[var(--bg-well)] border-[var(--border-subtle)]'
-                  : ratio < 0.5
-                    ? 'bg-[var(--accent-primary)]/35 border-[var(--accent-primary)]/40'
-                    : ratio < 1
-                      ? 'bg-[var(--accent-primary)]/70 border-[var(--accent-primary)]/75'
-                      : 'bball-surface border-[var(--accent-nav)]/70';
+                  : day.makes === 0 && day.handleMins > 0
+                    ? 'bg-[#F59E0B]/55 border-[#F59E0B]/75'
+                    : ratio < 0.5
+                      ? 'bg-[var(--accent-primary)]/35 border-[var(--accent-primary)]/40'
+                      : ratio < 1
+                        ? 'bg-[var(--accent-primary)]/70 border-[var(--accent-primary)]/75'
+                        : 'bball-surface border-[var(--accent-nav)]/70';
+              const tip =
+                day.makes > 0 && day.handleMins > 0
+                  ? `${day.date}: ${day.makes} shots + ${day.handleMins}m Handle Sprint`
+                  : day.handleMins > 0
+                    ? `${day.date}: ${day.handleMins}m Handle Sprint`
+                    : `${day.date}: ${day.makes} shots made`;
               return (
                 <button
                   key={day.date}
                   type="button"
                   disabled={!day.sessionId}
                   onClick={() => day.sessionId && openSessionModal(day.sessionId)}
-                  title={`${day.date}: ${day.makes} shots made`}
-                  aria-label={`${day.date}: ${day.makes} shots made`}
+                  title={tip}
+                  aria-label={tip}
                   className={`h-6 w-6 sm:h-7 sm:w-full rounded-md border transition-opacity ${tone} ${
                     day.sessionId ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
                   }`}
@@ -337,7 +402,7 @@ export function HistoryView({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base sm:text-lg font-bold text-white">Saved Workouts</h2>
-          {usedTemplateIds.length > 1 && (
+          {(usedTemplateIds.length > 1 || handleSessions.length > 0) && (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -351,6 +416,21 @@ export function HistoryView({
               >
                 All
               </button>
+              {handleSessions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setRoutineFilter('handle')}
+                  aria-pressed={routineFilter === 'handle'}
+                  className={`btn-tactile inline-flex items-center gap-1.5 min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
+                    routineFilter === 'handle'
+                      ? 'bball-surface'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Handle ({handleSessions.length})</span>
+                </button>
+              )}
               {usedTemplateIds.map((tid) => {
                 const tpl = getTemplate(tid);
                 return (
@@ -373,7 +453,7 @@ export function HistoryView({
           )}
         </div>
 
-        {sessions.length >= 2 && (
+        {totalSavedCount >= 2 && (
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative flex-1 min-w-[180px]">
               <Search
@@ -407,13 +487,13 @@ export function HistoryView({
           </div>
         )}
 
-        {filteredSessions.length === 0 ? (
+        {unifiedFeed.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center">
             <p className="text-base font-bold text-white">
-              {sessions.length === 0 ? 'No workouts saved yet' : 'No matching workouts'}
+              {totalSavedCount === 0 ? 'No workouts saved yet' : 'No matching workouts'}
             </p>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
-              {sessions.length === 0 ? (
+              {totalSavedCount === 0 ? (
                 <>
                   Go to <strong>Home</strong>, start a workout, and hit <strong>Save Workout</strong>.
                 </>
@@ -424,7 +504,64 @@ export function HistoryView({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {filteredSessions.map((session) => {
+            {unifiedFeed.map((item) => {
+              if (item.kind === 'handle') {
+                const hs = item.session;
+                const mins = Math.max(1, Math.round(hs.durationSeconds / 60));
+                return (
+                  <div
+                    key={hs.id}
+                    className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="date"
+                            aria-label={`Change date for Handle Workout ${hs.workoutKey}`}
+                            value={hs.date}
+                            onChange={(e) => e.target.value && onUpdateHandleDate(hs.id, e.target.value)}
+                            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 py-0.5 text-sm font-bold text-white outline-none focus:border-[var(--accent-primary)] [color-scheme:dark] tabular"
+                          />
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/15 px-2.5 py-0.5 text-xs font-bold text-[var(--accent-primary)]">
+                            <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
+                            Handle Sprint {hs.workoutKey}
+                          </span>
+                          {hs.manual && (
+                            <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                              Manual
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-[var(--text-secondary)] tabular">
+                          <span>Tier {hs.tierLevel}</span>
+                          <span>· {hs.completedBlocks} blocks</span>
+                          {hs.totalReps ? <span>· {hs.totalReps} reps</span> : null}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 tabular">
+                        <div className="text-right">
+                          <div className="font-display text-2xl font-extrabold leading-none text-[var(--accent-primary)]">
+                            {mins}m
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">active</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteHandleSession(hs.id)}
+                          aria-label="Delete handle session"
+                          className="btn-tactile flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              const session = item.session;
               const meta = sessionMeta.get(session.id);
               const sum = meta?.sum ?? computeSessionSummary(session, getTemplate(session.templateId));
               const grandDelta = meta?.grandDelta ?? null;

@@ -9,6 +9,7 @@ import {
   storageKeyFor,
 } from './storage.ts';
 import type { WorkoutSession, WorkoutTemplate } from '../types.ts';
+import type { HandleRoutineTemplate, HandleSessionLog } from '../types/handle.ts';
 
 export const GIST_FILE = 'courtlog-state.json';
 const GIST_API = 'https://api.github.com/gists';
@@ -31,6 +32,8 @@ export interface SyncedProfileState {
   sessions: WorkoutSession[];
   formChecks: SavedFormCheck[];
   weeklyGoal: number;
+  handleSessions?: HandleSessionLog[];
+  handleTemplate?: HandleRoutineTemplate;
 }
 
 export class SyncError extends Error {
@@ -80,6 +83,8 @@ export function serializeSyncState(state: SyncedProfileState): string {
     sessions: safe.sessions,
     formChecks: safe.formChecks,
     weeklyGoal: safe.weeklyGoal,
+    ...(safe.handleSessions ? { handleSessions: safe.handleSessions } : {}),
+    ...(safe.handleTemplate ? { handleTemplate: safe.handleTemplate } : {}),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -114,6 +119,8 @@ export function parseRemoteSyncState(raw: string): SyncedProfileState | null {
     sessions: validated.sessions,
     formChecks: validated.formChecks ?? [],
     weeklyGoal: validated.weeklyGoal ?? 1000,
+    handleSessions: validated.handleSessions,
+    handleTemplate: validated.handleTemplate,
   };
 }
 
@@ -169,6 +176,15 @@ export function mergeInitialProfileStates(
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 30);
 
+  const handleMap = new Map<string, HandleSessionLog>();
+  for (const h of remote.handleSessions ?? []) handleMap.set(h.id, h);
+  for (const h of local.handleSessions ?? []) {
+    if (!handleMap.has(h.id)) handleMap.set(h.id, h);
+  }
+  const handleSessions = Array.from(handleMap.values()).sort((a, b) =>
+    a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+  );
+
   const winner = resolveSyncConflict(local, remote);
   return {
     version: 1,
@@ -178,6 +194,11 @@ export function mergeInitialProfileStates(
     sessions,
     formChecks,
     weeklyGoal: winner === 'local' ? local.weeklyGoal : remote.weeklyGoal,
+    handleSessions,
+    handleTemplate:
+      (winner === 'local' ? local.handleTemplate : remote.handleTemplate) ??
+      local.handleTemplate ??
+      remote.handleTemplate,
   };
 }
 

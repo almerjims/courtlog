@@ -1,5 +1,7 @@
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
 import type { SavedFormCheck } from './formAnalyzer.ts';
+import { createDefaultHandleTemplate } from './handleEngine.ts';
+import type { HandleRoutineTemplate, HandleSessionLog } from '../types/handle.ts';
 import type {
   DrillLog,
   UserProfile,
@@ -21,6 +23,8 @@ const LEGACY_KEYS = {
   timer: 'courtlog_timer_v1',
   formChecks: 'courtlog_form_checks_v1',
   weeklyGoal: 'courtlog_weekly_goal_v1',
+  handleSessions: 'courtlog_handle_sessions_v1',
+  handleTemplate: 'courtlog_handle_template_v1',
   sync: 'courtlog_sync_v1',
   updatedAt: 'courtlog_updated_at_v1',
 } as const;
@@ -168,6 +172,41 @@ export function saveWeeklyGoal(goal: number, profileId = DEFAULT_PROFILE_ID): bo
   return safeSetItem(storageKeyFor('weeklyGoal', profileId), String(clean));
 }
 
+export function loadProfileHandleSessions(profileId = DEFAULT_PROFILE_ID): HandleSessionLog[] {
+  const saved = safeParse<HandleSessionLog[]>(
+    safeGetItem(storageKeyFor('handleSessions', profileId)),
+    [],
+  );
+  return Array.isArray(saved) ? saved : [];
+}
+
+export function saveProfileHandleSessions(
+  sessions: HandleSessionLog[],
+  profileId = DEFAULT_PROFILE_ID,
+): boolean {
+  return safeSetItem(storageKeyFor('handleSessions', profileId), JSON.stringify(sessions));
+}
+
+export function loadProfileHandleTemplate(
+  profileId = DEFAULT_PROFILE_ID,
+): HandleRoutineTemplate {
+  const saved = safeParse<Partial<HandleRoutineTemplate> | null>(
+    safeGetItem(storageKeyFor('handleTemplate', profileId)),
+    null,
+  );
+  if (saved && Array.isArray(saved.A) && Array.isArray(saved.B) && saved.A.length > 0 && saved.B.length > 0) {
+    return { A: saved.A, B: saved.B };
+  }
+  return createDefaultHandleTemplate();
+}
+
+export function saveProfileHandleTemplate(
+  template: HandleRoutineTemplate,
+  profileId = DEFAULT_PROFILE_ID,
+): boolean {
+  return safeSetItem(storageKeyFor('handleTemplate', profileId), JSON.stringify(template));
+}
+
 export interface BackupPayload {
   version: 1;
   exportedAt: string;
@@ -175,6 +214,8 @@ export interface BackupPayload {
   sessions: WorkoutSession[];
   formChecks?: SavedFormCheck[];
   weeklyGoal?: number;
+  handleSessions?: HandleSessionLog[];
+  handleTemplate?: HandleRoutineTemplate;
 }
 
 function mergeBuiltinTemplates(saved: WorkoutTemplate[]): WorkoutTemplate[] {
@@ -269,6 +310,8 @@ export function exportBackupJSON(
     sessions,
     formChecks: loadFormChecks(profileId),
     weeklyGoal: loadWeeklyGoal(profileId),
+    handleSessions: loadProfileHandleSessions(profileId),
+    handleTemplate: loadProfileHandleTemplate(profileId),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -278,6 +321,8 @@ export function parseBackupJSON(raw: string): {
   sessions: WorkoutSession[];
   formChecks?: SavedFormCheck[];
   weeklyGoal?: number;
+  handleSessions?: HandleSessionLog[];
+  handleTemplate?: HandleRoutineTemplate;
 } {
   let data: unknown;
   try {
@@ -365,11 +410,35 @@ export function parseBackupJSON(raw: string): {
       ? Math.floor(record.weeklyGoal)
       : undefined;
 
+  const handleSessions = Array.isArray(record.handleSessions)
+    ? record.handleSessions.filter(
+        (h): h is HandleSessionLog =>
+          Boolean(
+            h &&
+              typeof h === 'object' &&
+              typeof (h as HandleSessionLog).id === 'string' &&
+              typeof (h as HandleSessionLog).date === 'string',
+          ),
+      )
+    : undefined;
+  const rawHandleTpl = record.handleTemplate as Partial<HandleRoutineTemplate> | undefined;
+  const handleTemplate =
+    rawHandleTpl &&
+    typeof rawHandleTpl === 'object' &&
+    Array.isArray(rawHandleTpl.A) &&
+    Array.isArray(rawHandleTpl.B) &&
+    rawHandleTpl.A.length > 0 &&
+    rawHandleTpl.B.length > 0
+      ? { A: rawHandleTpl.A, B: rawHandleTpl.B }
+      : undefined;
+
   const templates = record.templates as WorkoutTemplate[];
   return {
     templates: mergeBuiltinTemplates(templates),
     sessions: sanitizedSessions,
     formChecks,
     weeklyGoal,
+    handleSessions,
+    handleTemplate,
   };
 }

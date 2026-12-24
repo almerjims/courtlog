@@ -467,4 +467,28 @@ const combinedStreak = computeStreaks([s1, s2], '2026-12-12', ['2026-12-12']);
 assert.equal(combinedStreak.current, 3);
 assert.equal(combinedStreak.best, 3);
 
+// Handle Sprint multi-user storage keys & Gist sync merge
+assert.equal(storageKeyFor('handleSessions', DEFAULT_PROFILE_ID), 'courtlog_handle_sessions_v1');
+assert.equal(storageKeyFor('handleSessions', 'user-2'), 'courtlog_u_user-2_handleSessions_v1');
+const syncWithHandle = serializeSyncState({
+  ...baseSync,
+  handleSessions: [
+    { id: 'hs-1', date: '2026-12-24', workoutKey: 'A', durationSeconds: 1500, tierLevel: 1, completedBlocks: 4, manual: true, createdAt: 1 },
+  ],
+  handleTemplate: defHandle,
+});
+const parsedHandleSync = parseRemoteSyncState(syncWithHandle);
+assert.equal(parsedHandleSync?.handleSessions?.length, 1);
+assert.equal(parsedHandleSync?.handleTemplate?.A.length, 4);
+const mergedHandleSync = mergeInitialProfileStates(
+  {
+    ...baseSync,
+    handleSessions: [
+      { id: 'hs-local', date: '2026-12-23', workoutKey: 'B', durationSeconds: 1200, tierLevel: 1, completedBlocks: 4, createdAt: 1 },
+    ],
+  },
+  parsedHandleSync!,
+);
+assert.equal(mergedHandleSync.handleSessions?.length, 2);
+
 console.log('All CourtLog stats, storage, multi-user, sync & Handle Sprint self-checks passed.');

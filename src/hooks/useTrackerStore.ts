@@ -9,6 +9,8 @@ import {
   loadActiveProfileId,
   loadDraft,
   loadFormChecks,
+  loadProfileHandleSessions,
+  loadProfileHandleTemplate,
   loadProfileUpdatedAt,
   loadProfiles,
   loadSessions,
@@ -19,6 +21,8 @@ import {
   saveActiveProfileId,
   saveDraft,
   saveFormChecks,
+  saveProfileHandleSessions,
+  saveProfileHandleTemplate,
   saveProfileUpdatedAt,
   saveProfiles,
   saveSessions,
@@ -37,6 +41,7 @@ import type {
   WorkoutTemplate,
   WorkoutTimerState,
 } from '../types.ts';
+import type { HandleRoutineTemplate, HandleSessionLog } from '../types/handle.ts';
 
 /** Leaf hook so only clock-displaying views re-render once per second while timer runs. */
 export function useElapsedSeconds(timer: WorkoutTimerState | undefined): number {
@@ -78,6 +83,12 @@ export function useTrackerStore() {
   );
   const [formChecks, setFormChecksState] = useState<SavedFormCheck[]>(() =>
     loadFormChecks(activeProfileId),
+  );
+  const [handleSessions, setHandleSessionsState] = useState<HandleSessionLog[]>(() =>
+    loadProfileHandleSessions(activeProfileId),
+  );
+  const [handleTemplate, setHandleTemplateState] = useState<HandleRoutineTemplate>(() =>
+    loadProfileHandleTemplate(activeProfileId),
   );
   const [updatedAt, setUpdatedAt] = useState<string | undefined>(() =>
     loadProfileUpdatedAt(activeProfileId),
@@ -139,6 +150,16 @@ export function useTrackerStore() {
     saveFormChecks(formChecks, activeProfileId);
   }, [formChecks, activeProfileId]);
 
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveProfileHandleSessions(handleSessions, activeProfileId);
+  }, [handleSessions, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveProfileHandleTemplate(handleTemplate, activeProfileId);
+  }, [handleTemplate, activeProfileId]);
+
   const hydrateProfile = useCallback((nextId: string) => {
     loadedProfileRef.current = nextId;
     const nextTemplates = loadTemplates(nextId);
@@ -149,6 +170,8 @@ export function useTrackerStore() {
     setTimer(loadTimer(nextId));
     setWeeklyGoalState(loadWeeklyGoal(nextId, 1000));
     setFormChecksState(loadFormChecks(nextId));
+    setHandleSessionsState(loadProfileHandleSessions(nextId));
+    setHandleTemplateState(loadProfileHandleTemplate(nextId));
     setUpdatedAt(loadProfileUpdatedAt(nextId));
     setEditingSessionId(null);
     setLocalTick(0);
@@ -551,6 +574,49 @@ export function useTrackerStore() {
     [activeProfileId, bumpSyncTimestamp],
   );
 
+  const addHandleSession = useCallback(
+    (entry: HandleSessionLog) => {
+      setHandleSessionsState((prev) =>
+        [entry, ...prev].sort((a, b) =>
+          a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+        ),
+      );
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const updateHandleSessionDate = useCallback(
+    (id: string, nextDate: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return;
+      setHandleSessionsState((prev) =>
+        prev
+          .map((s) => (s.id === id ? { ...s, date: nextDate } : s))
+          .sort((a, b) =>
+            a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+          ),
+      );
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const deleteHandleSession = useCallback(
+    (id: string) => {
+      setHandleSessionsState((prev) => prev.filter((item) => item.id !== id));
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const updateHandleTemplate = useCallback(
+    (next: HandleRoutineTemplate) => {
+      setHandleTemplateState(next);
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
   const importBackup = useCallback(
     (rawJson: string) => {
       const parsed = parseBackupJSON(rawJson);
@@ -558,6 +624,8 @@ export function useTrackerStore() {
       setSessions(parsed.sessions);
       if (parsed.formChecks) setFormChecksState(parsed.formChecks);
       if (parsed.weeklyGoal) setWeeklyGoalState(parsed.weeklyGoal);
+      if (parsed.handleSessions) setHandleSessionsState(parsed.handleSessions);
+      if (parsed.handleTemplate) setHandleTemplateState(parsed.handleTemplate);
       bumpSyncTimestamp(activeProfileId);
       return {
         templateCount: parsed.templates.length,
@@ -573,6 +641,8 @@ export function useTrackerStore() {
       setSessions(remote.sessions);
       setFormChecksState(remote.formChecks);
       setWeeklyGoalState(remote.weeklyGoal);
+      if (remote.handleSessions) setHandleSessionsState(remote.handleSessions);
+      if (remote.handleTemplate) setHandleTemplateState(remote.handleTemplate);
       const stamp = remote.updatedAt ?? new Date().toISOString();
       setUpdatedAt(stamp);
       saveProfileUpdatedAt(stamp, activeProfileId);
@@ -594,8 +664,19 @@ export function useTrackerStore() {
       sessions,
       formChecks,
       weeklyGoal,
+      handleSessions,
+      handleTemplate,
     }),
-    [updatedAt, activeProfile.name, templates, sessions, formChecks, weeklyGoal],
+    [
+      updatedAt,
+      activeProfile.name,
+      templates,
+      sessions,
+      formChecks,
+      weeklyGoal,
+      handleSessions,
+      handleTemplate,
+    ],
   );
 
   return {
@@ -617,6 +698,12 @@ export function useTrackerStore() {
     formChecks,
     addFormCheck,
     deleteFormCheck,
+    handleSessions,
+    handleTemplate,
+    addHandleSession,
+    updateHandleSessionDate,
+    deleteHandleSession,
+    updateHandleTemplate,
     syncState,
     localTick,
     replaceFromRemote,

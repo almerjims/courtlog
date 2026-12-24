@@ -20,12 +20,8 @@ import {
   getTierProgress,
   getTotalActiveMinutes,
   loadHandleMuted,
-  loadHandleSessions,
-  loadHandleTemplate,
   resolveDrillParams,
   saveHandleMuted,
-  saveHandleSessions,
-  saveHandleTemplate,
 } from '../lib/handleEngine.ts';
 import { todayISO } from '../lib/stats.ts';
 import { HandleLiveRunner } from './HandleLiveRunner.tsx';
@@ -37,14 +33,32 @@ import type {
   HandleWorkoutKey,
 } from '../types/handle.ts';
 
-export function HandleView() {
-  const [sessions, setSessions] = useState<HandleSessionLog[]>(() => loadHandleSessions());
-  const [template, setTemplate] = useState<HandleRoutineTemplate>(() => loadHandleTemplate());
+interface HandleViewProps {
+  sessions: HandleSessionLog[];
+  template: HandleRoutineTemplate;
+  onAddSession: (session: HandleSessionLog) => void;
+  onDeleteSession: (id: string) => void;
+  onUpdateTemplate: (next: HandleRoutineTemplate) => void;
+  initialAction?: 'manual' | 'start' | null;
+  onInitialActionConsumed?: () => void;
+  onLiveStateChange?: (isLive: boolean) => void;
+}
+
+export function HandleView({
+  sessions,
+  template,
+  onAddSession,
+  onDeleteSession,
+  onUpdateTemplate,
+  initialAction = null,
+  onInitialActionConsumed,
+  onLiveStateChange,
+}: HandleViewProps) {
   const [muted, setMuted] = useState<boolean>(() => loadHandleMuted());
 
   const suggestedKey = useMemo(() => getSuggestedWorkoutKey(sessions), [sessions]);
   const [workoutKey, setWorkoutKey] = useState<HandleWorkoutKey>(() =>
-    getSuggestedWorkoutKey(loadHandleSessions()),
+    getSuggestedWorkoutKey(sessions),
   );
 
   const [expandedDrillId, setExpandedDrillId] = useState<string | null>(null);
@@ -58,16 +72,13 @@ export function HandleView() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    saveHandleSessions(sessions);
-  }, [sessions]);
-
-  useEffect(() => {
-    saveHandleTemplate(template);
-  }, [template]);
-
-  useEffect(() => {
     saveHandleMuted(muted);
   }, [muted]);
+
+  useEffect(() => {
+    onLiveStateChange?.(isLive);
+    return () => onLiveStateChange?.(false);
+  }, [isLive, onLiveStateChange]);
 
   const totalMinutes = useMemo(() => getTotalActiveMinutes(sessions), [sessions]);
   const progress = useMemo(() => getTierProgress(totalMinutes), [totalMinutes]);
@@ -81,14 +92,31 @@ export function HandleView() {
     [enabledBlocks],
   );
 
+  useEffect(() => {
+    if (!initialAction) return;
+    if (initialAction === 'manual') {
+      setManualDate(todayISO());
+      setManualWorkout(suggestedKey);
+      setManualMinutes(Math.max(1, plannedMinutes || 25));
+      setManualBlocks(Math.max(1, enabledBlocks.length || 4));
+      setShowManualLog(true);
+    } else if (initialAction === 'start' && enabledBlocks.length > 0) {
+      setWorkoutKey(suggestedKey);
+      unlockHandleAudio();
+      setIsLive(true);
+    }
+    onInitialActionConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialAction]);
+
   const handleToggleMute = () => {
     setMuted((m) => !m);
   };
 
   const handleSaveDrillToTemplate = (blockId: string, drillId: string, updated: HandleDrill) => {
-    setTemplate((prev) => ({
-      ...prev,
-      [workoutKey]: prev[workoutKey].map((b) =>
+    onUpdateTemplate({
+      ...template,
+      [workoutKey]: template[workoutKey].map((b) =>
         b.id !== blockId
           ? b
           : {
@@ -96,7 +124,7 @@ export function HandleView() {
               drills: b.drills.map((d) => (d.id === drillId ? updated : d)),
             },
       ),
-    }));
+    });
   };
 
   const handleFinishSession = (result: {
@@ -115,16 +143,14 @@ export function HandleView() {
       totalReps: result.totalReps,
       createdAt: Date.now(),
     };
-    const nextSessions = [newLog, ...sessions];
-    setSessions(nextSessions);
+    onAddSession(newLog);
     setIsLive(false);
 
-    // Auto-advance suggested workout to the alternating split
     const nextSuggested = workoutKey === 'A' ? 'B' : 'A';
     setWorkoutKey(nextSuggested);
 
     const loggedMins = Math.max(1, Math.round(result.durationSeconds / 60));
-    const nextTier = getTierProgress(getTotalActiveMinutes(nextSessions)).tier;
+    const nextTier = getTierProgress(getTotalActiveMinutes([newLog, ...sessions])).tier;
     const unlockedMsg =
       nextTier.level > prevTier ? ` TIER ${nextTier.level} UNLOCKED: ${nextTier.name}!` : '';
     setToast(`Logged ${loggedMins} min (Workout ${workoutKey}).${unlockedMsg}`);
@@ -152,16 +178,13 @@ export function HandleView() {
       manual: true,
       createdAt: Date.now(),
     };
-    const nextSessions = [newLog, ...sessions].sort((a, b) =>
-      a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
-    );
-    setSessions(nextSessions);
+    onAddSession(newLog);
     setShowManualLog(false);
 
     const nextSuggested = manualWorkout === 'A' ? 'B' : 'A';
     setWorkoutKey(nextSuggested);
 
-    const nextTier = getTierProgress(getTotalActiveMinutes(nextSessions)).tier;
+    const nextTier = getTierProgress(getTotalActiveMinutes([newLog, ...sessions])).tier;
     const unlockedMsg =
       nextTier.level > prevTier ? ` TIER ${nextTier.level} UNLOCKED: ${nextTier.name}!` : '';
     setToast(`Manually logged ${mins} min (Workout ${manualWorkout}).${unlockedMsg}`);
@@ -441,7 +464,7 @@ export function HandleView() {
 
                 <button
                   type="button"
-                  onClick={() => setSessions((prev) => prev.filter((item) => item.id !== s.id))}
+                  onClick={() => onDeleteSession(s.id)}
                   aria-label="Delete handle session"
                   className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--miss-text)]"
                 >
@@ -608,7 +631,7 @@ export function HandleView() {
           initialWorkout={workoutKey}
           tier={progress.tier}
           onSave={(next) => {
-            setTemplate(next);
+            onUpdateTemplate(next);
             setToast('Handle Sprint routine saved.');
             setTimeout(() => setToast(null), 2400);
           }}

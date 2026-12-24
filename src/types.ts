@@ -68,7 +68,7 @@ export interface WorkoutTimerState {
   accumulatedMs: number;
 }
 
-export type NavTab = 'logger' | 'workouts' | 'handle' | 'history' | 'analytics' | 'templates';
+export type NavTab = 'logger' | 'workouts' | 'history' | 'analytics' | 'templates';
 
 export interface UserProfile {
   id: string;

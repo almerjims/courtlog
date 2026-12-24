@@ -37,20 +37,31 @@ const NAV_ITEMS: {
   { id: 'logger', label: 'Home', hash: 'home', icon: Home },
   { id: 'history', label: 'History', hash: 'history', icon: Calendar },
   { id: 'workouts', label: 'Workout', hash: 'workout', icon: RecordRingIcon },
-  { id: 'handle', label: 'Handle', hash: 'handle', icon: Zap },
   { id: 'analytics', label: 'Stats', hash: 'stats', icon: BarChart3 },
   { id: 'templates', label: 'Settings', hash: 'settings', icon: Sliders },
 ];
 
-function parseHashRoute(): { tab: NavTab; subTab: 'stats' | 'form' } {
+function parseHashRoute(): {
+  tab: NavTab;
+  subTab: 'stats' | 'handle' | 'form';
+  workoutMode: 'shooting' | 'handle';
+} {
   const raw = window.location.hash.replace(/^#\/?/, '').toLowerCase();
-  if (raw === 'form') return { tab: 'analytics', subTab: 'form' };
+  if (raw === 'form') return { tab: 'analytics', subTab: 'form', workoutMode: 'shooting' };
+  if (raw === 'handle-stats') return { tab: 'analytics', subTab: 'handle', workoutMode: 'shooting' };
+  if (raw === 'handle') return { tab: 'workouts', subTab: 'stats', workoutMode: 'handle' };
   const match = NAV_ITEMS.find((n) => n.hash === raw || n.id === raw);
-  return { tab: match ? match.id : 'logger', subTab: 'stats' };
+  return { tab: match ? match.id : 'logger', subTab: 'stats', workoutMode: 'shooting' };
 }
 
-function buildHash(tab: NavTab, subTab: 'stats' | 'form'): string {
+function buildHash(
+  tab: NavTab,
+  subTab: 'stats' | 'handle' | 'form',
+  workoutMode: 'shooting' | 'handle',
+): string {
   if (tab === 'analytics' && subTab === 'form') return '#form';
+  if (tab === 'analytics' && subTab === 'handle') return '#handle-stats';
+  if (tab === 'workouts' && workoutMode === 'handle') return '#handle';
   return `#${NAV_ITEMS.find((n) => n.id === tab)?.hash ?? 'home'}`;
 }
 
@@ -68,7 +79,10 @@ export default function App() {
   const initial = parseHashRoute();
   const [tab, setTab] = useState<NavTab>(initial.tab);
   const [routinePicked, setRoutinePicked] = useState(false);
-  const [statsSubTab, setStatsSubTab] = useState<'stats' | 'form'>(initial.subTab);
+  const [workoutMode, setWorkoutMode] = useState<'shooting' | 'handle'>(initial.workoutMode);
+  const [handleInitialAction, setHandleInitialAction] = useState<'manual' | 'start' | null>(null);
+  const [handleIsLive, setHandleIsLive] = useState(false);
+  const [statsSubTab, setStatsSubTab] = useState<'stats' | 'handle' | 'form'>(initial.subTab);
   const [fromWorkout, setFromWorkout] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [completedWorkout, setCompletedWorkout] = useState<{
@@ -103,17 +117,18 @@ export default function App() {
 
   // Sync URL hash for deep links & hardware Back button navigation
   useEffect(() => {
-    const nextHash = buildHash(tab, statsSubTab);
+    const nextHash = buildHash(tab, statsSubTab, workoutMode);
     if (window.location.hash !== nextHash) {
       window.history.pushState(null, '', nextHash);
     }
-  }, [tab, statsSubTab]);
+  }, [tab, statsSubTab, workoutMode]);
 
   useEffect(() => {
     const onHashChange = () => {
       const route = parseHashRoute();
       setTab(route.tab);
       setStatsSubTab(route.subTab);
+      setWorkoutMode(route.workoutMode);
       if (route.tab !== 'analytics') setFromWorkout(false);
     };
     window.addEventListener('hashchange', onHashChange);
@@ -243,6 +258,7 @@ export default function App() {
             activeTemplate={store.activeTemplate}
             templates={store.templates}
             sessions={store.sessions}
+            handleSessions={store.handleSessions}
             editingSessionId={store.editingSessionId}
             hasActiveProgress={hasActiveProgress}
             timer={store.timer}
@@ -256,7 +272,13 @@ export default function App() {
             onResetDraft={store.resetDraft}
             onSaveSession={handleSaveSession}
             onOpenWorkouts={(pickFirst = false) => {
+              setWorkoutMode('shooting');
               setRoutinePicked(!pickFirst);
+              setTab('workouts');
+            }}
+            onOpenHandle={(action = null) => {
+              setWorkoutMode('handle');
+              setHandleInitialAction(action);
               setTab('workouts');
             }}
             onOpenHistory={() => setTab('history')}
@@ -265,6 +287,7 @@ export default function App() {
               if (templateId !== store.activeTemplate.id) {
                 store.switchDraftTemplate(templateId);
               }
+              setWorkoutMode('shooting');
               setRoutinePicked(true);
               setTab('workouts');
             }}
@@ -272,70 +295,124 @@ export default function App() {
         )}
 
         {tab === 'workouts' && (
-          <WorkoutsView
-            draft={store.draft}
-            activeTemplate={store.activeTemplate}
-            templates={store.templates}
-            sessions={store.sessions}
-            editingSessionId={store.editingSessionId}
-            timer={store.timer}
-            showRoutinePicker={!routinePicked && !hasActiveProgress}
-            onChooseRoutine={(templateId, withTimer) => {
-              if (templateId !== store.activeTemplate.id) {
-                store.switchDraftTemplate(templateId);
-              }
-              if (withTimer && store.timer.status === 'idle') {
-                store.startTimer();
-              }
-              setRoutinePicked(true);
-            }}
-            onBackToPicker={() => setRoutinePicked(false)}
-            onDiscardWorkout={() => {
-              store.resetDraft();
-              setRoutinePicked(false);
-            }}
-            onOpenFormCheck={() => {
-              setStatsSubTab('form');
-              setFromWorkout(true);
-              setTab('analytics');
-            }}
-            onStartTimer={store.startTimer}
-            onPauseTimer={store.pauseTimer}
-            onResumeTimer={store.resumeTimer}
-            onUpdateDrillLog={store.updateDrillLog}
-            onToggleSkipDrill={store.toggleSkipDrill}
-            onAddExtraDrill={store.addExtraDrillToDraft}
-            onDateChange={store.setDraftDate}
-            onMakesOnlyChange={store.setDraftMakesOnly}
-            onToggleMood={store.toggleMoodTag}
-            onNotesChange={store.setDraftNotes}
-            onSaveSession={handleSaveSession}
-          />
-        )}
+          <div className="space-y-4">
+            {/* Unified Workout Mode Switcher: Shooting | Handle Sprint */}
+            {!handleIsLive && (
+              <div
+                role="tablist"
+                aria-label="Workout type"
+                className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workoutMode === 'shooting'}
+                  onClick={() => setWorkoutMode('shooting')}
+                  className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+                    workoutMode === 'shooting'
+                      ? 'bg-white text-[#0E0F13]'
+                      : 'text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  <RecordRingIcon className="h-4 w-4" />
+                  <span>Shooting</span>
+                </button>
 
-        {tab === 'handle' && (
-          <Suspense
-            fallback={
-              <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
-                Loading Handle Sprint...
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workoutMode === 'handle'}
+                  onClick={() => setWorkoutMode('handle')}
+                  className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+                    workoutMode === 'handle'
+                      ? 'bball-surface'
+                      : 'text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  <Zap className="h-4 w-4" aria-hidden="true" />
+                  <span>Handle Sprint</span>
+                </button>
               </div>
-            }
-          >
-            <HandleView />
-          </Suspense>
+            )}
+
+            {workoutMode === 'handle' ? (
+              <Suspense
+                fallback={
+                  <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
+                    Loading Handle Sprint...
+                  </div>
+                }
+              >
+                <HandleView
+                  sessions={store.handleSessions}
+                  template={store.handleTemplate}
+                  onAddSession={store.addHandleSession}
+                  onDeleteSession={store.deleteHandleSession}
+                  onUpdateTemplate={store.updateHandleTemplate}
+                  initialAction={handleInitialAction}
+                  onInitialActionConsumed={() => setHandleInitialAction(null)}
+                  onLiveStateChange={setHandleIsLive}
+                />
+              </Suspense>
+            ) : (
+              <WorkoutsView
+                draft={store.draft}
+                activeTemplate={store.activeTemplate}
+                templates={store.templates}
+                sessions={store.sessions}
+                editingSessionId={store.editingSessionId}
+                timer={store.timer}
+                showRoutinePicker={!routinePicked && !hasActiveProgress}
+                onChooseRoutine={(templateId, withTimer) => {
+                  if (templateId !== store.activeTemplate.id) {
+                    store.switchDraftTemplate(templateId);
+                  }
+                  if (withTimer && store.timer.status === 'idle') {
+                    store.startTimer();
+                  }
+                  setRoutinePicked(true);
+                }}
+                onBackToPicker={() => setRoutinePicked(false)}
+                onDiscardWorkout={() => {
+                  store.resetDraft();
+                  setRoutinePicked(false);
+                }}
+                onOpenFormCheck={() => {
+                  setStatsSubTab('form');
+                  setFromWorkout(true);
+                  setTab('analytics');
+                }}
+                onStartTimer={store.startTimer}
+                onPauseTimer={store.pauseTimer}
+                onResumeTimer={store.resumeTimer}
+                onUpdateDrillLog={store.updateDrillLog}
+                onToggleSkipDrill={store.toggleSkipDrill}
+                onAddExtraDrill={store.addExtraDrillToDraft}
+                onDateChange={store.setDraftDate}
+                onMakesOnlyChange={store.setDraftMakesOnly}
+                onToggleMood={store.toggleMoodTag}
+                onNotesChange={store.setDraftNotes}
+                onSaveSession={handleSaveSession}
+              />
+            )}
+          </div>
         )}
 
         {tab === 'history' && (
           <HistoryView
             sessions={store.sessions}
+            handleSessions={store.handleSessions}
             templates={store.templates}
             onEditSession={(session) => {
               store.startEditingSession(session);
+              setWorkoutMode('shooting');
               setRoutinePicked(true);
               setTab('workouts');
             }}
             onUpdateSessionDate={store.updateSessionDate}
             onDeleteSession={store.deleteSession}
+            onUpdateHandleDate={store.updateHandleSessionDate}
+            onDeleteHandleSession={store.deleteHandleSession}
           />
         )}
 
@@ -349,17 +426,19 @@ export default function App() {
           >
             <AnalyticsView
               sessions={store.sessions}
+              handleSessions={store.handleSessions}
               activeTemplate={store.activeTemplate}
               templates={store.templates}
               subTab={statsSubTab}
               onSubTabChange={(next) => {
                 setStatsSubTab(next);
-                if (next === 'stats') setFromWorkout(false);
+                if (next !== 'form') setFromWorkout(false);
               }}
               returnToWorkout={
                 fromWorkout
                   ? () => {
                       setFromWorkout(false);
+                      setWorkoutMode('shooting');
                       setRoutinePicked(true);
                       setTab('workouts');
                     }
@@ -435,7 +514,7 @@ export default function App() {
         className="fixed left-3 right-3 z-40 lg:hidden pointer-events-none"
         style={{ bottom: 'var(--mobile-nav-bottom)' }}
       >
-        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-6 items-center rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
+        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const active = tab === id;
             return (
@@ -444,13 +523,13 @@ export default function App() {
                 type="button"
                 onClick={() => handleSelectNav(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`btn-tactile flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-[10px] font-semibold transition-colors ${
+                className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-full px-1 text-xs font-semibold transition-colors ${
                   active
                     ? 'bg-white/[0.15] text-[var(--accent-nav)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
                     : 'text-white/90 hover:text-white'
                 }`}
               >
-                <Icon className="h-[20px] w-[20px]" aria-hidden={true} />
+                <Icon className="h-[22px] w-[22px]" aria-hidden={true} />
                 <span className="truncate leading-tight">{label}</span>
               </button>
             );
