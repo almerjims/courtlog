@@ -42,11 +42,14 @@ import {
   type SyncedProfileState,
 } from './sync.ts';
 import {
+  FULL_DYLAN_SEGMENTS,
+  TIER4_LIVE_CUES,
   createDefaultHandleTemplate,
   getSuggestedWorkoutKey,
   getTierForMinutes,
   getTierProgress,
   getTotalActiveMinutes,
+  migrateLegacyHandleTemplate,
   resolveDrillParams,
 } from './handleEngine.ts';
 
@@ -458,9 +461,30 @@ const customOverride = resolveDrillParams(
 );
 assert.equal(customOverride.workSeconds, 30);
 assert.equal(customOverride.restSeconds, 20);
+const t1Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(0));
+assert.equal(t1Attacks.displayName, 'Hang Hesi → Veer (Shoulder Bump) Finish');
+assert.equal(t1Attacks.startingSpot, 'Wings (3-pt line)');
+assert.equal(t1Attacks.targetReps, 20);
+const t2Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(125));
+assert.equal(t2Attacks.displayName, 'Inside-Out → Tight Cross → Shot-Fake & Step-Through');
+assert.equal(t2Attacks.startingSpot, 'Top of the key');
+assert.equal(t2Attacks.targetReps, 24);
+const t3Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(250));
+assert.equal(t3Attacks.displayName, 'Brake Check → Live Read (Mix Both)');
+assert.equal(t3Attacks.startingSpot, 'Wings & Top');
+assert.equal(t3Attacks.targetReps, 28);
 const t4Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(400));
 assert.equal(t4Attacks.randomCues, true);
 assert.equal(t4Attacks.targetReps, 30);
+assert.equal(TIER4_LIVE_CUES.length, 3);
+assert.equal(FULL_DYLAN_SEGMENTS.length, 3);
+const migrated = migrateLegacyHandleTemplate({
+  ...defHandle,
+  A: defHandle.A.map((b) =>
+    b.blockNumber === 4 ? { ...b, title: 'Brakes & Ant-Man Live Attacks' } : b,
+  ),
+});
+assert.equal(migrated.A[3].title, 'Brakes & Dylan Harper Live Attacks');
 
 // Handle Sprint dates count toward unified Home day streak
 const combinedStreak = computeStreaks([s1, s2], '2026-12-12', ['2026-12-12']);

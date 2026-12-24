@@ -25,8 +25,10 @@ export const HANDLE_TIERS: HandleTierConfig[] = [
     block3RepsPerSide: 6,
     block3Rest: 20,
     block3Sets: 2,
-    block4MoveTitle: 'Walk-Up Hezi → Burst to Rim',
-    block4MoveCue: 'Eyes at rim on the hang, drop hips, explode downhill past defender',
+    block4MoveTitle: 'Hang Hesi → Veer (Shoulder Bump) Finish',
+    block4StartingSpot: 'Wings (3-pt line)',
+    block4MoveCue:
+      'Float the hesi at 60% speed, burst past the marker, intentionally veer your inside shoulder into the lane, plant on two, and finish high off the glass.',
     block4TargetReps: 20,
     block4RandomCues: false,
   },
@@ -43,8 +45,10 @@ export const HANDLE_TIERS: HandleTierConfig[] = [
     block3RepsPerSide: 7,
     block3Rest: 18,
     block3Sets: 2,
-    block4MoveTitle: 'Split-Stance Tween → Burst + Tight Behind-the-Back Counter',
-    block4MoveCue: 'Snap tween hard into low split, explode or wrap tight behind back',
+    block4MoveTitle: 'Inside-Out → Tight Cross → Shot-Fake & Step-Through',
+    block4StartingSpot: 'Top of the key',
+    block4MoveCue:
+      'Shift the defender with the inside-out, snap a low crossover downhill, land on a balanced two-foot jump stop, sell the shot fake, and step through.',
     block4TargetReps: 24,
     block4RandomCues: false,
   },
@@ -61,8 +65,10 @@ export const HANDLE_TIERS: HandleTierConfig[] = [
     block3RepsPerSide: 8,
     block3Rest: 15,
     block3Sets: 2,
-    block4MoveTitle: 'Full 4-Move Package + Downhill Snatch-Back Pull-Up',
-    block4MoveCue: 'Attack downhill at full speed, slam brakes on outside foot, snatch clean',
+    block4MoveTitle: 'Brake Check → Live Read (Mix Both)',
+    block4StartingSpot: 'Wings & Top',
+    block4MoveCue:
+      'Use either setup move, sprint to the paint, slam on the brakes into a two-foot stop, glance at the opposite corner (kickout vision), then finish with either a Veer or Step-Through.',
     block4TargetReps: 28,
     block4RandomCues: false,
   },
@@ -80,36 +86,55 @@ export const HANDLE_TIERS: HandleTierConfig[] = [
     block3Rest: 12,
     block3Sets: 2,
     block4MoveTitle: 'Randomized Live Cue Mode',
-    block4MoveCue: 'React immediately to each flashed move at full game speed',
+    block4StartingSpot: 'Wings & Top',
+    block4MoveCue:
+      'Tap +1 after each rep to randomly flash one of the 3 Dylan Harper combos and its starting spot.',
     block4TargetReps: 30,
     block4RandomCues: true,
   },
 ];
 
-export const TIER4_LIVE_CUES: { move: string; cue: string }[] = [
+export const TIER4_LIVE_CUES: { move: string; spot: string; cue: string }[] = [
   {
-    move: 'Walk-Up Hezi → Burst to Rim',
-    cue: 'Freeze defender with eyes up, drop hips and explode downhill',
+    move: 'Hang Hesi → Veer',
+    spot: 'Wings (3-pt line)',
+    cue: 'Float the hesi at 60% speed, burst past the marker, intentionally veer your inside shoulder into the lane, plant on two, and finish high off the glass.',
   },
   {
-    move: 'Split-Stance Tween → Burst',
-    cue: 'Snap between legs into wide split stance and rip through on dribble 1',
+    move: 'Inside-Out → Step-Through',
+    spot: 'Top of the key',
+    cue: 'Shift the defender with the inside-out, snap a low crossover downhill, land on a balanced two-foot jump stop, sell the shot fake, and step through.',
   },
   {
-    move: 'Tight Behind-the-Back Counter',
-    cue: 'Wrap ball tight behind hips without raising shoulders',
+    move: 'Brake Check → Live Read',
+    spot: 'Wings & Top',
+    cue: 'Use either setup move, sprint to the paint, slam on the brakes into a two-foot stop, glance at the opposite corner (kickout vision), then finish with either a Veer or Step-Through.',
+  },
+];
+
+export const FULL_DYLAN_SEGMENTS: {
+  windowLabel: string;
+  move: string;
+  spot: string;
+  cue: string;
+}[] = [
+  {
+    windowLabel: '0:00 – 5:00',
+    move: 'Hang Hesi → Veer (Shoulder Bump) Finish',
+    spot: 'Wings (3-pt line)',
+    cue: 'Float the hesi at 60% speed, burst past the marker, intentionally veer your inside shoulder into the lane, plant on two, and finish high off the glass.',
   },
   {
-    move: 'Downhill Snatch-Back Pull-Up',
-    cue: 'Hard outside-foot brake, snap ball back behind hip, rise on balance',
+    windowLabel: '5:00 – 10:00',
+    move: 'Inside-Out → Tight Cross → Shot-Fake & Step-Through',
+    spot: 'Top of the key',
+    cue: 'Shift the defender with the inside-out, snap a low crossover downhill, land on a balanced two-foot jump stop, sell the shot fake, and step through.',
   },
   {
-    move: 'Inverted Drag → Cross Burst',
-    cue: 'Sell the drag hesitation, then snap low cross below knees',
-  },
-  {
-    move: 'Pocket Pull → Counter Drive',
-    cue: 'Pull ball cleanly to hip pocket, read imaginary reach, burst opposite',
+    windowLabel: '10:00 – 15:00',
+    move: 'Brake Check → Live Read (Mix Both)',
+    spot: 'Wings & Top',
+    cue: 'Use either setup move, sprint to the paint, slam on the brakes into a two-foot stop, glance at the opposite corner (kickout vision), then finish with either a Veer or Step-Through.',
   },
 ];
 
@@ -182,7 +207,7 @@ export function createDefaultHandleTemplate(): HandleRoutineTemplate {
       {
         id: 'a-block-4',
         blockNumber: 4,
-        title: 'Brakes & Ant-Man Live Attacks',
+        title: 'Brakes & Dylan Harper Live Attacks',
         targetMinutes: 9,
         enabled: true,
         drills: [
@@ -195,8 +220,8 @@ export function createDefaultHandleTemplate(): HandleRoutineTemplate {
           },
           {
             id: 'a-b4-d2',
-            name: 'Ant-Man Live Attacks',
-            cue: 'Auto-scales with your Tier — explode out of every move at game speed',
+            name: 'Dylan Harper Live Attacks',
+            cue: 'Auto-scales with your Tier — drive downhill and finish off two feet',
             type: 'live_attacks',
           },
         ],
@@ -269,7 +294,7 @@ export function createDefaultHandleTemplate(): HandleRoutineTemplate {
       {
         id: 'b-block-4',
         blockNumber: 4,
-        title: 'Brakes & Ant-Man Live Attacks',
+        title: 'Brakes & Dylan Harper Live Attacks',
         targetMinutes: 9,
         enabled: true,
         drills: [
@@ -282,8 +307,8 @@ export function createDefaultHandleTemplate(): HandleRoutineTemplate {
           },
           {
             id: 'b-b4-d2',
-            name: 'Ant-Man Live Attacks',
-            cue: 'Auto-scales with your Tier — explode out of every move at game speed',
+            name: 'Dylan Harper Live Attacks',
+            cue: 'Auto-scales with your Tier — drive downhill and finish off two feet',
             type: 'live_attacks',
           },
         ],
@@ -308,7 +333,10 @@ export const HANDLE_DRILL_LIBRARY: Pick<HandleDrill, 'name' | 'cue' | 'type'>[] 
   { name: 'Cross-Jab 1-Dribble Burst', cue: 'Sell jab with shoulders, push ball past defender hip', type: 'reps' },
   { name: 'PG Primer: Between Bounce Out', cue: 'Stay balanced on balls of feet', type: 'countdown' },
   { name: 'PG Primer: Pocket Pull Retreat & Inverted Drag', cue: 'Drop hips and pull ball cleanly to hip pocket; sell the inverted drag step', type: 'countdown' },
-  { name: 'Ant-Man Live Attacks', cue: 'Explode out of every move at full game speed', type: 'live_attacks' },
+  { name: 'Dylan Harper Live Attacks', cue: 'Auto-scales with your Tier — drive downhill and finish off two feet', type: 'live_attacks' },
+  { name: 'Hang Hesi → Veer (Shoulder Bump) Finish', cue: 'Float the hesi at 60% speed, burst past the marker, intentionally veer your inside shoulder into the lane, plant on two, and finish high off the glass.', type: 'live_attacks' },
+  { name: 'Inside-Out → Tight Cross → Shot-Fake & Step-Through', cue: 'Shift the defender with the inside-out, snap a low crossover downhill, land on a balanced two-foot jump stop, sell the shot fake, and step through.', type: 'live_attacks' },
+  { name: 'Brake Check → Live Read (Mix Both)', cue: 'Use either setup move, sprint to the paint, slam on the brakes into a two-foot stop, glance at the opposite corner (kickout vision), then finish with either a Veer or Step-Through.', type: 'live_attacks' },
 ];
 
 export function getTotalActiveMinutes(sessions: HandleSessionLog[]): number {
@@ -361,6 +389,7 @@ export interface ResolvedDrillParams {
   targetReps: number;
   displayName: string;
   displayCue: string;
+  startingSpot?: string;
   burstMode: 'none' | 'fixed30' | 'random30';
   randomCues: boolean;
 }
@@ -371,7 +400,8 @@ export function resolveDrillParams(
   tier: HandleTierConfig,
 ): ResolvedDrillParams {
   const isDefaultLiveAttacks =
-    drill.type === 'live_attacks' && drill.name === 'Ant-Man Live Attacks';
+    drill.type === 'live_attacks' &&
+    (drill.name === 'Dylan Harper Live Attacks' || drill.name === 'Ant-Man Live Attacks');
 
   return {
     workSeconds: drill.workSeconds ?? tier.block1Work,
@@ -384,8 +414,36 @@ export function resolveDrillParams(
     targetReps: drill.targetReps ?? tier.block4TargetReps,
     displayName: isDefaultLiveAttacks ? tier.block4MoveTitle : drill.name,
     displayCue: isDefaultLiveAttacks ? tier.block4MoveCue : drill.cue,
+    startingSpot: isDefaultLiveAttacks ? tier.block4StartingSpot : undefined,
     burstMode: blockNumber === 2 && drill.type === 'countdown' ? tier.block2BurstMode : 'none',
     randomCues: drill.type === 'live_attacks' && tier.block4RandomCues,
+  };
+}
+
+/** Upgrade untouched legacy "Ant-Man" Block 4 labels to Dylan Harper without losing user edits. */
+export function migrateLegacyHandleTemplate(
+  tpl: HandleRoutineTemplate,
+): HandleRoutineTemplate {
+  const migrateBlocks = (blocks: HandleBlock[]) =>
+    blocks.map((b) => ({
+      ...b,
+      title:
+        b.title === 'Brakes & Ant-Man Live Attacks'
+          ? 'Brakes & Dylan Harper Live Attacks'
+          : b.title,
+      drills: b.drills.map((d) =>
+        d.name === 'Ant-Man Live Attacks'
+          ? {
+              ...d,
+              name: 'Dylan Harper Live Attacks',
+              cue: 'Auto-scales with your Tier — drive downhill and finish off two feet',
+            }
+          : d,
+      ),
+    }));
+  return {
+    A: migrateBlocks(tpl.A),
+    B: migrateBlocks(tpl.B),
   };
 }
 
@@ -453,7 +511,7 @@ export function loadHandleTemplate(): HandleRoutineTemplate {
     if (!raw) return createDefaultHandleTemplate();
     const parsed = JSON.parse(raw) as Partial<HandleRoutineTemplate>;
     if (Array.isArray(parsed.A) && Array.isArray(parsed.B) && parsed.A.length > 0 && parsed.B.length > 0) {
-      return { A: parsed.A, B: parsed.B };
+      return migrateLegacyHandleTemplate({ A: parsed.A, B: parsed.B });
     }
     return createDefaultHandleTemplate();
   } catch {

@@ -25,6 +25,7 @@ import {
   unlockHandleAudio,
 } from '../lib/handleAudio.ts';
 import {
+  FULL_DYLAN_SEGMENTS,
   HANDLE_DRILL_LIBRARY,
   TIER4_LIVE_CUES,
   cloneBlocks,
@@ -43,6 +44,8 @@ interface HandleLiveRunnerProps {
   initialBlocks: HandleBlock[];
   tier: HandleTierConfig;
   muted: boolean;
+  fullDylanMode: boolean;
+  onToggleFullDylanMode: (next: boolean) => void;
   onToggleMute: () => void;
   onSaveDrillToTemplate: (blockId: string, drillId: string, updated: HandleDrill) => void;
   onFinishSession: (result: {
@@ -60,6 +63,8 @@ export function HandleLiveRunner({
   initialBlocks,
   tier,
   muted,
+  fullDylanMode,
+  onToggleFullDylanMode,
   onToggleMute,
   onSaveDrillToTemplate,
   onFinishSession,
@@ -132,12 +137,24 @@ export function HandleLiveRunner({
       } else {
         nextRandomBurstAtRef.current = null;
       }
+    } else if (currentDrill.type === 'live_attacks' && fullDylanMode) {
+      setSecondsLeft(900); // 15:00 Full Dylan Block (3 x 5:00 segments)
     } else {
       setSecondsLeft(0);
     }
     playStartCue(muted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blockIdx, drillIdx]);
+
+  // If user toggles Standard (7m) <-> Full Dylan (15m) live while on Block 4 Live Attacks
+  useEffect(() => {
+    if (currentDrill?.type !== 'live_attacks') return;
+    if (fullDylanMode) {
+      setSecondsLeft((prev) => (prev > 0 ? prev : 900));
+    } else {
+      setSecondsLeft(0);
+    }
+  }, [fullDylanMode, currentDrill?.type]);
 
   // Advance to next drill or block
   const advanceDrill = (markBlockDoneIfLast = true) => {
@@ -212,9 +229,11 @@ export function HandleLiveRunner({
     const id = window.setInterval(() => {
       setActiveSeconds((s) => s + 1);
 
+      const isFullDylanClock = currentDrill.type === 'live_attacks' && fullDylanMode;
       const isTimerActive =
         currentDrill.type === 'interval' ||
         currentDrill.type === 'countdown' ||
+        isFullDylanClock ||
         (currentDrill.type === 'reps' && phase === 'rest');
 
       if (!isTimerActive) return;
@@ -222,9 +241,22 @@ export function HandleLiveRunner({
       setSecondsLeft((prev) => {
         const next = prev - 1;
 
-        // 3-2-1 countdown pips
-        if (next === 3 || next === 2 || next === 1) {
+        // 3-2-1 countdown pips (including before 5:00 & 10:00 Full Dylan transitions)
+        if (
+          next === 3 ||
+          next === 2 ||
+          next === 1 ||
+          (isFullDylanClock &&
+            (next === 603 || next === 602 || next === 601 || next === 303 || next === 302 || next === 301))
+        ) {
           playCountdownPip(muted);
+        }
+
+        // Full Dylan (15m) audio transition cues at 5:00 (600s left) and 10:00 (300s left)
+        if (isFullDylanClock && (next === 600 || next === 300)) {
+          playBurstCue(muted);
+          setBurstFlash(true);
+          window.setTimeout(() => setBurstFlash(false), 2600);
         }
 
         // Tier 3 / 4 Block 2 burst beeps
@@ -275,7 +307,7 @@ export function HandleLiveRunner({
           }
         }
 
-        if (currentDrill.type === 'countdown') {
+        if (currentDrill.type === 'countdown' || isFullDylanClock) {
           window.setTimeout(() => advanceDrill(true), 0);
           return 0;
         }
@@ -293,7 +325,7 @@ export function HandleLiveRunner({
 
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, currentDrill, params, phase, round, muted, blockIdx, drillIdx]);
+  }, [running, currentDrill, params, phase, round, muted, blockIdx, drillIdx, fullDylanMode]);
 
   // Helper: update current drill in-session only, and offer "Save to Template" chip
   const applyLiveDrillPatch = (patch: Partial<HandleDrill>) => {
@@ -373,6 +405,9 @@ export function HandleLiveRunner({
     (currentDrill.type === 'reps' && phase === 'rest');
 
   const activeTier4Cue = TIER4_LIVE_CUES[randomCueIdx] ?? TIER4_LIVE_CUES[0];
+  const fullDylanElapsed = Math.max(0, 900 - secondsLeft);
+  const fullDylanSegIdx = fullDylanElapsed < 300 ? 0 : fullDylanElapsed < 600 ? 1 : 2;
+  const activeFullDylanSeg = FULL_DYLAN_SEGMENTS[fullDylanSegIdx] ?? FULL_DYLAN_SEGMENTS[0];
 
   return (
     <div className="space-y-4 pb-36 lg:pb-12">
@@ -622,11 +657,15 @@ export function HandleLiveRunner({
           </div>
         )}
 
-        {/* Burst Flash Banner (Tier 3/4 Block 2) */}
+        {/* Burst / Segment Transition Flash Banner */}
         {burstFlash && (
           <div className="flex items-center justify-center gap-2 rounded-2xl bball-surface py-3 text-sm font-extrabold uppercase tracking-wider animate-pulse">
             <Zap className="h-4 w-4 fill-current" aria-hidden="true" />
-            <span>SPRINT BURST — MAX POUND SPEED!</span>
+            <span>
+              {currentDrill.type === 'live_attacks' && fullDylanMode
+                ? `SWITCH COMBO → ${activeFullDylanSeg.move}`
+                : 'SPRINT BURST — MAX POUND SPEED!'}
+            </span>
           </div>
         )}
 
@@ -724,76 +763,194 @@ export function HandleLiveRunner({
             </button>
           </div>
         ) : (
-          /* Block 4: Ant-Man Live Attacks (+1 Rep Counter + Tier 4 Random Live Cue Flasher) */
+          /* Block 4: Dylan Harper Live Attacks (Standard 7m OR Full Dylan 15m) */
           <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-5 sm:p-6 text-center space-y-4">
-            {params.randomCues && (
-              <div className="rounded-2xl border border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/12 p-4 text-left">
-                <div className="text-[10px] font-extrabold uppercase tracking-widest text-[var(--accent-primary)]">
-                  NEXT LIVE CUE (TIER 4)
-                </div>
-                <div className="mt-1 font-display text-2xl font-bold uppercase text-white">
-                  {activeTier4Cue.move}
-                </div>
-                <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  {activeTier4Cue.cue}
-                </div>
-              </div>
-            )}
-
-            <div className="tabular">
-              <div className="font-display text-7xl font-bold leading-none text-white">
-                {repsCompleted}
-                <span className="text-2xl text-[var(--text-muted)]"> / {params.targetReps}</span>
-              </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
-                <div
-                  className="progress-fill h-full rounded-full bball-surface"
-                  style={{
-                    width: `${Math.min(100, (repsCompleted / Math.max(1, params.targetReps)) * 100)}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Huge Sweaty-Hands +1 Rep Button */}
-            <button
-              type="button"
-              onClick={handleTapLiveAttackRep}
-              className="btn-tactile bball-surface w-full min-h-[72px] rounded-2xl font-display text-3xl font-bold uppercase tracking-wider"
-            >
-              +1 REP{params.randomCues ? ' · NEXT CUE' : ''}
-            </button>
-
-            {/* Live Target Rep Adjust */}
-            <div className="flex items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  applyLiveDrillPatch({ targetReps: Math.max(4, params.targetReps - 2) })
-                }
-                className="btn-tactile flex min-h-[42px] items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
+            {/* Standard (7m) / Full Dylan (15m) Toggle */}
+            <div className="flex justify-center">
+              <div
+                role="group"
+                aria-label="Block 4 attack mode"
+                className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
               >
-                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>2 Target</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => applyLiveDrillPatch({ targetReps: params.targetReps + 2 })}
-                className="btn-tactile flex min-h-[42px] items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>2 Target</span>
-              </button>
-              {repsCompleted > 0 && (
                 <button
                   type="button"
-                  onClick={() => setRepsCompleted((r) => Math.max(0, r - 1))}
-                  className="btn-tactile min-h-[42px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-muted)] hover:text-white"
+                  onClick={() => onToggleFullDylanMode(false)}
+                  aria-pressed={!fullDylanMode}
+                  className={`btn-tactile rounded-full px-3 py-1.5 text-xs font-bold ${
+                    !fullDylanMode
+                      ? 'bg-white text-[#0E0F13]'
+                      : 'text-[var(--text-muted)] hover:text-white'
+                  }`}
                 >
-                  Undo
+                  Standard (7m)
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => onToggleFullDylanMode(true)}
+                  aria-pressed={fullDylanMode}
+                  className={`btn-tactile rounded-full px-3 py-1.5 text-xs font-bold ${
+                    fullDylanMode
+                      ? 'bball-surface'
+                      : 'text-[var(--text-muted)] hover:text-white'
+                  }`}
+                >
+                  Full Dylan (15m)
+                </button>
+              </div>
             </div>
+
+            {fullDylanMode ? (
+              <>
+                {/* 3 x 5:00 Segment Pills */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {FULL_DYLAN_SEGMENTS.map((seg, i) => (
+                    <div
+                      key={seg.windowLabel}
+                      className={`rounded-xl border px-2 py-1.5 text-[10px] font-bold tabular ${
+                        i === fullDylanSegIdx
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-white'
+                          : i < fullDylanSegIdx
+                            ? 'border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {seg.windowLabel}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Active 5:00 Combo Card */}
+                <div className="rounded-2xl border border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/10 p-4 text-left space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-widest text-[var(--accent-primary)]">
+                      BLOCK {fullDylanSegIdx + 1} OF 3 · {activeFullDylanSeg.windowLabel}
+                    </span>
+                    <span className="rounded-full bg-[var(--bg-surface)] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                      Spot: {activeFullDylanSeg.spot}
+                    </span>
+                  </div>
+                  <div className="font-display text-xl sm:text-2xl font-bold uppercase text-white">
+                    {activeFullDylanSeg.move}
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    {activeFullDylanSeg.cue}
+                  </div>
+                </div>
+
+                {/* 15:00 Countdown + Quick Time Adjust */}
+                <div className="font-display text-6xl sm:text-7xl font-bold leading-none text-white tabular tracking-tight">
+                  {formatMmSs(secondsLeft)}
+                </div>
+
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => adjustTime(-15)}
+                    className="btn-tactile min-h-[44px] min-w-[78px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-white tabular"
+                  >
+                    -15s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustTime(15)}
+                    className="btn-tactile min-h-[44px] min-w-[78px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-white tabular"
+                  >
+                    +15s
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleTapLiveAttackRep}
+                  className="btn-tactile bball-surface w-full min-h-[64px] rounded-2xl font-display text-2xl font-bold uppercase tracking-wider tabular"
+                >
+                  +1 FINISH ({repsCompleted})
+                </button>
+              </>
+            ) : (
+              <>
+                {params.randomCues ? (
+                  <div className="rounded-2xl border border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/12 p-4 text-left space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] font-extrabold uppercase tracking-widest text-[var(--accent-primary)]">
+                        NEXT LIVE CUE (TIER 4)
+                      </span>
+                      <span className="rounded-full bg-[var(--bg-surface)] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                        Spot: {activeTier4Cue.spot}
+                      </span>
+                    </div>
+                    <div className="font-display text-2xl font-bold uppercase text-white">
+                      {activeTier4Cue.move}
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      {activeTier4Cue.cue}
+                    </div>
+                  </div>
+                ) : (
+                  params.startingSpot && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-1 text-xs font-bold text-[var(--text-secondary)]">
+                      <span>Starting Spot:</span>
+                      <span className="text-white">{params.startingSpot}</span>
+                    </div>
+                  )
+                )}
+
+                <div className="tabular">
+                  <div className="font-display text-7xl font-bold leading-none text-white">
+                    {repsCompleted}
+                    <span className="text-2xl text-[var(--text-muted)]"> / {params.targetReps}</span>
+                  </div>
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                    <div
+                      className="progress-fill h-full rounded-full bball-surface"
+                      style={{
+                        width: `${Math.min(100, (repsCompleted / Math.max(1, params.targetReps)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Huge Sweaty-Hands +1 Rep Button */}
+                <button
+                  type="button"
+                  onClick={handleTapLiveAttackRep}
+                  className="btn-tactile bball-surface w-full min-h-[72px] rounded-2xl font-display text-3xl font-bold uppercase tracking-wider"
+                >
+                  +1 REP{params.randomCues ? ' · NEXT CUE' : ''}
+                </button>
+
+                {/* Live Target Rep Adjust */}
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyLiveDrillPatch({ targetReps: Math.max(4, params.targetReps - 2) })
+                    }
+                    className="btn-tactile flex min-h-[42px] items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
+                  >
+                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>2 Target</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyLiveDrillPatch({ targetReps: params.targetReps + 2 })}
+                    className="btn-tactile flex min-h-[42px] items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>2 Target</span>
+                  </button>
+                  {repsCompleted > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRepsCompleted((r) => Math.max(0, r - 1))}
+                      className="btn-tactile min-h-[42px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-muted)] hover:text-white"
+                    >
+                      Undo
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
 

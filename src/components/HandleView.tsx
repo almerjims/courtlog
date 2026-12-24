@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { unlockHandleAudio } from '../lib/handleAudio.ts';
 import {
+  FULL_DYLAN_SEGMENTS,
   formatDrillMeta,
   getSuggestedWorkoutKey,
   getTierProgress,
@@ -68,6 +69,7 @@ export function HandleView({
   const [manualWorkout, setManualWorkout] = useState<HandleWorkoutKey>(workoutKey);
   const [manualMinutes, setManualMinutes] = useState<number>(25);
   const [manualBlocks, setManualBlocks] = useState<number>(4);
+  const [fullDylanMode, setFullDylanMode] = useState<boolean>(false);
   const [isLive, setIsLive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -88,8 +90,12 @@ export function HandleView({
     [activeBlocks],
   );
   const plannedMinutes = useMemo(
-    () => enabledBlocks.reduce((s, b) => s + b.targetMinutes, 0),
-    [enabledBlocks],
+    () =>
+      enabledBlocks.reduce(
+        (s, b) => s + b.targetMinutes + (b.blockNumber === 4 && fullDylanMode ? 8 : 0),
+        0,
+      ),
+    [enabledBlocks, fullDylanMode],
   );
 
   useEffect(() => {
@@ -198,6 +204,8 @@ export function HandleView({
         initialBlocks={activeBlocks}
         tier={progress.tier}
         muted={muted}
+        fullDylanMode={fullDylanMode}
+        onToggleFullDylanMode={setFullDylanMode}
         onToggleMute={handleToggleMute}
         onSaveDrillToTemplate={handleSaveDrillToTemplate}
         onFinishSession={handleFinishSession}
@@ -359,15 +367,50 @@ export function HandleView({
               block.enabled ? '' : 'opacity-50'
             }`}
           >
-            <div className="flex items-center justify-between gap-3 bg-[var(--bg-well)]/60 px-5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[var(--bg-well)]/60 px-5 py-3">
               <div className="min-w-0">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-                  Block {block.blockNumber} · {block.targetMinutes} min
+                  Block {block.blockNumber} ·{' '}
+                  {block.targetMinutes + (block.blockNumber === 4 && fullDylanMode ? 8 : 0)} min
                 </div>
                 <h3 className="text-sm sm:text-base font-bold text-white truncate">
                   {block.title}
                 </h3>
               </div>
+
+              {block.blockNumber === 4 && block.enabled && (
+                <div
+                  role="group"
+                  aria-label="Block 4 attack mode"
+                  className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setFullDylanMode(false)}
+                    aria-pressed={!fullDylanMode}
+                    className={`btn-tactile rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      !fullDylanMode
+                        ? 'bg-white text-[#0E0F13]'
+                        : 'text-[var(--text-muted)] hover:text-white'
+                    }`}
+                  >
+                    Standard (7m)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFullDylanMode(true)}
+                    aria-pressed={fullDylanMode}
+                    className={`btn-tactile rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      fullDylanMode
+                        ? 'bball-surface'
+                        : 'text-[var(--text-muted)] hover:text-white'
+                    }`}
+                  >
+                    Full Dylan (15m)
+                  </button>
+                </div>
+              )}
+
               {!block.enabled && (
                 <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-muted)]">
                   Skipped
@@ -378,6 +421,52 @@ export function HandleView({
             {block.enabled && (
               <div className="divide-y divide-[var(--border-subtle)]">
                 {block.drills.map((drill) => {
+                  if (block.blockNumber === 4 && drill.type === 'live_attacks' && fullDylanMode) {
+                    return (
+                      <div key={drill.id} className="divide-y divide-[var(--border-subtle)]/70">
+                        {FULL_DYLAN_SEGMENTS.map((seg, idx) => {
+                          const segKey = `${drill.id}-seg-${idx}`;
+                          const segOpen = expandedDrillId === segKey;
+                          return (
+                            <div key={segKey}>
+                              <button
+                                type="button"
+                                onClick={() => setExpandedDrillId(segOpen ? null : segKey)}
+                                aria-expanded={segOpen}
+                                className="flex w-full min-h-[54px] items-center justify-between gap-3 px-5 py-3 text-left hover:bg-white/[0.02] transition-colors"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-sm font-semibold text-white truncate">
+                                    {seg.move}
+                                  </div>
+                                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                                    Spot: {seg.spot}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0 tabular">
+                                  <span className="rounded-full bg-[var(--accent-primary)]/15 px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent-primary)]">
+                                    {seg.windowLabel}
+                                  </span>
+                                  {segOpen ? (
+                                    <ChevronUp className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                                  ) : (
+                                    <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                                  )}
+                                </div>
+                              </button>
+                              {segOpen && (
+                                <div className="border-t border-[var(--border-subtle)]/60 bg-[var(--bg-well)]/60 px-5 py-2.5 text-xs text-[var(--text-secondary)]">
+                                  <strong className="text-[var(--accent-primary)]">Cue:</strong>{' '}
+                                  {seg.cue}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  }
+
                   const isOpen = expandedDrillId === drill.id;
                   const resolved = resolveDrillParams(drill, block.blockNumber, progress.tier);
                   return (
@@ -388,9 +477,16 @@ export function HandleView({
                         aria-expanded={isOpen}
                         className="flex w-full min-h-[54px] items-center justify-between gap-3 px-5 py-3 text-left hover:bg-white/[0.02] transition-colors"
                       >
-                        <span className="text-sm font-semibold text-white truncate">
-                          {resolved.displayName}
-                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-white truncate">
+                            {resolved.displayName}
+                          </div>
+                          {resolved.startingSpot && (
+                            <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                              Spot: {resolved.startingSpot}
+                            </div>
+                          )}
+                        </div>
                         <div className="flex items-center gap-2 shrink-0 tabular">
                           <span className="text-xs font-semibold text-[var(--text-muted)]">
                             {formatDrillMeta(drill, block.blockNumber, progress.tier)}

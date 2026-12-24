@@ -45,6 +45,7 @@ export interface HandleTierConfig {
   block3Rest: number;
   block3Sets: number;
   block4MoveTitle: string;
+  block4StartingSpot: string;
   block4MoveCue: string;
   block4TargetReps: number;
   block4RandomCues: boolean;

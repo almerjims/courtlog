@@ -1,6 +1,9 @@
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
 import type { SavedFormCheck } from './formAnalyzer.ts';
-import { createDefaultHandleTemplate } from './handleEngine.ts';
+import {
+  createDefaultHandleTemplate,
+  migrateLegacyHandleTemplate,
+} from './handleEngine.ts';
 import type { HandleRoutineTemplate, HandleSessionLog } from '../types/handle.ts';
 import type {
   DrillLog,
@@ -195,7 +198,7 @@ export function loadProfileHandleTemplate(
     null,
   );
   if (saved && Array.isArray(saved.A) && Array.isArray(saved.B) && saved.A.length > 0 && saved.B.length > 0) {
-    return { A: saved.A, B: saved.B };
+    return migrateLegacyHandleTemplate({ A: saved.A, B: saved.B });
   }
   return createDefaultHandleTemplate();
 }
