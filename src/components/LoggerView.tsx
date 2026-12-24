@@ -26,6 +26,7 @@ import {
   formatTimeOfDay,
   todayISO,
 } from '../lib/stats.ts';
+import { loadHandleSessions } from '../lib/handleEngine.ts';
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import type { WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
 
@@ -119,28 +120,51 @@ export function LoggerView({
     [draft, activeTemplate],
   );
 
-  const streaks = useMemo(() => computeStreaks(sessions), [sessions]);
+  const handleDates = useMemo(() => loadHandleSessions().map((s) => s.date), []);
+
+  const streaks = useMemo(
+    () => computeStreaks(sessions, todayISO(), handleDates),
+    [sessions, handleDates],
+  );
 
   const weekDots = useMemo(() => {
-    const practiced = new Set(sessions.map((s) => s.date));
+    const shootingDates = new Set(sessions.map((s) => s.date));
+    const handleDateSet = new Set(handleDates);
     const end = new Date(`${todayISO()}T00:00:00`);
     const dayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-    const dots: { iso: string; letter: string; active: boolean; isToday: boolean }[] = [];
+    const dots: {
+      iso: string;
+      letter: string;
+      active: boolean;
+      label: string;
+      isToday: boolean;
+    }[] = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(end);
       d.setDate(end.getDate() - i);
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
         d.getDate(),
       ).padStart(2, '0')}`;
+      const didShoot = shootingDates.has(iso);
+      const didHandle = handleDateSet.has(iso);
+      const label =
+        didShoot && didHandle
+          ? 'Shooting + Handle Sprint'
+          : didShoot
+            ? 'Shooting'
+            : didHandle
+              ? 'Handle Sprint'
+              : 'Rest day';
       dots.push({
         iso,
         letter: dayLetters[d.getDay()],
-        active: practiced.has(iso),
+        active: didShoot || didHandle,
+        label,
         isToday: i === 0,
       });
     }
     return dots;
-  }, [sessions]);
+  }, [sessions, handleDates]);
 
   const focusDrill = useMemo(() => {
     const recent = sessions.slice(0, 10);
@@ -645,7 +669,7 @@ export function LoggerView({
                 {weekDots.map((dot) => (
                   <div key={dot.iso} className="flex flex-col items-center gap-1">
                     <span
-                      title={`${dot.iso}: ${dot.active ? 'Practiced' : 'Rest day'}`}
+                      title={`${dot.iso}: ${dot.label}`}
                       className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
                         dot.active
                           ? 'bball-surface'

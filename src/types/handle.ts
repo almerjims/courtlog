@@ -58,5 +58,6 @@ export interface HandleSessionLog {
   tierLevel: 1 | 2 | 3 | 4;
   completedBlocks: number;
   totalReps?: number;
+  manual?: boolean;
   createdAt: number;
 }

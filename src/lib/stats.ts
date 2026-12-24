@@ -169,13 +169,19 @@ function activeSessionMakes(session: WorkoutSession): number {
 }
 
 /** Compute consecutive day streak ending today or yesterday, plus best streak. */
-export function computeStreaks(sessions: WorkoutSession[], refDate = todayISO()): {
+export function computeStreaks(
+  sessions: WorkoutSession[],
+  refDate = todayISO(),
+  extraDates: string[] = [],
+): {
   current: number;
   best: number;
   weeklyMakes: number;
   totalMakes: number;
 } {
-  const uniqueDates = Array.from(new Set(sessions.map((s) => s.date))).sort();
+  const uniqueDates = Array.from(
+    new Set([...sessions.map((s) => s.date), ...extraDates]),
+  ).sort();
 
   const totalMakes = sessions.reduce((sum, s) => sum + activeSessionMakes(s), 0);
 

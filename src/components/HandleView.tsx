@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,
@@ -9,6 +10,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react';
 import { unlockHandleAudio } from '../lib/handleAudio.ts';
@@ -47,6 +49,11 @@ export function HandleView() {
 
   const [expandedDrillId, setExpandedDrillId] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
+  const [showManualLog, setShowManualLog] = useState(false);
+  const [manualDate, setManualDate] = useState<string>(() => todayISO());
+  const [manualWorkout, setManualWorkout] = useState<HandleWorkoutKey>(workoutKey);
+  const [manualMinutes, setManualMinutes] = useState<number>(25);
+  const [manualBlocks, setManualBlocks] = useState<number>(4);
   const [isLive, setIsLive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -121,6 +128,43 @@ export function HandleView() {
     const unlockedMsg =
       nextTier.level > prevTier ? ` TIER ${nextTier.level} UNLOCKED: ${nextTier.name}!` : '';
     setToast(`Logged ${loggedMins} min (Workout ${workoutKey}).${unlockedMsg}`);
+    setTimeout(() => setToast(null), unlockedMsg ? 5000 : 3200);
+  };
+
+  const openManualLog = () => {
+    setManualDate(todayISO());
+    setManualWorkout(workoutKey);
+    setManualMinutes(Math.max(1, plannedMinutes || 25));
+    setManualBlocks(Math.max(1, enabledBlocks.length || 4));
+    setShowManualLog(true);
+  };
+
+  const handleSaveManualLog = () => {
+    const mins = Math.max(1, Math.min(240, Math.floor(manualMinutes) || 25));
+    const prevTier = progress.tier.level;
+    const newLog: HandleSessionLog = {
+      id: `handle-manual-${Date.now()}`,
+      date: manualDate || todayISO(),
+      workoutKey: manualWorkout,
+      durationSeconds: mins * 60,
+      tierLevel: progress.tier.level,
+      completedBlocks: Math.max(1, Math.min(4, manualBlocks)),
+      manual: true,
+      createdAt: Date.now(),
+    };
+    const nextSessions = [newLog, ...sessions].sort((a, b) =>
+      a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date),
+    );
+    setSessions(nextSessions);
+    setShowManualLog(false);
+
+    const nextSuggested = manualWorkout === 'A' ? 'B' : 'A';
+    setWorkoutKey(nextSuggested);
+
+    const nextTier = getTierProgress(getTotalActiveMinutes(nextSessions)).tier;
+    const unlockedMsg =
+      nextTier.level > prevTier ? ` TIER ${nextTier.level} UNLOCKED: ${nextTier.name}!` : '';
+    setToast(`Manually logged ${mins} min (Workout ${manualWorkout}).${unlockedMsg}`);
     setTimeout(() => setToast(null), unlockedMsg ? 5000 : 3200);
   };
 
@@ -255,20 +299,31 @@ export function HandleView() {
             })}
           </div>
 
-          <button
-            type="button"
-            disabled={enabledBlocks.length === 0}
-            onClick={() => {
-              unlockHandleAudio();
-              setIsLive(true);
-            }}
-            className="btn-tactile bball-surface flex w-full min-h-[58px] items-center justify-center gap-2.5 rounded-full text-base font-extrabold uppercase tracking-wide disabled:opacity-45"
-          >
-            <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-            <span>
-              Start Handle Sprint {workoutKey} ({plannedMinutes} min)
-            </span>
-          </button>
+          <div className="flex items-stretch gap-2">
+            <button
+              type="button"
+              disabled={enabledBlocks.length === 0}
+              onClick={() => {
+                unlockHandleAudio();
+                setIsLive(true);
+              }}
+              className="btn-tactile bball-surface flex flex-1 min-h-[56px] items-center justify-center gap-2 rounded-full px-4 text-sm sm:text-base font-extrabold uppercase tracking-wide disabled:opacity-45"
+            >
+              <Play className="h-5 w-5 fill-current shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Start Sprint {workoutKey} ({plannedMinutes}m)
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openManualLog}
+              title="Forgot your phone? Log a completed Handle Sprint manually"
+              className="btn-tactile flex shrink-0 min-h-[56px] items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs sm:text-sm font-bold text-white hover:border-[var(--accent-primary)]"
+            >
+              Manual log
+            </button>
+          </div>
         </div>
       </section>
 
@@ -363,8 +418,15 @@ export function HandleView() {
                     {s.workoutKey}
                   </span>
                   <div className="min-w-0">
-                    <div className="font-bold text-white">
-                      {s.date} · Tier {s.tierLevel}
+                    <div className="flex items-center gap-1.5 font-bold text-white">
+                      <span>
+                        {s.date} · Tier {s.tierLevel}
+                      </span>
+                      {s.manual && (
+                        <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                          Manual
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 text-[var(--text-muted)]">
                       <span className="inline-flex items-center gap-1">
@@ -389,6 +451,154 @@ export function HandleView() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Manual Log Modal (Forgot phone / quick check-in) */}
+      {showManualLog && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Manual Log Handle Sprint"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
+          onClick={() => setShowManualLog(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
+                  Manual Log
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Left your phone off-court? Log it here to count toward your Tier &amp; Home streak.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManualLog(false)}
+                aria-label="Close manual log"
+                className="btn-tactile flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Date */}
+              <label className="block space-y-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Date
+                </span>
+                <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 min-h-[46px] focus-within:border-[var(--accent-primary)]">
+                  <CalendarDays className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+                  <input
+                    type="date"
+                    value={manualDate}
+                    onChange={(e) => e.target.value && setManualDate(e.target.value)}
+                    className="w-full bg-transparent text-sm font-bold text-white outline-none [color-scheme:dark] tabular"
+                  />
+                </div>
+              </label>
+
+              {/* Workout A / B */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Workout
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['A', 'B'] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setManualWorkout(k)}
+                      className={`btn-tactile min-h-[44px] rounded-2xl border text-sm font-bold ${
+                        manualWorkout === k
+                          ? 'border-white bg-white text-[#0E0F13]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Workout {k}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Minutes Logged */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    Active Minutes
+                  </span>
+                  <span className="text-xs font-bold text-[var(--accent-primary)] tabular">
+                    +{manualMinutes} mins to Tier
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[10, 15, 20, 25, 30].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setManualMinutes(m)}
+                      className={`btn-tactile min-h-[40px] rounded-xl border text-xs font-bold tabular ${
+                        manualMinutes === m
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {m}m
+                    </button>
+                  ))}
+                </div>
+
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={240}
+                  value={manualMinutes}
+                  onChange={(e) => setManualMinutes(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  aria-label="Custom minutes"
+                  className="w-full min-h-[44px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-sm font-bold text-white outline-none focus:border-[var(--accent-primary)] tabular"
+                />
+              </div>
+
+              {/* Blocks Completed */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Blocks Completed
+                </span>
+                <div className="grid grid-cols-4 gap-2">
+                  {[1, 2, 3, 4].map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => setManualBlocks(b)}
+                      className={`btn-tactile min-h-[42px] rounded-xl border text-xs font-bold tabular ${
+                        manualBlocks === b
+                          ? 'border-white bg-white text-[#0E0F13]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {b} / 4
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveManualLog}
+              className="btn-tactile bball-surface flex w-full min-h-[54px] items-center justify-center gap-2 rounded-full text-sm font-extrabold uppercase tracking-wide"
+            >
+              <Check className="h-4 w-4" aria-hidden="true" />
+              <span>Log Workout {manualWorkout} ({manualMinutes}m)</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Offline Template Editor Modal */}

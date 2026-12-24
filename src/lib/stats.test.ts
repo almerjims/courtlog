@@ -462,4 +462,9 @@ const t4Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinu
 assert.equal(t4Attacks.randomCues, true);
 assert.equal(t4Attacks.targetReps, 30);
 
+// Handle Sprint dates count toward unified Home day streak
+const combinedStreak = computeStreaks([s1, s2], '2026-12-12', ['2026-12-12']);
+assert.equal(combinedStreak.current, 3);
+assert.equal(combinedStreak.best, 3);
+
 console.log('All CourtLog stats, storage, multi-user, sync & Handle Sprint self-checks passed.');
