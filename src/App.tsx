@@ -215,6 +215,7 @@ export default function App() {
                 <button
                   key={id}
                   type="button"
+                  data-tour={`nav-${id}`}
                   onClick={() => handleSelectNav(id)}
                   aria-current={active ? 'page' : undefined}
                   className={`btn-tactile flex min-h-[40px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
@@ -342,6 +343,7 @@ export default function App() {
             {!handleIsLive && (
               <div
                 role="tablist"
+                data-tour="workout-switcher"
                 aria-label="Workout type"
                 className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
               >
@@ -522,7 +524,20 @@ export default function App() {
         </Suspense>
       )}
 
-      {tutorialOpen && <OnboardingTutorial onComplete={closeTutorial} />}
+      {tutorialOpen && (
+        <OnboardingTutorial
+          onNavigate={(route) => {
+            setTab(route.tab);
+            if (route.workoutMode) setWorkoutMode(route.workoutMode);
+            if (route.statsSubTab) setStatsSubTab(route.statsSubTab);
+            if (route.tab === 'workouts' && !hasActiveProgress) setRoutinePicked(false);
+          }}
+          onComplete={() => {
+            closeTutorial();
+            setTab('logger');
+          }}
+        />
+      )}
 
       {completedWorkout && (
         <WorkoutCompleteSheet

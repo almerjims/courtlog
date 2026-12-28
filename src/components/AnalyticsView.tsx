@@ -231,6 +231,7 @@ export function AnalyticsView({
       {/* Sub-Tab Switcher: Shooting | Handle */}
       <div
         role="tablist"
+        data-tour="stats-switcher"
         aria-label="Stats sections"
         className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
       >

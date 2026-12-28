@@ -359,7 +359,7 @@ export function LoggerView({
         {/* Strava-Style Live Workout Timer OR Split 75/25 Start + Manual log */}
         {!editingSessionId ? (
           timer.status === 'idle' ? (
-            <div className="mt-5 flex items-center gap-2.5">
+            <div data-tour="home-start" className="mt-5 flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => onOpenWorkouts(true)}

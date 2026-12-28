@@ -1,117 +1,167 @@
-import { useEffect, useState } from 'react';
-import {
-  BarChart3,
-  ChevronLeft,
-  ChevronRight,
-  Flame,
-  Smartphone,
-  Target,
-  Zap,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { NavTab } from '../types.ts';
 
 export const TUTORIAL_DONE_KEY = 'courtlog_tutorial_done_v1';
 
+export interface TourRoute {
+  tab: NavTab;
+  workoutMode?: 'shooting' | 'handle';
+  statsSubTab?: 'stats' | 'handle';
+}
+
 interface OnboardingTutorialProps {
+  onNavigate: (route: TourRoute) => void;
   onComplete: () => void;
 }
 
-interface TutorialStep {
-  badge: string;
+interface TourStep {
+  id: string;
+  route: TourRoute;
+  target: string;
+  fallbackTarget: string;
   title: string;
-  subtitle: string;
-  bullets: string[];
-  visual: React.ReactNode;
+  body: string;
+  tip: string;
 }
 
-const STEPS: TutorialStep[] = [
+const TOUR_STEPS: TourStep[] = [
   {
-    badge: 'Step 1 of 5',
-    title: 'Welcome to CourtLog',
-    subtitle: 'Your personal basketball gym log — built for fast, one-handed courtside use.',
-    bullets: [
-      'Track daily shooting workouts and dribbling drills in one place.',
-      'Works 100% offline — no account or login required.',
-      'Everything stays private on your phone (with easy Backup & Sync).',
-    ],
-    visual: (
-      <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-white/15 bg-[var(--bg-well)] shadow-lg overflow-hidden">
-        <img src="./logo.png" alt="" aria-hidden="true" className="h-20 w-20 object-cover" />
-      </div>
-    ),
+    id: 'home',
+    route: { tab: 'logger' },
+    target: 'home-start',
+    fallbackTarget: 'nav-logger',
+    title: 'Home — Start or Log Fast',
+    body: 'Tap Start Workout to run a timed session, or Manual log to enter shots anytime. Your daily streak and 7-day dots live right below.',
+    tip: '100% free & works offline — even with no gym Wi-Fi.',
   },
   {
-    badge: 'Step 2 of 5',
-    title: 'Log Shooting in Seconds',
-    subtitle: 'Open the Workout tab to pick a routine (like 200-Make or 150 3PTs).',
-    bullets: [
-      'After Set (Misses): shoot your spot, then tap how many you missed in 1 tap.',
-      'Every Shot: tap +Make / +Miss live if you prefer counting as you go.',
-      'Hit Save Workout at the bottom to record your accuracy and PRs.',
-    ],
-    visual: (
-      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bball-surface shadow-lg">
-        <Target className="h-10 w-10 text-white" aria-hidden="true" />
-      </div>
-    ),
+    id: 'workout-shooting',
+    route: { tab: 'workouts', workoutMode: 'shooting' },
+    target: 'workout-switcher',
+    fallbackTarget: 'nav-workouts',
+    title: 'Workout — Shooting & Handles',
+    body: 'Switch between Shooting routines (like 200-Make or 150 3PTs) and Handle Sprint dribbling right here at the top.',
+    tip: 'In Shooting, just finish your set and tap how many shots you missed.',
   },
   {
-    badge: 'Step 3 of 5',
-    title: 'Level Up Your Handles',
-    subtitle: 'Switch to Handle Sprint inside Workout (or tap the card on Home).',
-    bullets: [
-      'Audio beeps guide every round — tap any drill row to read how to do it.',
-      'Every minute logged unlocks harder Levels (from Foundation to Game Speed).',
-      'Forgot your phone? Tap Manual log to still count the workout.',
-    ],
-    visual: (
-      <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/15 text-[var(--accent-primary)] shadow-lg">
-        <Zap className="h-10 w-10 fill-current" aria-hidden="true" />
-      </div>
-    ),
+    id: 'workout-handle',
+    route: { tab: 'workouts', workoutMode: 'handle' },
+    target: 'handle-card',
+    fallbackTarget: 'nav-workouts',
+    title: 'Handle Sprint — Level Up',
+    body: 'Guided dribbling workouts with audio beeps. Every minute you log unlocks harder Levels — and tap Manual log if you left your phone off-court.',
+    tip: 'Tap any drill row below to see how to do it.',
   },
   {
-    badge: 'Step 4 of 5',
-    title: 'Streaks, Shot Map & Stats',
-    subtitle: 'Every shooting or dribbling workout builds your daily streak.',
-    bullets: [
-      'History shows your 12-week Practice Calendar and lets you share PNG cards.',
-      'Stats shows your Court Shot Map — green spots are hot, red spots need work.',
-      'Tap any saved workout in History to edit the date, view splits, or copy.',
-    ],
-    visual: (
-      <div className="flex h-20 w-20 items-center justify-center gap-1 rounded-3xl border border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)] shadow-lg">
-        <Flame className="h-8 w-8 text-[var(--accent-primary)]" aria-hidden="true" />
-        <BarChart3 className="h-8 w-8" aria-hidden="true" />
-      </div>
-    ),
+    id: 'history',
+    route: { tab: 'history' },
+    target: 'history-calendar',
+    fallbackTarget: 'nav-history',
+    title: 'History — Practice Calendar',
+    body: 'Watch your 12-week calendar fill up with shooting (orange) and dribbling (amber) days. Tap any workout to edit its date or make a Share Card.',
+    tip: 'Both shooting and dribbling days count toward your streak.',
   },
   {
-    badge: 'Step 5 of 5',
-    title: 'Install Like a Phone App',
-    subtitle: 'Add CourtLog to your Home Screen for full-screen offline gym sessions.',
-    bullets: [
-      'iPhone (Safari): tap the Share icon at the bottom → Add to Home Screen.',
-      'Android (Chrome): tap the ⋮ menu at the top right → Install App.',
-      'You can replay this tutorial anytime inside Settings.',
-    ],
-    visual: (
-      <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-[#38BDF8]/40 bg-[#38BDF8]/15 text-[#38BDF8] shadow-lg">
-        <Smartphone className="h-10 w-10" aria-hidden="true" />
-      </div>
-    ),
+    id: 'stats',
+    route: { tab: 'analytics', statsSubTab: 'stats' },
+    target: 'stats-switcher',
+    fallbackTarget: 'nav-analytics',
+    title: 'Stats — Shot Map & Records',
+    body: 'Check your Court Shot Map (green = hot, red = practice more), Personal Records, Left vs. Right splits, and Handle minutes.',
+    tip: 'Switch between Shooting and Handle stats anytime.',
+  },
+  {
+    id: 'settings',
+    route: { tab: 'templates' },
+    target: 'settings-backup',
+    fallbackTarget: 'nav-templates',
+    title: 'Settings — Backup & Phone App',
+    body: 'Customize routines, export backups, sync across your phone & computer, or replay this tour anytime.',
+    tip: 'Install tip: Safari Share → Add to Home Screen (iOS) or ⋮ → Install App (Android).',
   },
 ];
 
-export function OnboardingTutorial({ onComplete }: OnboardingTutorialProps) {
-  const [stepIdx, setStepIdx] = useState(0);
+interface TargetRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
 
+function findVisibleTargetRect(selector: string): TargetRect | null {
+  const nodes = document.querySelectorAll<HTMLElement>(`[data-tour="${selector}"]`);
+  for (const el of nodes) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      return { top: r.top, left: r.left, width: r.width, height: r.height };
+    }
+  }
+  return null;
+}
+
+export function OnboardingTutorial({ onNavigate, onComplete }: OnboardingTutorialProps) {
+  const [stepIdx, setStepIdx] = useState(0);
+  const [rect, setRect] = useState<TargetRect | null>(null);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 390,
+    h: typeof window !== 'undefined' ? window.innerHeight : 844,
+  }));
+
+  const step = TOUR_STEPS[stepIdx];
+
+  const measure = useCallback(() => {
+    setViewport({ w: window.innerWidth, h: window.innerHeight });
+    const found =
+      findVisibleTargetRect(step.target) ?? findVisibleTargetRect(step.fallbackTarget);
+    setRect(found);
+  }, [step.target, step.fallbackTarget]);
+
+  // Navigate to the step's menu and scroll target into view
+  useEffect(() => {
+    onNavigate(step.route);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+
+    // Re-measure a few times while lazy chunks (HandleView, AnalyticsView, TemplatesView) mount
+    const timers = [40, 140, 320, 600].map((ms) =>
+      window.setTimeout(() => {
+        const nodes = document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`);
+        for (const el of nodes) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            if (r.top < 72 || r.bottom > window.innerHeight - 160) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            break;
+          }
+        }
+        measure();
+      }, ms),
+    );
+
+    const observer = new MutationObserver(() => measure());
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepIdx]);
+
+  // Keyboard navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onComplete();
       } else if (e.key === 'ArrowRight') {
-        setStepIdx((i) => Math.min(STEPS.length - 1, i + 1));
+        setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
       } else if (e.key === 'ArrowLeft') {
         setStepIdx((i) => Math.max(0, i - 1));
       }
@@ -120,105 +170,164 @@ export function OnboardingTutorial({ onComplete }: OnboardingTutorialProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onComplete]);
 
-  const step = STEPS[stepIdx];
   const isFirst = stepIdx === 0;
-  const isLast = stepIdx === STEPS.length - 1;
+  const isLast = stepIdx === TOUR_STEPS.length - 1;
+
+  // Compute spotlight box & tooltip placement (above or below target, clamped to viewport)
+  const pad = 6;
+  const cardWidth = Math.min(360, viewport.w - 24);
+  const estCardHeight = 250;
+
+  let placeBelow = true;
+  let cardTop = Math.max(80, (viewport.h - estCardHeight) / 2);
+  let cardLeft = (viewport.w - cardWidth) / 2;
+  let arrowLeftPct = 50;
+
+  if (rect) {
+    const spaceBelow = viewport.h - (rect.top + rect.height + pad);
+    const spaceAbove = rect.top - pad;
+    placeBelow = spaceBelow >= estCardHeight + 20 || spaceBelow >= spaceAbove;
+
+    const targetCenterX = rect.left + rect.width / 2;
+    cardLeft = Math.max(12, Math.min(viewport.w - cardWidth - 12, targetCenterX - cardWidth / 2));
+    arrowLeftPct = Math.max(
+      12,
+      Math.min(88, ((targetCenterX - cardLeft) / cardWidth) * 100),
+    );
+
+    if (placeBelow) {
+      cardTop = Math.min(
+        viewport.h - estCardHeight - 16,
+        rect.top + rect.height + pad + 16,
+      );
+    } else {
+      cardTop = Math.max(16, rect.top - pad - estCardHeight - 16);
+    }
+  }
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="tutorial-step-title"
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/85 p-0 sm:p-4 backdrop-blur-sm"
+      aria-labelledby="tour-step-title"
+      className="fixed inset-0 z-[70] pointer-events-auto"
     >
-      <div className="sheet-enter flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl">
-        {/* Top Bar: Step Badge + Skip Button */}
-        <div className="flex items-center justify-between gap-3 px-5 pt-5">
-          <span className="rounded-full border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[var(--accent-primary)]">
-            {step.badge}
-          </span>
+      {/* Backdrop + Spotlight Cutout Ring */}
+      {rect ? (
+        <div
+          aria-hidden="true"
+          className="fixed rounded-3xl border-2 border-[#FF6B2B] transition-all duration-300 pointer-events-none"
+          style={{
+            top: Math.max(4, rect.top - pad),
+            left: Math.max(4, rect.left - pad),
+            width: Math.min(viewport.w - 8, rect.width + pad * 2),
+            height: rect.height + pad * 2,
+            boxShadow:
+              '0 0 0 9999px rgba(8, 9, 13, 0.78), 0 0 28px rgba(255, 107, 43, 0.65)',
+          }}
+        />
+      ) : (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-xs" aria-hidden="true" />
+      )}
 
-          <button
-            type="button"
-            onClick={onComplete}
-            className="btn-tactile min-h-[38px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
-          >
-            Skip
-          </button>
-        </div>
+      {/* Floating Pointer Tooltip Card */}
+      <div
+        className="fixed transition-all duration-300"
+        style={{
+          top: cardTop,
+          left: cardLeft,
+          width: cardWidth,
+        }}
+      >
+        {/* Pointer Arrow pointing UP at spotlight above */}
+        {rect && placeBelow && (
+          <div
+            aria-hidden="true"
+            className="absolute -top-2.5 h-5 w-5 -translate-x-1/2 rotate-45 border-l-2 border-t-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
+            style={{ left: `${arrowLeftPct}%` }}
+          />
+        )}
 
-        {/* Slide Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-          <div className="flex flex-col items-center text-center space-y-3">
-            {step.visual}
+        <div className="relative rounded-3xl border-2 border-[#FF6B2B]/70 bg-[var(--bg-surface)] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.85)] space-y-3.5">
+          {/* Header: Step Pill + Skip */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-full bg-[var(--accent-primary)]/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[var(--accent-primary)]">
+              Step {stepIdx + 1} of {TOUR_STEPS.length}
+            </span>
+            <button
+              type="button"
+              onClick={onComplete}
+              className="btn-tactile min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
+            >
+              Skip
+            </button>
+          </div>
+
+          {/* Copy */}
+          <div className="space-y-1.5">
             <h2
-              id="tutorial-step-title"
-              className="font-display text-3xl font-bold uppercase tracking-wide text-white leading-tight"
+              id="tour-step-title"
+              className="font-display text-2xl font-bold uppercase tracking-wide text-white leading-tight"
             >
               {step.title}
             </h2>
-            <p className="text-sm font-medium text-[var(--text-secondary)]">{step.subtitle}</p>
+            <p className="text-xs sm:text-sm leading-relaxed text-white/90">{step.body}</p>
+            <p className="rounded-xl bg-[var(--bg-well)] px-3 py-2 text-[11px] font-medium text-[var(--text-secondary)]">
+              <strong className="text-[var(--accent-primary)]">Tip:</strong> {step.tip}
+            </p>
           </div>
 
-          <ul className="space-y-2.5">
-            {step.bullets.map((line) => (
-              <li
-                key={line}
-                className="flex items-start gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 py-3 text-xs sm:text-sm text-[var(--text-secondary)]"
-              >
-                <span
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]"
-                  aria-hidden="true"
-                />
-                <span className="leading-relaxed text-white/90">{line}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* Footer: Progress Dots + Back / Next */}
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4">
-          <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
-            {STEPS.map((s, idx) => (
+          {/* Progress Dots */}
+          <div className="flex items-center justify-center gap-1.5 pt-0.5" aria-hidden="true">
+            {TOUR_STEPS.map((s, idx) => (
               <button
-                key={s.badge}
+                key={s.id}
                 type="button"
                 tabIndex={-1}
                 onClick={() => setStepIdx(idx)}
                 className={`h-2 rounded-full transition-all ${
                   idx === stepIdx
-                    ? 'w-7 bg-[var(--accent-primary)]'
-                    : 'w-2 bg-white/20 hover:bg-white/35'
+                    ? 'w-6 bg-[var(--accent-primary)]'
+                    : 'w-2 bg-white/20 hover:bg-white/40'
                 }`}
               />
             ))}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          {/* Controls */}
+          <div className="flex items-center gap-2">
             {!isFirst && (
               <button
                 type="button"
                 onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                className="btn-tactile flex min-h-[50px] items-center justify-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-sm font-bold text-white"
+                className="btn-tactile flex min-h-[44px] items-center justify-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-white"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Back</span>
               </button>
             )}
-
             <button
               type="button"
               onClick={() => {
                 if (isLast) onComplete();
                 else setStepIdx((i) => i + 1);
               }}
-              className="btn-tactile bball-surface flex flex-1 min-h-[50px] items-center justify-center gap-1.5 rounded-full px-5 text-sm font-extrabold uppercase tracking-wide"
+              className="btn-tactile bball-surface flex flex-1 min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 text-xs sm:text-sm font-extrabold uppercase tracking-wide"
             >
               <span>{isLast ? "Let's Hoop!" : 'Next'}</span>
               {!isLast && <ChevronRight className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
         </div>
+
+        {/* Pointer Arrow pointing DOWN at spotlight below */}
+        {rect && !placeBelow && (
+          <div
+            aria-hidden="true"
+            className="absolute -bottom-2.5 h-5 w-5 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
+            style={{ left: `${arrowLeftPct}%` }}
+          />
+        )}
       </div>
     </div>
   );

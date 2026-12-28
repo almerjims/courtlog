@@ -344,7 +344,10 @@ export function HistoryView({
       </section>
 
       {/* Simple Practice Calendar */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      <section
+        data-tour="history-calendar"
+        className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">Practice Calendar</h2>

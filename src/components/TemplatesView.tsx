@@ -264,7 +264,10 @@ export function TemplatesView({
       )}
 
       {/* Sync & Players + Backup */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      <section
+        data-tour="settings-backup"
+        className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
