@@ -70,8 +70,21 @@ export function HandleView({
   const [manualMinutes, setManualMinutes] = useState<number>(25);
   const [manualBlocks, setManualBlocks] = useState<number>(4);
   const [fullDylanMode, setFullDylanMode] = useState<boolean>(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isLive, setIsLive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showManualLog) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowManualLog(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showManualLog]);
 
   useEffect(() => {
     saveHandleMuted(muted);
@@ -558,14 +571,37 @@ export function HandleView({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onDeleteSession(s.id)}
-                  aria-label="Delete handle session"
-                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--miss-text)]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                {confirmDeleteId === s.id ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteSession(s.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="btn-tactile min-h-[34px] rounded-xl bg-[var(--miss-solid)] px-2.5 text-[11px] font-bold text-white"
+                    >
+                      Delete?
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      aria-label="Cancel delete"
+                      className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(s.id)}
+                    aria-label="Delete handle session"
+                    className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -578,11 +614,11 @@ export function HandleView({
           role="dialog"
           aria-modal="true"
           aria-label="Manual Log Handle Sprint"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
           onClick={() => setShowManualLog(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl space-y-5"
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">

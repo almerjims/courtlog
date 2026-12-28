@@ -104,8 +104,68 @@ export function HandleLiveRunner({
   const [savedChipFeedback, setSavedChipFeedback] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
 
-  // Next random burst timestamp for Tier 4 Block 2
+  // Next random burst timestamp for Tier 4 Block 2 + live refs for pure interval ticking
   const nextRandomBurstAtRef = useRef<number | null>(null);
+  const secondsLeftRef = useRef(0);
+  const activeSecondsRef = useRef(0);
+  const totalRepsRef = useRef(0);
+  const burstTimerRef = useRef<number | null>(null);
+  const [wakeLocked, setWakeLocked] = useState(false);
+
+  const setSecondsSync = (val: number) => {
+    secondsLeftRef.current = val;
+    setSecondsLeft(val);
+  };
+
+  useEffect(() => {
+    activeSecondsRef.current = activeSeconds;
+  }, [activeSeconds]);
+
+  useEffect(() => {
+    totalRepsRef.current = totalRepsLogged;
+  }, [totalRepsLogged]);
+
+  useEffect(() => {
+    return () => {
+      if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
+    };
+  }, []);
+
+  // Keep phone screen awake while Handle Sprint live runner is running
+  useEffect(() => {
+    if (!running) {
+      setWakeLocked(false);
+      return;
+    }
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (!nav.wakeLock) return;
+
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+
+    const acquire = async () => {
+      try {
+        sentinel = await nav.wakeLock!.request('screen');
+        if (!cancelled) setWakeLocked(true);
+      } catch {
+        if (!cancelled) setWakeLocked(false);
+      }
+    };
+
+    void acquire();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      setWakeLocked(false);
+      void sentinel?.release().catch(() => {});
+    };
+  }, [running]);
 
   const currentBlock = blocks[blockIdx] ?? null;
   const currentDrill = currentBlock?.drills[drillIdx] ?? null;
@@ -126,9 +186,9 @@ export function HandleLiveRunner({
     setPendingTemplateSave(null);
 
     if (currentDrill.type === 'interval') {
-      setSecondsLeft(params.workSeconds);
+      setSecondsSync(params.workSeconds);
     } else if (currentDrill.type === 'countdown') {
-      setSecondsLeft(params.durationSeconds);
+      setSecondsSync(params.durationSeconds);
       if (params.burstMode === 'random30') {
         nextRandomBurstAtRef.current = Math.max(
           15,
@@ -138,9 +198,9 @@ export function HandleLiveRunner({
         nextRandomBurstAtRef.current = null;
       }
     } else if (currentDrill.type === 'live_attacks' && fullDylanMode) {
-      setSecondsLeft(900); // 15:00 Full Dylan Block (3 x 5:00 segments)
+      setSecondsSync(900); // 15:00 Full Dylan Block (3 x 5:00 segments)
     } else {
-      setSecondsLeft(0);
+      setSecondsSync(0);
     }
     playStartCue(muted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,9 +210,9 @@ export function HandleLiveRunner({
   useEffect(() => {
     if (currentDrill?.type !== 'live_attacks') return;
     if (fullDylanMode) {
-      setSecondsLeft((prev) => (prev > 0 ? prev : 900));
+      if (secondsLeftRef.current <= 0) setSecondsSync(900);
     } else {
-      setSecondsLeft(0);
+      setSecondsSync(0);
     }
   }, [fullDylanMode, currentDrill?.type]);
 
@@ -173,9 +233,9 @@ export function HandleLiveRunner({
     } else {
       playCompleteCue(muted);
       onFinishSession({
-        durationSeconds: Math.max(activeSeconds, 1),
+        durationSeconds: Math.max(activeSecondsRef.current, 1),
         completedBlocks: blocks.length,
-        totalReps: totalRepsLogged,
+        totalReps: totalRepsRef.current,
       });
     }
   };
@@ -188,9 +248,9 @@ export function HandleLiveRunner({
     } else {
       playCompleteCue(muted);
       onFinishSession({
-        durationSeconds: Math.max(activeSeconds, 1),
+        durationSeconds: Math.max(activeSecondsRef.current, 1),
         completedBlocks,
-        totalReps: totalRepsLogged,
+        totalReps: totalRepsRef.current,
       });
     }
   };
@@ -201,7 +261,7 @@ export function HandleLiveRunner({
       if (round < params.rounds) {
         setRound((r) => r + 1);
         setPhase('work');
-        setSecondsLeft(params.workSeconds);
+        setSecondsSync(params.workSeconds);
         playStartCue(muted);
       } else {
         advanceDrill(true);
@@ -212,7 +272,7 @@ export function HandleLiveRunner({
       if (round < params.sets) {
         setRound((r) => r + 1);
         setPhase('work');
-        setSecondsLeft(0);
+        setSecondsSync(0);
         playStartCue(muted);
       } else {
         advanceDrill(true);
@@ -222,12 +282,19 @@ export function HandleLiveRunner({
     advanceDrill(true);
   };
 
-  // Master 1-second ticker (drives activeSeconds + countdowns + audio cues)
+  // Master 1-second ticker (pure state updates outside React updaters so StrictMode never double-fires)
   useEffect(() => {
     if (!running || !currentDrill || !params) return;
 
+    const triggerBurstFlash = (ms: number) => {
+      setBurstFlash(true);
+      if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
+      burstTimerRef.current = window.setTimeout(() => setBurstFlash(false), ms);
+    };
+
     const id = window.setInterval(() => {
-      setActiveSeconds((s) => s + 1);
+      activeSecondsRef.current += 1;
+      setActiveSeconds(activeSecondsRef.current);
 
       const isFullDylanClock = currentDrill.type === 'live_attacks' && fullDylanMode;
       const isTimerActive =
@@ -238,89 +305,89 @@ export function HandleLiveRunner({
 
       if (!isTimerActive) return;
 
-      setSecondsLeft((prev) => {
-        const next = prev - 1;
+      const next = secondsLeftRef.current - 1;
 
-        // 3-2-1 countdown pips (including before 5:00 & 10:00 Full Dylan transitions)
-        if (
-          next === 3 ||
-          next === 2 ||
-          next === 1 ||
-          (isFullDylanClock &&
-            (next === 603 || next === 602 || next === 601 || next === 303 || next === 302 || next === 301))
-        ) {
-          playCountdownPip(muted);
-        }
+      // 3-2-1 countdown pips (including before 5:00 & 10:00 Full Dylan transitions)
+      if (
+        next === 3 ||
+        next === 2 ||
+        next === 1 ||
+        (isFullDylanClock &&
+          (next === 603 || next === 602 || next === 601 || next === 303 || next === 302 || next === 301))
+      ) {
+        playCountdownPip(muted);
+      }
 
-        // Full Dylan (15m) audio transition cues at 5:00 (600s left) and 10:00 (300s left)
-        if (isFullDylanClock && (next === 600 || next === 300)) {
+      // Full Dylan (15m) audio transition cues at 5:00 (600s left) and 10:00 (300s left)
+      if (isFullDylanClock && (next === 600 || next === 300)) {
+        playBurstCue(muted);
+        triggerBurstFlash(2600);
+      }
+
+      // Tier 3 / 4 Block 2 burst beeps
+      if (currentDrill.type === 'countdown' && next > 3) {
+        if (params.burstMode === 'fixed30' && next % 30 === 0) {
           playBurstCue(muted);
-          setBurstFlash(true);
-          window.setTimeout(() => setBurstFlash(false), 2600);
+          triggerBurstFlash(2400);
+        } else if (
+          params.burstMode === 'random30' &&
+          nextRandomBurstAtRef.current !== null &&
+          next === nextRandomBurstAtRef.current
+        ) {
+          playBurstCue(muted);
+          triggerBurstFlash(2400);
+          nextRandomBurstAtRef.current = Math.max(
+            10,
+            next - (20 + Math.floor(Math.random() * 20)),
+          );
         }
+      }
 
-        // Tier 3 / 4 Block 2 burst beeps
-        if (currentDrill.type === 'countdown' && next > 3) {
-          if (params.burstMode === 'fixed30' && next % 30 === 0) {
-            playBurstCue(muted);
-            setBurstFlash(true);
-            window.setTimeout(() => setBurstFlash(false), 2400);
-          } else if (
-            params.burstMode === 'random30' &&
-            nextRandomBurstAtRef.current !== null &&
-            next === nextRandomBurstAtRef.current
-          ) {
-            playBurstCue(muted);
-            setBurstFlash(true);
-            window.setTimeout(() => setBurstFlash(false), 2400);
-            nextRandomBurstAtRef.current = Math.max(
-              10,
-              next - (20 + Math.floor(Math.random() * 20)),
-            );
+      if (next > 0) {
+        setSecondsSync(next);
+        return;
+      }
+
+      // Timer hit 0 — transition state cleanly outside state updaters
+      if (currentDrill.type === 'interval') {
+        if (phase === 'work') {
+          if (round >= params.rounds) {
+            setSecondsSync(0);
+            advanceDrill(true);
+            return;
           }
-        }
-
-        if (next > 0) return next;
-
-        // Timer hit 0 — transition state
-        if (currentDrill.type === 'interval') {
-          if (phase === 'work') {
-            if (round >= params.rounds) {
-              window.setTimeout(() => advanceDrill(true), 0);
-              return 0;
-            }
-            if (params.restSeconds > 0) {
-              setPhase('rest');
-              playRestCue(muted);
-              return params.restSeconds;
-            }
-            // 0s OFF (Tier 4): immediately start next round
-            setRound((r) => r + 1);
-            playStartCue(muted);
-            return params.workSeconds;
-          } else {
-            // Rest finished -> next round
-            setPhase('work');
-            setRound((r) => r + 1);
-            playStartCue(muted);
-            return params.workSeconds;
+          if (params.restSeconds > 0) {
+            setPhase('rest');
+            playRestCue(muted);
+            setSecondsSync(params.restSeconds);
+            return;
           }
-        }
-
-        if (currentDrill.type === 'countdown' || isFullDylanClock) {
-          window.setTimeout(() => advanceDrill(true), 0);
-          return 0;
-        }
-
-        if (currentDrill.type === 'reps' && phase === 'rest') {
+          // 0s OFF (Tier 4): immediately start next round
+          setRound((r) => r + 1);
+          playStartCue(muted);
+          setSecondsSync(params.workSeconds);
+          return;
+        } else {
           setPhase('work');
           setRound((r) => r + 1);
           playStartCue(muted);
-          return 0;
+          setSecondsSync(params.workSeconds);
+          return;
         }
+      }
 
-        return 0;
-      });
+      if (currentDrill.type === 'countdown' || isFullDylanClock) {
+        setSecondsSync(0);
+        advanceDrill(true);
+        return;
+      }
+
+      if (currentDrill.type === 'reps' && phase === 'rest') {
+        setPhase('work');
+        setRound((r) => r + 1);
+        playStartCue(muted);
+        setSecondsSync(0);
+      }
     }, 1000);
 
     return () => window.clearInterval(id);
@@ -356,7 +423,7 @@ export function HandleLiveRunner({
   };
 
   const adjustTime = (delta: number) => {
-    setSecondsLeft((s) => Math.max(5, s + delta));
+    setSecondsSync(Math.max(5, secondsLeftRef.current + delta));
   };
 
   const handleCompleteRepSet = () => {
@@ -369,7 +436,7 @@ export function HandleLiveRunner({
     }
     if (params.restSeconds > 0) {
       setPhase('rest');
-      setSecondsLeft(params.restSeconds);
+      setSecondsSync(params.restSeconds);
       playRestCue(muted);
     } else {
       setRound((r) => r + 1);
@@ -424,7 +491,7 @@ export function HandleLiveRunner({
             Workout {workoutKey} · Tier {tier.level}
           </span>
           <span className="rounded-full bg-[var(--bg-well)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent-primary)]">
-            {formatMmSs(activeSeconds)} active
+            {formatMmSs(activeSeconds)} active{wakeLocked ? ' · Awake' : ''}
           </span>
         </div>
 

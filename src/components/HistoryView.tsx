@@ -380,16 +380,25 @@ export function HistoryView({
                   : day.handleMins > 0
                     ? `${day.date}: ${day.handleMins}m Handle Sprint`
                     : `${day.date}: ${day.makes} shots made`;
+              const clickable = Boolean(day.sessionId || day.handleMins > 0);
               return (
                 <button
                   key={day.date}
                   type="button"
-                  disabled={!day.sessionId}
-                  onClick={() => day.sessionId && openSessionModal(day.sessionId)}
+                  disabled={!clickable}
+                  onClick={() => {
+                    if (day.sessionId) {
+                      openSessionModal(day.sessionId);
+                    } else if (day.handleMins > 0) {
+                      setRoutineFilter('handle');
+                      setMoodFilter('all');
+                      setSearchQuery(day.date);
+                    }
+                  }}
                   title={tip}
                   aria-label={tip}
                   className={`h-6 w-6 sm:h-7 sm:w-full rounded-md border transition-opacity ${tone} ${
-                    day.sessionId ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                    clickable ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
                   }`}
                 />
               );
@@ -547,14 +556,37 @@ export function HistoryView({
                           </div>
                           <div className="text-[11px] text-[var(--text-muted)]">active</div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteHandleSession(hs.id)}
-                          aria-label="Delete handle session"
-                          className="btn-tactile flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-[var(--miss-text)]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                        {confirmDeleteId === hs.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteHandleSession(hs.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="btn-tactile min-h-[36px] rounded-xl bg-[var(--miss-solid)] px-2.5 text-xs font-bold text-white"
+                            >
+                              Delete?
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              aria-label="Cancel delete"
+                              className="btn-tactile flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
+                            >
+                              <X className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(hs.id)}
+                            aria-label="Delete handle session"
+                            className="btn-tactile flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

@@ -6,8 +6,7 @@ import { computeStreaks } from './lib/stats.ts';
 import { LoggerView } from './components/LoggerView.tsx';
 import { WorkoutsView } from './components/WorkoutsView.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
-import { TemplatesView } from './components/TemplatesView.tsx';
-import { SyncDialog } from './components/SyncDialog.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { WorkoutCompleteSheet } from './components/WorkoutCompleteSheet.tsx';
 import type { NavTab, WorkoutSession } from './types.ts';
 
@@ -17,6 +16,14 @@ const AnalyticsView = lazy(() =>
 
 const HandleView = lazy(() =>
   import('./components/HandleView.tsx').then((m) => ({ default: m.HandleView })),
+);
+
+const TemplatesView = lazy(() =>
+  import('./components/TemplatesView.tsx').then((m) => ({ default: m.TemplatesView })),
+);
+
+const SyncDialog = lazy(() =>
+  import('./components/SyncDialog.tsx').then((m) => ({ default: m.SyncDialog })),
 );
 
 function RecordRingIcon({ className }: { className?: string }) {
@@ -244,7 +251,7 @@ export default function App() {
             </button>
 
             <span className="hidden sm:inline-block rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular">
-              {store.sessions.length} saved
+              {store.sessions.length + store.handleSessions.length} saved
             </span>
           </div>
         </div>
@@ -252,6 +259,24 @@ export default function App() {
 
       {/* Main Content */}
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 pt-5 sm:px-6 outline-none">
+        {handleIsLive && (tab !== 'workouts' || workoutMode !== 'handle') && (
+          <button
+            type="button"
+            onClick={() => {
+              setWorkoutMode('handle');
+              setTab('workouts');
+            }}
+            className="btn-tactile bball-surface mb-4 flex w-full min-h-[46px] items-center justify-between gap-2 rounded-2xl px-4 text-xs sm:text-sm font-extrabold uppercase tracking-wide"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
+              Handle Sprint Running
+            </span>
+            <span>Tap to Return →</span>
+          </button>
+        )}
+
+        <ErrorBoundary>
         {tab === 'logger' && (
           <LoggerView
             draft={store.draft}
@@ -335,26 +360,7 @@ export default function App() {
               </div>
             )}
 
-            {workoutMode === 'handle' ? (
-              <Suspense
-                fallback={
-                  <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
-                    Loading Handle Sprint...
-                  </div>
-                }
-              >
-                <HandleView
-                  sessions={store.handleSessions}
-                  template={store.handleTemplate}
-                  onAddSession={store.addHandleSession}
-                  onDeleteSession={store.deleteHandleSession}
-                  onUpdateTemplate={store.updateHandleTemplate}
-                  initialAction={handleInitialAction}
-                  onInitialActionConsumed={() => setHandleInitialAction(null)}
-                  onLiveStateChange={setHandleIsLive}
-                />
-              </Suspense>
-            ) : (
+            {workoutMode === 'shooting' && (
               <WorkoutsView
                 draft={store.draft}
                 activeTemplate={store.activeTemplate}
@@ -395,6 +401,30 @@ export default function App() {
                 onSaveSession={handleSaveSession}
               />
             )}
+          </div>
+        )}
+
+        {/* Keep HandleView mounted while live so accidental tab switches never lose an active sprint */}
+        {((tab === 'workouts' && workoutMode === 'handle') || handleIsLive) && (
+          <div className={tab === 'workouts' && workoutMode === 'handle' ? '' : 'hidden'}>
+            <Suspense
+              fallback={
+                <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
+                  Loading Handle Sprint...
+                </div>
+              }
+            >
+              <HandleView
+                sessions={store.handleSessions}
+                template={store.handleTemplate}
+                onAddSession={store.addHandleSession}
+                onDeleteSession={store.deleteHandleSession}
+                onUpdateTemplate={store.updateHandleTemplate}
+                initialAction={handleInitialAction}
+                onInitialActionConsumed={() => setHandleInitialAction(null)}
+                onLiveStateChange={setHandleIsLive}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -455,36 +485,47 @@ export default function App() {
         )}
 
         {tab === 'templates' && (
-          <TemplatesView
-            templates={store.templates}
-            sessions={store.sessions}
-            activeTemplateId={store.activeTemplate.id}
-            activeProfileId={store.activeProfileId}
-            activeProfileName={store.activeProfile.name}
-            syncStatus={sync.status}
-            onOpenSync={() => setSyncOpen(true)}
-            onSelectTemplate={(id) => {
-              store.switchDraftTemplate(id);
-              setTab('workouts');
-            }}
-            onUpsertTemplate={store.upsertTemplate}
-            onDeleteTemplate={store.deleteTemplate}
-            onImportBackup={store.importBackup}
-          />
+          <Suspense
+            fallback={
+              <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
+                Loading Settings...
+              </div>
+            }
+          >
+            <TemplatesView
+              templates={store.templates}
+              sessions={store.sessions}
+              activeTemplateId={store.activeTemplate.id}
+              activeProfileId={store.activeProfileId}
+              activeProfileName={store.activeProfile.name}
+              syncStatus={sync.status}
+              onOpenSync={() => setSyncOpen(true)}
+              onSelectTemplate={(id) => {
+                store.switchDraftTemplate(id);
+                setTab('workouts');
+              }}
+              onUpsertTemplate={store.upsertTemplate}
+              onDeleteTemplate={store.deleteTemplate}
+              onImportBackup={store.importBackup}
+            />
+          </Suspense>
         )}
+        </ErrorBoundary>
       </main>
 
       {syncOpen && (
-        <SyncDialog
-          profiles={store.profiles}
-          activeProfile={store.activeProfile}
-          sync={sync}
-          onSwitchProfile={store.switchProfile}
-          onCreateProfile={store.createProfile}
-          onRenameProfile={store.renameProfile}
-          onDeleteProfile={store.deleteProfile}
-          onClose={() => setSyncOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <SyncDialog
+            profiles={store.profiles}
+            activeProfile={store.activeProfile}
+            sync={sync}
+            onSwitchProfile={store.switchProfile}
+            onCreateProfile={store.createProfile}
+            onRenameProfile={store.renameProfile}
+            onDeleteProfile={store.deleteProfile}
+            onClose={() => setSyncOpen(false)}
+          />
+        </Suspense>
       )}
 
       {completedWorkout && (
