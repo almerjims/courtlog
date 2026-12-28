@@ -378,16 +378,16 @@ export function AnalyticsView({
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={handleStats.weekly} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
-                    <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="weekLabel"
-                      stroke="#8B91A3"
+                      stroke="var(--text-muted)"
                       fontSize={11}
                       tickLine={false}
-                      axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                      axisLine={{ stroke: 'var(--border-subtle)' }}
                     />
                     <YAxis
-                      stroke="#8B91A3"
+                      stroke="var(--text-muted)"
                       fontSize={11}
                       tickLine={false}
                       axisLine={false}
@@ -395,13 +395,13 @@ export function AnalyticsView({
                       tickFormatter={(v) => `${v}m`}
                     />
                     <Tooltip
-                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                      cursor={{ fill: 'var(--border-subtle)' }}
                       contentStyle={{
-                        backgroundColor: '#171920',
-                        borderColor: 'rgba(255,255,255,0.15)',
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-strong)',
                         borderRadius: '14px',
                         fontSize: '12px',
-                        color: '#F7F8FA',
+                        color: 'var(--text-primary)',
                       }}
                       labelFormatter={(_, payload) => {
                         const row = payload?.[0]?.payload;
@@ -585,15 +585,15 @@ export function AnalyticsView({
                     role="img"
                     aria-label="Interactive basketball half-court shooting accuracy map with 9 zones"
                   >
-                    <rect x="8" y="8" width="344" height="220" rx="12" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.5" />
-                    <rect x="128" y="8" width="104" height="110" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
-                    <circle cx="180" cy="118" r="34" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
-                    <line x1="160" y1="22" x2="200" y2="22" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" />
+                    <rect x="8" y="8" width="344" height="220" rx="12" fill="none" stroke="var(--border-strong)" strokeWidth="1.5" />
+                    <rect x="128" y="8" width="104" height="110" fill="var(--bg-surface)" fillOpacity="0.45" stroke="var(--border-strong)" strokeWidth="1.5" />
+                    <circle cx="180" cy="118" r="34" fill="none" stroke="var(--border-strong)" strokeWidth="1.5" />
+                    <line x1="160" y1="22" x2="200" y2="22" stroke="var(--text-muted)" strokeWidth="2.5" />
                     <circle cx="180" cy="31" r="6.5" fill="none" stroke="var(--accent-primary)" strokeWidth="2.2" />
                     <path
                       d="M36 8 V74 C36 154 100 198 180 198 C260 198 324 154 324 74 V8"
                       fill="none"
-                      stroke="rgba(255,255,255,0.16)"
+                      stroke="var(--border-strong)"
                       strokeWidth="1.5"
                     />
 
@@ -797,13 +797,13 @@ export function AnalyticsView({
             >
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                   <XAxis
                     dataKey="date"
                     stroke="var(--text-muted)"
                     fontSize={11}
                     tickLine={false}
-                    axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                    axisLine={{ stroke: 'var(--border-subtle)' }}
                   />
                   <YAxis
                     domain={[0, 100]}
@@ -924,13 +924,13 @@ export function AnalyticsView({
               <div className="h-52 w-full" role="img" aria-label="Weekly shooting volume bar chart for the last 8 weeks">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={weeklyVolume} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
-                    <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="weekLabel"
                       stroke="var(--text-muted)"
                       fontSize={11}
                       tickLine={false}
-                      axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                      axisLine={{ stroke: 'var(--border-subtle)' }}
                     />
                     <YAxis
                       stroke="var(--text-muted)"
@@ -940,7 +940,7 @@ export function AnalyticsView({
                       allowDecimals={false}
                     />
                     <Tooltip
-                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                      cursor={{ fill: 'var(--border-subtle)' }}
                       contentStyle={{
                         backgroundColor: 'var(--bg-surface)',
                         borderColor: 'var(--border-strong)',
@@ -1057,9 +1057,9 @@ function CourtNode({
           ? 'rgba(255, 107, 43, 0.24)'
           : 'rgba(244, 63, 94, 0.24)';
   const stroke = selected
-    ? '#FFFFFF'
+    ? 'var(--text-primary)'
     : pct === null
-      ? 'rgba(255,255,255,0.18)'
+      ? 'var(--border-strong)'
       : pct >= 55
         ? 'var(--make-solid)'
         : pct >= 40
@@ -1120,7 +1120,7 @@ function CourtNode({
         x={w / 2}
         y="28"
         textAnchor="middle"
-        fill="#FFFFFF"
+        fill="var(--text-primary)"
         fontSize="11.5"
         fontWeight="800"
         fontFamily="Space Grotesk, sans-serif"

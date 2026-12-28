@@ -122,46 +122,50 @@ html[data-theme='light'] body {
   );
 }
 
-html[data-theme='light'] .text-white:not(.bball-surface):not(.bball-surface *):not(.keep-white):not(.keep-white *) {
-  color: var(--text-primary);
+html[data-theme='light'] .text-white:not(.bball-surface):not(.bball-surface *):not(.keep-white):not(.keep-white *):not(.bg-\[var\(--accent-primary\)\]):not(.bg-\[\#FF6B2B\]):not(.bg-\[var\(--make-solid-btn\)\]):not(.bg-\[var\(--miss-solid-btn\)\]) {
+  color: var(--text-primary) !important;
 }
 
 html[data-theme='light'] .text-white\/90:not(.bball-surface):not(.bball-surface *),
 html[data-theme='light'] .text-white\/85:not(.bball-surface):not(.bball-surface *),
 html[data-theme='light'] .text-white\/80:not(.bball-surface):not(.bball-surface *) {
-  color: var(--text-secondary);
+  color: var(--text-secondary) !important;
 }
 
 html[data-theme='light'] .hover\:text-white:hover:not(.bball-surface):not(.keep-white) {
-  color: var(--text-primary);
+  color: var(--text-primary) !important;
 }
 
 html[data-theme='light'] .bg-white.text-\[\#0E0F13\] {
-  background-color: #111318;
-  border-color: #111318;
-  color: #ffffff;
+  background-color: #111318 !important;
+  border-color: #111318 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] .bg-white.text-\[\#0E0F13\] * {
+  color: #ffffff !important;
 }
 
 html[data-theme='light'] .bg-white\/\[0\.15\],
 html[data-theme='light'] .bg-white\/\[0\.14\],
 html[data-theme='light'] .bg-white\/10,
 html[data-theme='light'] .bg-white\/15 {
-  background-color: rgba(15, 17, 23, 0.08);
+  background-color: rgba(15, 17, 23, 0.08) !important;
 }
 
 html[data-theme='light'] .bg-white\/\[0\.08\],
 html[data-theme='light'] .bg-white\/\[0\.06\],
 html[data-theme='light'] .bg-white\/5 {
-  background-color: rgba(15, 17, 23, 0.06);
+  background-color: rgba(15, 17, 23, 0.06) !important;
 }
 
 html[data-theme='light'] .hover\:bg-white\/5:hover,
 html[data-theme='light'] .hover\:bg-white\/\[0\.02\]:hover {
-  background-color: rgba(15, 17, 23, 0.04);
+  background-color: rgba(15, 17, 23, 0.04) !important;
 }
 
 html[data-theme='light'] .border-white\/25 {
-  border-color: var(--border-strong);
+  border-color: var(--border-strong) !important;
 }
 
 html[data-theme='light'] .bg-\[var\(--bg-surface\)\] {
@@ -170,7 +174,7 @@ html[data-theme='light'] .bg-\[var\(--bg-surface\)\] {
 
 html[data-theme='light'] .bball-surface,
 html[data-theme='light'] .bball-surface * {
-  color: #ffffff;
+  color: #ffffff !important;
 }
 
 html[data-theme='light'] .ring-white\/10 {
