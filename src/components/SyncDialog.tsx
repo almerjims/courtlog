@@ -15,7 +15,7 @@ import {
   User,
   Users,
   X,
-} from 'lucide-react';
+} from './AppIcons.tsx';
 import { DEFAULT_PROFILE_ID } from '../lib/storage.ts';
 import type { SyncHandle, SyncStatus } from '../lib/sync.ts';
 import type { UserProfile } from '../types.ts';

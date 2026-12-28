@@ -14,8 +14,8 @@ import {
   Volume2,
   VolumeX,
   X,
-} from 'lucide-react';
-import { AppIcon } from './AppIcon.tsx';
+  Zap,
+} from './AppIcons.tsx';
 import {
   playBurstCue,
   playCompleteCue,
@@ -727,7 +727,7 @@ export function HandleLiveRunner({
         {/* Burst / Segment Transition Flash Banner */}
         {burstFlash && (
           <div className="flex items-center justify-center gap-2 rounded-2xl bball-surface py-3 text-sm font-extrabold uppercase tracking-wider animate-pulse">
-            <AppIcon name="handle" className="h-5 w-5" />
+            <Zap className="h-4 w-4 fill-current" aria-hidden="true" />
             <span>
               {currentDrill.type === 'live_attacks' && fullDylanMode
                 ? `SWITCH COMBO → ${activeFullDylanSeg.move}`

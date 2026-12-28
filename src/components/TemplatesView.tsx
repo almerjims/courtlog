@@ -12,7 +12,7 @@ import {
   RotateCcw,
   Trash2,
   Upload,
-} from 'lucide-react';
+} from './AppIcons.tsx';
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
 import { buildSessionsCSV, todayISO } from '../lib/stats.ts';
 import { exportBackupJSON } from '../lib/storage.ts';

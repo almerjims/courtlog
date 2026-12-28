@@ -6,11 +6,6 @@ const PRECACHE_URLS = /*__PRECACHE_URLS__*/ [
   './logo.png',
   './icon-192.png',
   './icon-512.png',
-  './icons/flame.png',
-  './icons/trophy.png',
-  './icons/handle.png',
-  './icons/target.png',
-  './icons/cold.png',
 ];
 
 self.addEventListener('install', (event) => {

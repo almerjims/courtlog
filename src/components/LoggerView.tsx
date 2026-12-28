@@ -4,15 +4,17 @@ import {
   ChevronRight,
   Clock,
   Cloud,
+  Flame,
   Pause,
   Play,
   RotateCcw,
   Save,
   Square,
+  Target,
   Trash2,
   X,
-} from 'lucide-react';
-import { AppIcon } from './AppIcon.tsx';
+  Zap,
+} from './AppIcons.tsx';
 import {
   computeAllDrillRankings,
   computeSessionSummary,
@@ -645,7 +647,7 @@ export function LoggerView({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-                  <AppIcon name="handle" className="h-4 w-4" />
+                  <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   <span>Dribbling · Level {handleProgress.tier.level}</span>
                 </div>
                 <div className="mt-0.5 text-base font-bold text-white truncate">
@@ -699,7 +701,7 @@ export function LoggerView({
               <div className="flex items-center gap-4 tabular">
                 <div className="flex items-center gap-2">
                   <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]">
-                    <AppIcon name="flame" className="h-6 w-6" />
+                    <Flame className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div>
                     <div className="font-display text-2xl font-bold leading-none text-white">
@@ -797,7 +799,7 @@ export function LoggerView({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[var(--miss-border)] bg-[var(--miss-bg)] text-[var(--miss-text)]">
-                    <AppIcon name="target" className="h-5 w-5" />
+                    <Target className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
@@ -851,7 +853,7 @@ export function LoggerView({
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-bold text-white tabular">{hs.date}</span>
                             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/15 px-2 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]">
-                              <AppIcon name="handle" className="h-3.5 w-3.5" />
+                              <Zap className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                               Handle {hs.workoutKey}
                             </span>
                             {hs.manual && (

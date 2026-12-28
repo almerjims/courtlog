@@ -11,8 +11,8 @@ import {
   Volume2,
   VolumeX,
   X,
-} from 'lucide-react';
-import { AppIcon } from './AppIcon.tsx';
+  Zap,
+} from './AppIcons.tsx';
 import { unlockHandleAudio } from '../lib/handleAudio.ts';
 import {
   FULL_DYLAN_SEGMENTS,
@@ -248,7 +248,7 @@ export function HandleView({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[var(--accent-primary)]">
-              <AppIcon name="handle" className="h-4 w-4" />
+              <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
               <span>Tier {progress.tier.level}</span>
             </div>
             <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white leading-none">

@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Trash2,
   X,
-} from 'lucide-react';
+} from './AppIcons.tsx';
 import {
   HANDLE_DRILL_LIBRARY,
   cloneBlocks,
