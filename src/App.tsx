@@ -4,12 +4,15 @@ import {
   Calendar,
   Cloud,
   CloudOff,
+  Download,
   Home,
   RecordRingIcon,
   Sliders,
   User,
   Zap,
 } from './components/AppIcons.tsx';
+import { usePwaInstall } from './hooks/usePwaInstall.ts';
+import { InstallAppSheet } from './components/InstallAppSheet.tsx';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
 import { useGistSync } from './lib/sync.ts';
 import { computeStreaks } from './lib/stats.ts';
@@ -92,6 +95,15 @@ export default function App() {
   const [statsSubTab, setStatsSubTab] = useState<'stats' | 'handle'>(initial.subTab);
   const [syncOpen, setSyncOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [installSheetOpen, setInstallSheetOpen] = useState(false);
+  const pwaInstall = usePwaInstall();
+
+  const handleInstallApp = async () => {
+    const result = await pwaInstall.promptInstall();
+    if (result === 'manual') {
+      setInstallSheetOpen(true);
+    }
+  };
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       return window.localStorage.getItem('courtlog_theme_v1') === 'light' ? 'light' : 'dark';
@@ -278,8 +290,20 @@ export default function App() {
             })}
           </nav>
 
-          {/* Theme Toggle + Active Player + Private Gist Sync Pill */}
+          {/* Install + Theme Toggle + Active Player + Private Gist Sync Pill */}
           <div className="flex shrink-0 items-center gap-2">
+            {!pwaInstall.isInstalled && (pwaInstall.canNativeInstall || pwaInstall.isIOS) && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                aria-label="Install CourtLog app"
+                title="Install CourtLog to your home screen"
+                className="btn-tactile flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
+              >
+                <Download className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -571,6 +595,8 @@ export default function App() {
               onThemeChange={setTheme}
               accent={accent}
               onAccentChange={setAccent}
+              isAppInstalled={pwaInstall.isInstalled}
+              onInstallApp={handleInstallApp}
               onOpenSync={() => setSyncOpen(true)}
               onReplayTutorial={() => {
                 setTab('logger');
@@ -589,6 +615,13 @@ export default function App() {
         )}
         </ErrorBoundary>
       </main>
+
+      {installSheetOpen && (
+        <InstallAppSheet
+          isIOS={pwaInstall.isIOS}
+          onClose={() => setInstallSheetOpen(false)}
+        />
+      )}
 
       {syncOpen && (
         <Suspense fallback={null}>

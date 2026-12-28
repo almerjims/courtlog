@@ -37,6 +37,8 @@ interface TemplatesViewProps {
   onThemeChange: (next: 'dark' | 'light') => void;
   accent: string;
   onAccentChange: (next: string) => void;
+  isAppInstalled: boolean;
+  onInstallApp: () => void;
   onOpenSync: () => void;
   onReplayTutorial: () => void;
   onSelectTemplate: (id: string) => void;
@@ -64,6 +66,8 @@ export function TemplatesView({
   onThemeChange,
   accent,
   onAccentChange,
+  isAppInstalled,
+  onInstallApp,
   onOpenSync,
   onReplayTutorial,
   onSelectTemplate,
@@ -380,6 +384,22 @@ export function TemplatesView({
               {syncStatus === 'synced' ? 'Players & Sync (Linked)' : 'Players & Device Sync'}
             </span>
           </button>
+
+          {isAppInstalled ? (
+            <span className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-[var(--make-border)] bg-[var(--make-bg)] px-5 text-sm font-bold text-[var(--make-text)]">
+              <Check className="h-4 w-4" aria-hidden="true" />
+              <span>App Installed</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              className="btn-tactile flex min-h-[48px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-5 text-sm font-bold text-white hover:border-[var(--accent-primary)]"
+            >
+              <Download className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>Install App</span>
+            </button>
+          )}
 
           <button
             type="button"
