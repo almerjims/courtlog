@@ -657,6 +657,7 @@ export default function App() {
               <button
                 key={id}
                 type="button"
+                data-tour={`nav-${id}`}
                 onClick={() => handleSelectNav(id)}
                 aria-current={active ? 'page' : undefined}
                 className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-full px-1 text-xs font-semibold transition-colors ${
