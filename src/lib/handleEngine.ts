@@ -518,7 +518,9 @@ export function resolveDrillParams(
 ): ResolvedDrillParams {
   const isDefaultLiveAttacks =
     drill.type === 'live_attacks' &&
-    (drill.name === 'Dylan Harper Live Attacks' || drill.name === 'Ant-Man Live Attacks');
+    (drill.name === 'Live Game-Speed Finishes' ||
+      drill.name === 'Dylan Harper Live Attacks' ||
+      drill.name === 'Ant-Man Live Attacks');
 
   return {
     workSeconds: drill.workSeconds ?? tier.block1Work,

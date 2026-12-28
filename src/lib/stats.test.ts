@@ -417,15 +417,15 @@ const customOverride = resolveDrillParams(
 assert.equal(customOverride.workSeconds, 30);
 assert.equal(customOverride.restSeconds, 20);
 const t1Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(0));
-assert.equal(t1Attacks.displayName, 'Hang Hesi → Veer (Shoulder Bump) Finish');
+assert.equal(t1Attacks.displayName, 'Hesitation → Burst to Rim');
 assert.equal(t1Attacks.startingSpot, 'Wings (3-pt line)');
 assert.equal(t1Attacks.targetReps, 20);
 const t2Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(125));
-assert.equal(t2Attacks.displayName, 'Inside-Out → Tight Cross → Shot-Fake & Step-Through');
+assert.equal(t2Attacks.displayName, 'Inside-Out → Tight Cross → Jump Stop');
 assert.equal(t2Attacks.startingSpot, 'Top of the key');
 assert.equal(t2Attacks.targetReps, 24);
 const t3Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(250));
-assert.equal(t3Attacks.displayName, 'Brake Check → Live Read (Mix Both)');
+assert.equal(t3Attacks.displayName, 'Retreat → Change-of-Pace Attack');
 assert.equal(t3Attacks.startingSpot, 'Wings & Top');
 assert.equal(t3Attacks.targetReps, 28);
 const t4Attacks = resolveDrillParams(defHandle.A[3].drills[1], 4, getTierForMinutes(400));
