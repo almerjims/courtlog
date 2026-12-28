@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import type { NavTab } from '../types.ts';
 
 export const TUTORIAL_DONE_KEY = 'courtlog_tutorial_done_v1';
@@ -14,50 +15,81 @@ interface InteractiveStep {
   target: string;
   title: string;
   body: string;
+  /** If set, the user taps the real highlighted button to advance. Otherwise shows a compact Next button. */
   isComplete?: (tab: NavTab, workoutMode: 'shooting' | 'handle') => boolean;
 }
 
 const STEPS: InteractiveStep[] = [
   {
+    id: 'home-start',
+    target: 'home-start',
+    title: 'Home · Start Fast',
+    body: 'Tap Start Workout for a timed session, or Manual log to enter shots anytime.',
+  },
+  {
     id: 'tap-workout',
     target: 'nav-workouts',
     title: 'Tap Workout',
-    body: 'Pick a shooting routine or log shots fast.',
+    body: 'Press the glowing Workout button to open your routines.',
     isComplete: (tab) => tab === 'workouts',
+  },
+  {
+    id: 'inside-shooting',
+    target: 'workout-switcher',
+    title: 'Shooting Routines',
+    body: 'Pick a routine below. Shoot your spot, then tap how many shots you missed in 1 tap.',
   },
   {
     id: 'tap-handle',
     target: 'tab-handle',
     title: 'Tap Handle Sprint',
-    body: 'Switch here for guided dribbling drills & audio cues.',
+    body: 'Press Handle Sprint to switch to guided dribbling drills.',
     isComplete: (tab, mode) => tab === 'workouts' && mode === 'handle',
+  },
+  {
+    id: 'inside-handle',
+    target: 'handle-card',
+    title: 'Dribbling & Levels',
+    body: 'Audio beeps guide every round. Every minute unlocks harder Levels — or tap Manual log if you forgot your phone.',
   },
   {
     id: 'tap-history',
     target: 'nav-history',
     title: 'Tap History',
-    body: 'See your practice calendar, streaks & share cards.',
+    body: 'Press History to see your past workouts and streaks.',
     isComplete: (tab) => tab === 'history',
+  },
+  {
+    id: 'inside-history',
+    target: 'history-calendar',
+    title: 'Practice Calendar',
+    body: 'Orange = shooting, amber = handles. Tap any saved workout below to edit its date or make a Share Card.',
   },
   {
     id: 'tap-stats',
     target: 'nav-analytics',
     title: 'Tap Stats',
-    body: 'Check your court shot map, PRs & handle progress.',
+    body: 'Press Stats to check your shot chart and records.',
     isComplete: (tab) => tab === 'analytics',
+  },
+  {
+    id: 'inside-stats',
+    target: 'stats-switcher',
+    title: 'Shot Map & Records',
+    body: 'See hot (green) vs. cold (red) spots below, or tap Handle here to track your weekly dribbling minutes.',
   },
   {
     id: 'tap-settings',
     target: 'nav-templates',
     title: 'Tap Settings',
-    body: 'Edit routines, backup data, or replay this tour.',
+    body: 'Press Settings to customize routines and backups.',
     isComplete: (tab) => tab === 'templates',
   },
   {
-    id: 'done',
+    id: 'inside-settings',
     target: 'settings-backup',
-    title: "You're ready!",
-    body: 'Tip: Add CourtLog to your Home Screen to use it offline like an app.',
+    title: 'Backup & Phone App',
+    body: 'Sync devices, edit routines, or tap Share → Add to Home Screen to use CourtLog offline like a real app!',
   },
 ];
 
@@ -92,6 +124,7 @@ export function OnboardingTutorial({
   }));
 
   const step = STEPS[stepIdx];
+  const isTapStep = Boolean(step.isComplete);
   const isFinal = stepIdx === STEPS.length - 1;
 
   // Automatically advance the instant the user actually taps the highlighted button/tab
@@ -108,7 +141,21 @@ export function OnboardingTutorial({
 
   useEffect(() => {
     measure();
-    const timers = [40, 150, 350].map((ms) => window.setTimeout(measure, ms));
+    const timers = [40, 150, 350, 600].map((ms) =>
+      window.setTimeout(() => {
+        const nodes = document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`);
+        for (const el of nodes) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            if (r.top < 64 || r.bottom > window.innerHeight - 130) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            break;
+          }
+        }
+        measure();
+      }, ms),
+    );
     const observer = new MutationObserver(() => measure());
     observer.observe(document.body, { childList: true, subtree: true });
 
@@ -120,7 +167,7 @@ export function OnboardingTutorial({
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
     };
-  }, [measure, stepIdx]);
+  }, [measure, step.target, stepIdx]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -143,8 +190,8 @@ export function OnboardingTutorial({
   const holeBottom = holeTop + holeHeight;
 
   // Compact floating tooltip card geometry
-  const cardWidth = Math.min(256, viewport.w - 24);
-  const estCardHeight = isFinal ? 142 : 112;
+  const cardWidth = Math.min(264, viewport.w - 24);
+  const estCardHeight = isTapStep ? 106 : 148;
 
   let placeBelow = true;
   let cardTop = Math.max(80, (viewport.h - estCardHeight) / 2);
@@ -154,7 +201,7 @@ export function OnboardingTutorial({
   if (rect) {
     const spaceBelow = viewport.h - holeBottom;
     const spaceAbove = holeTop;
-    placeBelow = spaceBelow >= estCardHeight + 18 && spaceBelow >= spaceAbove;
+    placeBelow = spaceBelow >= estCardHeight + 16 && spaceBelow >= spaceAbove;
 
     const targetCenterX = rect.left + rect.width / 2;
     cardLeft = Math.max(12, Math.min(viewport.w - cardWidth - 12, targetCenterX - cardWidth / 2));
@@ -172,7 +219,7 @@ export function OnboardingTutorial({
       aria-labelledby="tour-step-title"
       className="fixed inset-0 z-[70] pointer-events-none"
     >
-      {/* 4 Dark Backdrop Panels leave a real clickable hole directly over the highlighted button */}
+      {/* 4 Dark Backdrop Panels leave a real clickable hole over the highlighted element */}
       {rect ? (
         <>
           <div
@@ -195,16 +242,17 @@ export function OnboardingTutorial({
             className="fixed right-0 bg-black/72 pointer-events-auto"
             style={{ top: holeTop, height: holeHeight, left: holeRight }}
           />
-          {/* Glowing orange ring around the live clickable button */}
           <div
             aria-hidden="true"
-            className="fixed rounded-2xl border-2 border-[#FF6B2B] pointer-events-none transition-all duration-200 animate-pulse"
+            className={`fixed rounded-2xl border-2 border-[#FF6B2B] pointer-events-none transition-all duration-200 ${
+              isTapStep ? 'animate-pulse' : ''
+            }`}
             style={{
               top: holeTop,
               left: holeLeft,
               width: holeWidth,
               height: holeHeight,
-              boxShadow: '0 0 22px rgba(255, 107, 43, 0.75)',
+              boxShadow: '0 0 22px rgba(255, 107, 43, 0.72)',
             }}
           />
         </>
@@ -255,13 +303,17 @@ export function OnboardingTutorial({
             </p>
           </div>
 
-          {isFinal && (
+          {!isTapStep && (
             <button
               type="button"
-              onClick={onComplete}
-              className="btn-tactile bball-surface w-full min-h-[38px] rounded-full text-xs font-extrabold uppercase tracking-wide"
+              onClick={() => {
+                if (isFinal) onComplete();
+                else setStepIdx((i) => i + 1);
+              }}
+              className="btn-tactile bball-surface flex w-full min-h-[36px] items-center justify-center gap-1 rounded-full text-xs font-extrabold uppercase tracking-wide"
             >
-              Let&apos;s Hoop!
+              <span>{isFinal ? "Let's Hoop!" : 'Next'}</span>
+              {!isFinal && <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
             </button>
           )}
         </div>
