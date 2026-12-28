@@ -273,7 +273,7 @@ export function AnalyticsView({
             <div className="flex items-center gap-2 mb-3.5">
               <Zap className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
               <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide text-white">
-                Handle Sprint Stats
+                Handle Drills Stats
               </h2>
             </div>
 
@@ -372,7 +372,7 @@ export function AnalyticsView({
 
             {!handleStats.hasWeekly ? (
               <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-center text-xs text-[var(--text-muted)]">
-                Log a Handle Sprint session (live or manual) to see your weekly minutes build up.
+                Log a Handle Drills session (live or manual) to see your weekly minutes build up.
               </div>
             ) : (
               <div className="h-56 w-full">

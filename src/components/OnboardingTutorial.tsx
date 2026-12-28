@@ -52,7 +52,7 @@ const STEPS: InteractiveStep[] = [
   {
     id: 'switch-handle',
     target: 'tab-handle',
-    title: 'Tap Handle Sprint',
+    title: 'Tap Handle Drills',
     body: 'Switch here for guided dribbling drills with audio beeps.',
     isComplete: (c) => c.tab === 'workouts' && c.mode === 'handle',
   },
@@ -119,7 +119,7 @@ export function OnboardingTutorial({
     }
   }, [hasLoggedDemoShot, step.id]);
 
-  // Watch for the user tapping the first Handle Sprint drill to expand its tip
+  // Watch for the user tapping the first Handle Drills drill to expand its tip
   useEffect(() => {
     if (step.id !== 'expand-cue') return;
     const checkExpanded = () => {

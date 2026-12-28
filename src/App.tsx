@@ -354,7 +354,7 @@ export default function App() {
           >
             <span className="inline-flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
-              Handle Sprint Running
+              Handle Drills Running
             </span>
             <span>Tap to Return →</span>
           </button>
@@ -405,7 +405,7 @@ export default function App() {
 
         {tab === 'workouts' && (
           <div className="space-y-4">
-            {/* Unified Workout Mode Switcher: Shooting | Handle Sprint */}
+            {/* Unified Workout Mode Switcher: Shooting | Handle Drills */}
             {!handleIsLive && (
               <div
                 role="tablist"
@@ -441,7 +441,7 @@ export default function App() {
                   }`}
                 >
                   <Zap className="h-4 w-4" aria-hidden="true" />
-                  <span>Handle Sprint</span>
+                  <span>Handle Drills</span>
                 </button>
               </div>
             )}
@@ -491,7 +491,7 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
-                  Loading Handle Sprint...
+                  Loading Handle Drills...
                 </div>
               }
             >

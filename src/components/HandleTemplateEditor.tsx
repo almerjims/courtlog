@@ -130,7 +130,7 @@ export function HandleTemplateEditor({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Edit Handle Sprint Routine"
+      aria-label="Edit Handle Drills Routine"
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
       onClick={onClose}
     >

@@ -508,7 +508,7 @@ export function HandleView({
             <button
               type="button"
               onClick={openManualLog}
-              title="Forgot your phone? Log a completed Handle Sprint manually"
+              title="Forgot your phone? Log a completed Handle Drills manually"
               className="btn-tactile flex shrink-0 min-h-[56px] items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs sm:text-sm font-bold text-white hover:border-[var(--accent-primary)]"
             >
               Manual log
@@ -679,7 +679,7 @@ export function HandleView({
         ))}
       </section>
 
-      {/* Recent Handle Sprint Sessions */}
+      {/* Recent Handle Drills Sessions */}
       {sessions.length > 0 && (
         <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
           <div className="flex items-center justify-between">
@@ -765,7 +765,7 @@ export function HandleView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Manual Log Handle Sprint"
+          aria-label="Manual Log Handle Drills"
           className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
           onClick={() => setShowManualLog(false)}
         >
@@ -1017,7 +1017,7 @@ export function HandleView({
           tier={progress.tier}
           onSave={(next) => {
             onUpdateTemplate(next);
-            setToast('Handle Sprint routine saved.');
+            setToast('Handle Drills routine saved.');
             setTimeout(() => setToast(null), 2400);
           }}
           onClose={() => setShowEditor(false)}

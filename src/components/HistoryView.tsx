@@ -260,7 +260,7 @@ export function HistoryView({
     if ((routineFilter === 'all' || routineFilter === 'handle') && moodFilter === 'all') {
       for (const h of handleSessions) {
         if (q) {
-          const hay = `${h.date} handle sprint workout ${h.workoutKey} tier ${h.tierLevel} ${h.manual ? 'manual' : ''}`.toLowerCase();
+          const hay = `${h.date} handle drills workout ${h.workoutKey} tier ${h.tierLevel} ${h.manual ? 'manual' : ''}`.toLowerCase();
           if (!hay.includes(q)) continue;
         }
         out.push({ kind: 'handle', date: h.date, createdAt: h.createdAt, session: h });
@@ -381,9 +381,9 @@ export function HistoryView({
                         : 'bball-surface border-[var(--accent-nav)]/70';
               const tip =
                 day.makes > 0 && day.handleMins > 0
-                  ? `${day.date}: ${day.makes} shots + ${day.handleMins}m Handle Sprint`
+                  ? `${day.date}: ${day.makes} shots + ${day.handleMins}m Handle Drills`
                   : day.handleMins > 0
-                    ? `${day.date}: ${day.handleMins}m Handle Sprint`
+                    ? `${day.date}: ${day.handleMins}m Handle Drills`
                     : `${day.date}: ${day.makes} shots made`;
               const clickable = Boolean(day.sessionId || day.handleMins > 0);
               return (
@@ -539,7 +539,7 @@ export function HistoryView({
                           />
                           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/15 px-2.5 py-0.5 text-xs font-bold text-[var(--accent-primary)]">
                             <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
-                            Handle Sprint {hs.workoutKey}
+                            Handle Drills {hs.workoutKey}
                           </span>
                           {hs.manual && (
                             <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">

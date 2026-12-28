@@ -163,11 +163,11 @@ export function LoggerView({
       const didHandle = handleDateSet.has(iso);
       const label =
         didShoot && didHandle
-          ? 'Shooting + Handle Sprint'
+          ? 'Shooting + Handle Drills'
           : didShoot
             ? 'Shooting'
             : didHandle
-              ? 'Handle Sprint'
+              ? 'Handle Drills'
               : 'Rest day';
       dots.push({
         iso,
@@ -611,7 +611,7 @@ export function LoggerView({
 
       <hr className="border-[var(--border-subtle)]" />
 
-      {/* 3. Handle Sprint Open Row (zero stacked card bloat) */}
+      {/* 3. Handle Drills Open Row (zero stacked card bloat) */}
       <section className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -621,7 +621,7 @@ export function LoggerView({
           <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-white">
             <Zap className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
             <span className="truncate">
-              Handle Sprint · Tier {handleProgress.tier.level}
+              Handle Drills · Tier {handleProgress.tier.level}
             </span>
           </div>
           <div className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
@@ -680,7 +680,7 @@ export function LoggerView({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-white">
-                          Handle Sprint · Day {hs.workoutKey}
+                          Handle Drills · Day {hs.workoutKey}
                         </span>
                         {hs.manual && (
                           <span className="text-[10px] font-semibold text-[var(--text-muted)]">

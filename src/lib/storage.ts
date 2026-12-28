@@ -227,7 +227,7 @@ export function loadProfileHandleTemplates(
     return [
       {
         id: 'my-personal-handle',
-        name: 'My Handle Sprint',
+        name: 'My Handle Drills',
         description: 'Your personal ball-handling routine',
         template: personalTemplate,
       },
