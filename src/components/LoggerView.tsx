@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
-  ChevronRight,
   Clock,
   Cloud,
   Flame,
@@ -10,7 +9,6 @@ import {
   RotateCcw,
   Save,
   Square,
-  Target,
   Trash2,
   X,
   Zap,
@@ -90,14 +88,14 @@ export function LoggerView({
   onPauseTimer,
   onResumeTimer,
   onDateChange,
-  onMakesOnlyChange,
+  onMakesOnlyChange: _onMakesOnlyChange,
   onSwitchTemplate,
   onResetDraft,
   onSaveSession,
   onOpenWorkouts,
   onOpenHandle,
   onOpenHistory,
-  onPickRoutine,
+  onPickRoutine: _onPickRoutine,
   onOpenSync,
 }: LoggerViewProps) {
   const elapsedSeconds = useElapsedSeconds(timer);
@@ -236,148 +234,217 @@ export function LoggerView({
     hasActiveProgress || timer.status !== 'idle' || Boolean(editingSessionId);
 
   return (
-    <div className="space-y-5 pb-36 lg:pb-16">
-      {/* Sleek Focused Shooting Hero Card */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
-        <h2 className="sr-only">Today&apos;s Shooting Overview</h2>
+    <div className="px-1 pt-1 space-y-6 pb-36 lg:pb-16">
+      <h2 className="sr-only">Home Overview</h2>
 
-        {/* Compact Top Row: Date + Routine Selector (+ Reset only when active) */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
-            <label
-              htmlFor="session-date"
-              className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 min-h-[40px] text-xs font-semibold text-white focus-within:border-[var(--accent-primary)]"
+      {/* 1. Nike Run Club Open-Canvas Weekly Momentum Hero (zero boxed cards) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent-primary)]">
+            This Week
+          </span>
+          <label
+            htmlFor="session-date"
+            className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[34px] text-xs font-semibold text-[var(--text-secondary)] focus-within:border-[var(--accent-primary)]"
+          >
+            <Calendar className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+            <input
+              id="session-date"
+              type="date"
+              value={draft.date}
+              onChange={(e) => onDateChange(e.target.value)}
+              aria-label="Workout date"
+              className="bg-transparent text-xs font-semibold text-white tabular [color-scheme:dark]"
+            />
+          </label>
+        </div>
+
+        <div className="tabular">
+          <div className="font-display text-7xl sm:text-8xl font-bold leading-[0.9] tracking-tight text-white">
+            {streaks.weeklyMakes.toLocaleString()}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1">
+              <span>of</span>
+              {editingWeeklyGoal ? (
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={10}
+                  step={50}
+                  autoFocus
+                  defaultValue={weeklyGoal}
+                  onBlur={(e) => {
+                    updateWeeklyGoal(parseInt(e.target.value, 10));
+                    setEditingWeeklyGoal(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      updateWeeklyGoal(parseInt((e.target as HTMLInputElement).value, 10));
+                      setEditingWeeklyGoal(false);
+                    }
+                  }}
+                  aria-label="Weekly make goal"
+                  className="w-20 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2 py-0.5 text-sm font-bold text-white"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingWeeklyGoal(true)}
+                  title="Tap to edit weekly make goal"
+                  className="font-semibold text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-white"
+                >
+                  {weeklyGoal.toLocaleString()}
+                </button>
+              )}
+              <span>makes goal</span>
+            </span>
+
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
+
+            <span className="inline-flex items-center gap-1 font-bold text-[var(--accent-primary)]">
+              <Flame className="h-4 w-4" aria-hidden="true" />
+              <span>{streaks.current}d streak</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Full-Width 7-Day Check-In Dots */}
+        <div
+          className="flex items-center justify-between gap-2 pt-1"
+          aria-label="Last 7 days activity"
+        >
+          {weekDots.map((dot) => (
+            <span
+              key={dot.iso}
+              title={`${dot.iso}: ${dot.label}`}
+              className={`flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full text-xs font-bold transition-transform ${
+                dot.active
+                  ? 'bball-surface'
+                  : dot.isToday
+                    ? 'border-2 border-[var(--accent-primary)]/70 bg-[var(--bg-well)] text-white'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]'
+              }`}
             >
-              <Calendar className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
-              <input
-                id="session-date"
-                type="date"
-                value={draft.date}
-                onChange={(e) => onDateChange(e.target.value)}
-                aria-label="Workout date"
-                className="bg-transparent text-xs font-semibold text-white tabular [color-scheme:dark]"
-              />
-            </label>
+              {dot.letter}
+            </span>
+          ))}
+        </div>
+      </section>
 
+      <hr className="border-[var(--border-subtle)]" />
+
+      {/* 2. Next Up / Active Shooting Session (pure open canvas) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            {editingSessionId
+              ? 'Editing Saved Workout'
+              : showLiveScoreboard
+                ? 'Active Session'
+                : 'Next Up'}
+          </span>
+
+          <div className="flex items-center gap-2">
             {templates.length > 1 && !editingSessionId && !hasActiveProgress && (
               <select
                 aria-label="Choose routine"
                 value={activeTemplate.id}
                 onChange={(e) => onSwitchTemplate(e.target.value)}
-                className="min-h-[40px] max-w-[185px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
+                className="bg-transparent text-xs font-bold text-[var(--accent-primary)] outline-none cursor-pointer"
               >
                 {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
+                  <option
+                    key={t.id}
+                    value={t.id}
+                    className="bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                  >
                     {t.name}
                   </option>
                 ))}
               </select>
             )}
-          </div>
 
-          {showLiveScoreboard &&
-            (confirmReset ? (
-              <div className="flex shrink-0 items-center gap-1.5">
+            {showLiveScoreboard &&
+              (confirmReset ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetDraft();
+                      setConfirmReset(false);
+                    }}
+                    className="btn-tactile rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3 py-1 text-xs font-bold text-[var(--miss-text)]"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    aria-label="Cancel clear"
+                    className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    onResetDraft();
-                    setConfirmReset(false);
-                  }}
-                  className="btn-tactile min-h-[38px] rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3 text-xs font-semibold text-[var(--miss-text)]"
+                  onClick={() => (editingSessionId ? onResetDraft() : setConfirmReset(true))}
+                  title={editingSessionId ? 'Cancel edit' : 'Reset session'}
+                  aria-label={editingSessionId ? 'Cancel edit' : 'Reset session'}
+                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:text-white"
                 >
-                  Clear
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  aria-label="Cancel clear"
-                  className="btn-tactile flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => (editingSessionId ? onResetDraft() : setConfirmReset(true))}
-                title={editingSessionId ? 'Cancel edit' : 'Reset session'}
-                aria-label={editingSessionId ? 'Cancel edit' : 'Reset session'}
-                className="btn-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-white"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ))}
+              ))}
+          </div>
         </div>
 
-        {/* Idle Launch Header OR Live Scoreboard (hides empty 0/0 boxes when idle) */}
-        {!showLiveScoreboard ? (
-          <div className="flex items-end justify-between gap-3 pt-1">
-            <div className="min-w-0">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-                Today&apos;s Shooting
-              </div>
-              <div className="mt-1 font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white leading-none truncate">
-                {activeTemplate.name}
-              </div>
-              <div className="mt-1.5 text-xs font-medium text-[var(--text-muted)] tabular">
-                {activeTemplate.blocks.length} sections · {summary.grandTotal.targetMakes} makes goal
-              </div>
-            </div>
-
-            {/* Clean iOS-style Makes-Only toggle pill (replaces raw browser checkbox) */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={draft.makesOnly}
-              onClick={() => onMakesOnlyChange(!draft.makesOnly)}
-              className={`btn-tactile shrink-0 flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                draft.makesOnly
-                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white'
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  draft.makesOnly ? 'bg-[var(--accent-primary)]' : 'bg-[var(--text-muted)]/45'
-                }`}
-                aria-hidden="true"
-              />
-              <span>Makes only</span>
-            </button>
+        <div>
+          <div className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white leading-none">
+            {activeTemplate.name}
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold text-[var(--text-muted)]">
-                  {editingSessionId
-                    ? 'Editing a saved workout'
-                    : getGoalMessage(progressPct, summary.grandTotal.makes)}
-                </p>
-                <div className="mt-1 flex items-baseline gap-2.5 tabular">
-                  <span className="font-display text-5xl sm:text-6xl font-bold leading-none tracking-tight text-white">
-                    {summary.grandTotal.makes}
-                  </span>
-                  <span className="text-sm font-semibold text-[var(--text-muted)]">
-                    / {summary.grandTotal.targetMakes} made
-                  </span>
-                </div>
-              </div>
+          <p className="mt-1.5 text-xs sm:text-sm text-[var(--text-muted)] tabular">
+            {focusDrill && !showLiveScoreboard ? (
+              <>
+                Focus:{' '}
+                <strong className="font-semibold text-[var(--text-secondary)]">
+                  {focusDrill.name}
+                </strong>{' '}
+                (<span className="text-[var(--miss-text)] font-semibold">{Math.round(focusDrill.pct)}%</span>{' '}
+                last 10)
+              </>
+            ) : (
+              `${activeTemplate.blocks.length} sections · ${summary.grandTotal.targetMakes} makes goal`
+            )}
+          </p>
+        </div>
 
+        {/* Live Progress Strip (only visible once shooting starts) */}
+        {showLiveScoreboard && (
+          <div className="space-y-3 pt-1">
+            <div className="flex items-baseline justify-between tabular">
+              <div className="flex items-baseline gap-2">
+                <span className="font-display text-4xl font-bold text-white leading-none">
+                  {summary.grandTotal.makes}
+                </span>
+                <span className="text-xs font-semibold text-[var(--text-muted)]">
+                  / {summary.grandTotal.targetMakes} made · {getGoalMessage(progressPct, summary.grandTotal.makes)}
+                </span>
+              </div>
               {!draft.makesOnly && (
-                <div className="text-right tabular">
-                  <div className="text-xs font-medium text-[var(--text-muted)]">Accuracy</div>
-                  <div className="font-display text-3xl sm:text-4xl font-bold leading-none text-[var(--accent-primary)]">
-                    {formatPct(summary.grandTotal.pct, 0)}
-                  </div>
-                </div>
+                <span className="font-display text-2xl font-bold text-[var(--accent-primary)]">
+                  {formatPct(summary.grandTotal.pct, 0)}
+                </span>
               )}
             </div>
 
-            {/* Thin, Minimalist Progress Track */}
             <div
-              className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
+              className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
               role="progressbar"
               aria-valuenow={Math.round(progressPct)}
               aria-valuemin={0}
@@ -392,7 +459,6 @@ export function LoggerView({
               />
             </div>
 
-            {/* 3 Clean Split Cells (only shown when session is active) */}
             <div className="grid grid-cols-3 gap-2">
               <SimplePill label="Mid-Range" stat={summary.midRange} makesOnly={draft.makesOnly} />
               <SimplePill label="3-Pointers" stat={summary.threePoint} makesOnly={draft.makesOnly} />
@@ -401,7 +467,7 @@ export function LoggerView({
           </div>
         )}
 
-        {/* Strava-Style Live Workout Timer OR Split Start + Manual log */}
+        {/* Primary CTA Row */}
         {!editingSessionId ? (
           timer.status === 'idle' ? (
             <div data-tour="home-start" className="flex items-center gap-2.5 pt-1">
@@ -409,7 +475,7 @@ export function LoggerView({
                 type="button"
                 data-tour="btn-start-workout"
                 onClick={() => onOpenWorkouts(true)}
-                className="btn-tactile bball-surface flex-[3] min-h-[52px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-bold tracking-wide"
+                className="btn-tactile bball-surface flex-[2.2] min-h-[54px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-extrabold uppercase tracking-wide"
               >
                 <Play className="h-4 w-4 fill-current shrink-0" aria-hidden="true" />
                 <span>Start Workout</span>
@@ -418,13 +484,13 @@ export function LoggerView({
               <button
                 type="button"
                 onClick={() => onOpenWorkouts(false)}
-                className="btn-tactile flex-1 min-h-[52px] min-w-[96px] flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white whitespace-nowrap"
+                className="btn-tactile flex-1 min-h-[54px] flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-transparent px-4 text-xs sm:text-sm font-bold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white whitespace-nowrap"
               >
-                Manual log
+                Manual
               </button>
             </div>
           ) : (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 sm:p-4 space-y-3">
+            <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <span
@@ -438,7 +504,7 @@ export function LoggerView({
                   <span className="font-display text-3xl font-bold tracking-wider text-white tabular">
                     {formatClock(elapsedSeconds)}
                   </span>
-                  <span className="rounded-full bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <span className="text-xs font-semibold text-[var(--text-muted)]">
                     {timer.status === 'running' ? 'Live' : 'Paused'}
                   </span>
                 </div>
@@ -455,7 +521,7 @@ export function LoggerView({
                   <button
                     type="button"
                     onClick={onPauseTimer}
-                    className="btn-tactile flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm font-bold text-white hover:border-[var(--warn-solid)]"
+                    className="btn-tactile flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] px-4 text-sm font-bold text-white hover:border-[var(--warn-solid)]"
                   >
                     <Pause className="h-4 w-4 text-[var(--warn-solid)]" aria-hidden="true" />
                     <span>Pause</span>
@@ -464,7 +530,7 @@ export function LoggerView({
                   <button
                     type="button"
                     onClick={onResumeTimer}
-                    className="btn-tactile flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-full border border-[var(--make-border)] bg-[var(--make-bg)] px-4 text-sm font-bold text-[var(--make-text)]"
+                    className="btn-tactile flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-full border border-[var(--make-border)] bg-[var(--make-bg)] px-4 text-sm font-bold text-[var(--make-text)]"
                   >
                     <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     <span>Resume</span>
@@ -474,31 +540,37 @@ export function LoggerView({
                 <button
                   type="button"
                   onClick={handleSave}
-                  className="btn-tactile bball-surface flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
+                  className="btn-tactile bball-surface flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   <span>End &amp; Save</span>
                 </button>
               </div>
 
-              <div className="flex items-center justify-end border-t border-[var(--border-subtle)] pt-2.5">
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={() => onOpenWorkouts(false)}
+                  className="btn-tactile text-xs font-bold text-[var(--accent-primary)] hover:underline"
+                >
+                  Continue Entering Shots →
+                </button>
                 {confirmDiscard ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-[var(--text-muted)]">Discard this workout?</span>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         onResetDraft();
                         setConfirmDiscard(false);
                       }}
-                      className="btn-tactile min-h-[44px] rounded-full bg-[var(--miss-solid-btn)] px-4 text-xs font-bold text-white"
+                      className="btn-tactile rounded-full bg-[var(--miss-solid-btn)] px-3.5 py-1.5 text-xs font-bold text-white"
                     >
                       Yes, Delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDiscard(false)}
-                      className="btn-tactile min-h-[44px] rounded-full border border-[var(--border-subtle)] px-4 text-xs font-semibold text-[var(--text-secondary)]"
+                      className="btn-tactile text-xs font-semibold text-[var(--text-muted)]"
                     >
                       Cancel
                     </button>
@@ -507,17 +579,17 @@ export function LoggerView({
                   <button
                     type="button"
                     onClick={() => setConfirmDiscard(true)}
-                    className="btn-tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[var(--miss-text)] hover:bg-[var(--miss-bg)]"
+                    className="btn-tactile inline-flex items-center gap-1 text-xs font-semibold text-[var(--miss-text)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Delete Workout</span>
+                    <span>Discard</span>
                   </button>
                 )}
               </div>
             </div>
           )
         ) : (
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => onOpenWorkouts(false)}
@@ -528,7 +600,7 @@ export function LoggerView({
             <button
               type="button"
               onClick={handleSave}
-              className="btn-tactile min-h-[48px] flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-5 text-sm font-bold text-white"
+              className="btn-tactile min-h-[48px] flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] px-5 text-sm font-bold text-white"
             >
               <Save className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
               <span>Update</span>
@@ -537,447 +609,174 @@ export function LoggerView({
         )}
       </section>
 
-      {/* First-Run Focused Welcome Card (collapses 3 empty cards when sessions.length === 0) */}
-      {sessions.length === 0 && !hasActiveProgress ? (
-        <section className="rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
-                Ready for Your First Session
-              </h2>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Pick a starter routine below to begin logging shots — or link your PC and phone first.
-              </p>
-            </div>
+      <hr className="border-[var(--border-subtle)]" />
+
+      {/* 3. Handle Sprint Open Row (zero stacked card bloat) */}
+      <section className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => onOpenHandle(null)}
+          className="min-w-0 text-left hover:opacity-80 transition-opacity"
+        >
+          <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-white">
+            <Zap className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              Handle Sprint · Tier {handleProgress.tier.level}
+            </span>
+          </div>
+          <div className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
+            {handleProgress.tier.name} · {handleMinutes.toLocaleString()}m logged
+          </div>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onOpenHandle('manual')}
+            className="btn-tactile text-xs font-semibold text-[var(--text-muted)] hover:text-white"
+          >
+            Manual
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenHandle('start')}
+            className="btn-tactile min-h-[40px] rounded-full px-3 text-xs sm:text-sm font-bold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
+          >
+            Start Day {suggestedHandleKey} →
+          </button>
+        </div>
+      </section>
+
+      <hr className="border-[var(--border-subtle)]" />
+
+      {/* 4. Recent Activity Feed OR Minimal First-Run Starter */}
+      {recentFeed.length > 0 ? (
+        <section>
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              Recent Activity
+            </h2>
             <button
               type="button"
-              onClick={onOpenSync}
-              className="btn-tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-4 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
+              onClick={onOpenHistory}
+              className="btn-tactile min-h-[36px] text-xs font-bold text-[var(--accent-primary)] hover:underline"
             >
-              <Cloud className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-              <span>Sync PC &amp; Phone</span>
+              See all →
             </button>
           </div>
 
-          <div className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4">
-            {templates.map((tpl) => {
-              const goal = tpl.blocks.reduce(
-                (sum, b) => sum + b.drills.reduce((ds, d) => ds + d.targetMakes, 0),
-                0,
-              );
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {recentFeed.map((item) => {
+              if (item.kind === 'handle') {
+                const hs = item.session;
+                const mins = Math.max(1, Math.round(hs.durationSeconds / 60));
+                return (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    onClick={onOpenHistory}
+                    className="flex w-full items-center justify-between gap-3 py-3.5 text-left hover:opacity-80 transition-opacity"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-white">
+                          Handle Sprint · Day {hs.workoutKey}
+                        </span>
+                        {hs.manual && (
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
+                            Manual
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
+                        {hs.date} · Tier {hs.tierLevel} · {hs.completedBlocks} blocks
+                      </div>
+                    </div>
+
+                    <span className="font-display text-2xl font-bold leading-none text-[var(--accent-primary)] shrink-0 tabular">
+                      {mins}m
+                    </span>
+                  </button>
+                );
+              }
+
+              const sess = item.session;
+              const tpl = templates.find((t) => t.id === sess.templateId) ?? templates[0];
+              const sum = computeSessionSummary(sess, tpl);
+              const prev = findPreviousSession(sessions, sess.date, sess.id);
+              const prevTpl = prev
+                ? (templates.find((t) => t.id === prev.templateId) ?? templates[0])
+                : null;
+              const prevSum = prev && prevTpl ? computeSessionSummary(prev, prevTpl) : null;
+              const delta =
+                sum.grandTotal.pct !== null && prevSum?.grandTotal.pct != null
+                  ? sum.grandTotal.pct - prevSum.grandTotal.pct
+                  : null;
+
               return (
                 <button
-                  key={tpl.id}
+                  key={sess.id}
                   type="button"
-                  onClick={() => onPickRoutine(tpl.id)}
-                  className="btn-tactile flex w-full min-h-[54px] items-center justify-between gap-2 py-3 text-left hover:opacity-85"
+                  onClick={onOpenHistory}
+                  className="flex w-full items-center justify-between gap-3 py-3.5 text-left hover:opacity-80 transition-opacity"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-white truncate">{tpl.name}</div>
-                    <div className="text-xs text-[var(--text-muted)] tabular">
-                      {tpl.blocks.length} sections · {goal} makes goal
+                    <div className="text-sm font-bold text-white truncate">
+                      {sess.templateName}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-muted)] tabular">
+                      <span>{sess.date}</span>
+                      <span>
+                        · {sum.grandTotal.makes}
+                        {!sess.makesOnly && `/${sum.grandTotal.attempts}`}
+                      </span>
+                      {sess.durationSeconds && sess.durationSeconds > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                          · <Clock className="h-3 w-3" aria-hidden="true" />
+                          {formatDurationShort(sess.durationSeconds)}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+
+                  <div className="flex flex-col items-end shrink-0 tabular">
+                    <span className="font-display text-2xl font-bold leading-none text-[var(--make-text)]">
+                      {sess.makesOnly
+                        ? `${sum.grandTotal.makes}`
+                        : formatPct(sum.grandTotal.pct, 0)}
+                    </span>
+                    {delta !== null && (
+                      <span
+                        className={`mt-0.5 text-[11px] font-bold ${
+                          delta >= 0 ? 'text-[var(--make-text)]' : 'text-[var(--miss-text)]'
+                        }`}
+                      >
+                        {delta >= 0 ? '↑' : '↓'} {formatDelta(delta)}
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
           </div>
         </section>
       ) : (
-        <>
-          {/* Active Workout Breakdown OR All Routines */}
-          {timer.status !== 'idle' ||
-          editingSessionId !== null ||
-          summary.grandTotal.makes > 0 ||
-          summary.grandTotal.attempts > 0 ? (
-            <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h2 className="text-sm font-bold text-white">Workout Breakdown</h2>
-                  <p className="text-xs text-[var(--text-muted)]">{activeTemplate.name}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenWorkouts(false)}
-                  className="btn-tactile min-h-[36px] text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-                >
-                  Continue →
-                </button>
-              </div>
-
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {activeTemplate.blocks.map((block) => {
-                  const bStat = summary.byBlock[block.id];
-                  const done = bStat.targetMakes > 0 && bStat.makes >= bStat.targetMakes;
-                  return (
-                    <button
-                      key={block.id}
-                      type="button"
-                      onClick={() => onOpenWorkouts(false)}
-                      className="flex w-full items-center justify-between py-3 text-left text-sm hover:opacity-80 transition-opacity"
-                    >
-                      <span className="font-medium text-[var(--text-secondary)]">{block.name}</span>
-                      <span
-                        className={`font-semibold tabular ${
-                          done ? 'text-[var(--make-text)]' : 'text-white'
-                        }`}
-                      >
-                        {bStat.makes}/{bStat.targetMakes}
-                        {!draft.makesOnly && bStat.attempts > 0 && (
-                          <span className="ml-2 text-xs text-[var(--text-muted)]">
-                            {formatPct(bStat.pct, 0)}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ) : (
-            <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-white">Your Routines</h2>
-                <button
-                  type="button"
-                  onClick={() => onOpenWorkouts(true)}
-                  className="btn-tactile min-h-[36px] text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-                >
-                  Choose →
-                </button>
-              </div>
-
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {templates.map((tpl) => {
-                  const goal = tpl.blocks.reduce(
-                    (sum, b) => sum + b.drills.reduce((ds, d) => ds + d.targetMakes, 0),
-                    0,
-                  );
-                  return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => onPickRoutine(tpl.id)}
-                      className="flex w-full items-center justify-between gap-2 py-3 text-left hover:opacity-80 transition-opacity"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-white truncate">{tpl.name}</div>
-                        <div className="text-xs text-[var(--text-muted)] tabular">
-                          {tpl.blocks.length} sections · {goal} makes goal
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* Handle Sprint Quick Launch Card */}
-          <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-                  <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                  <span>Dribbling · Level {handleProgress.tier.level}</span>
-                </div>
-                <div className="mt-0.5 text-base font-bold text-white truncate">
-                  {handleProgress.tier.name}
-                </div>
-                <p className="text-xs text-[var(--text-muted)] tabular">
-                  {handleMinutes.toLocaleString()} mins done
-                  {handleProgress.nextTier
-                    ? ` · ${handleProgress.minutesRemaining}m to Level ${handleProgress.nextTier.level}`
-                    : ' · Max Level'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenHandle(null)}
-                className="btn-tactile min-h-[36px] shrink-0 text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-              >
-                Open →
-              </button>
-            </div>
-
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
-              <div
-                className="progress-fill h-full rounded-full bball-surface"
-                style={{ width: `${handleProgress.progressPct}%` }}
-              />
-            </div>
-
-            <div className="flex items-stretch gap-2">
-              <button
-                type="button"
-                onClick={() => onOpenHandle('start')}
-                className="btn-tactile bball-surface flex flex-1 min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 text-xs font-extrabold uppercase tracking-wide"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>Start Day {suggestedHandleKey}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenHandle('manual')}
-                className="btn-tactile flex shrink-0 min-h-[44px] items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
-              >
-                Manual log
-              </button>
-            </div>
-          </section>
-
-          {/* 1. Open-Canvas Streak & 7-Day Momentum Strip */}
-          <section className="px-1 py-2">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-4 tabular">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]">
-                    <Flame className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <div className="font-display text-2xl font-bold leading-none text-white">
-                      {streaks.current}d
-                    </div>
-                    <div className="text-xs text-[var(--text-muted)]">Day streak</div>
-                  </div>
-                </div>
-
-                <div className="h-8 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
-
-                <div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="font-display text-2xl font-bold leading-none text-white">
-                      {streaks.weeklyMakes.toLocaleString()}
-                    </span>
-                    {editingWeeklyGoal ? (
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={10}
-                        step={50}
-                        autoFocus
-                        defaultValue={weeklyGoal}
-                        onBlur={(e) => {
-                          updateWeeklyGoal(parseInt(e.target.value, 10));
-                          setEditingWeeklyGoal(false);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            updateWeeklyGoal(parseInt((e.target as HTMLInputElement).value, 10));
-                            setEditingWeeklyGoal(false);
-                          }
-                        }}
-                        aria-label="Weekly make goal"
-                        className="w-20 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2 py-1 text-base sm:text-xs font-bold text-white"
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEditingWeeklyGoal(true)}
-                        title="Tap to change your weekly make goal"
-                        className="btn-tactile min-h-[36px] rounded-lg px-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-white"
-                      >
-                        / {weeklyGoal.toLocaleString()}
-                      </button>
-                    )}
-                  </div>
-                  <div className="text-xs text-[var(--text-muted)]">
-                    Weekly goal ({Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}%)
-                  </div>
-                </div>
-              </div>
-
-              {/* 7-Day Check-In Dots */}
-              <div className="flex items-center gap-1.5" aria-label="Last 7 days activity">
-                {weekDots.map((dot) => (
-                  <div key={dot.iso} className="flex flex-col items-center gap-1">
-                    <span
-                      title={`${dot.iso}: ${dot.label}`}
-                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
-                        dot.active
-                          ? 'bball-surface'
-                          : dot.isToday
-                            ? 'border border-[var(--accent-primary)]/60 bg-[var(--bg-well)] text-white'
-                            : 'border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)]'
-                      }`}
-                    >
-                      {dot.letter}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Weekly Goal Progress Bar */}
-            <div
-              className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
-              role="progressbar"
-              aria-valuenow={Math.min(100, Math.round((streaks.weeklyMakes / weeklyGoal) * 100))}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Weekly shooting goal progress"
-            >
-              <div
-                className="progress-fill h-full w-full rounded-full bball-surface"
-                style={{ transform: `scaleX(${Math.min(1, streaks.weeklyMakes / weeklyGoal)})` }}
-              />
-            </div>
-          </section>
-
-          {/* 2. Today's Focus Card (Coldest Recent Drill) */}
-          {focusDrill && (
-            <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[var(--miss-border)] bg-[var(--miss-bg)] text-[var(--miss-text)]">
-                    <Target className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                      Today&apos;s Focus
-                    </h2>
-                    <div className="mt-0.5 text-base font-bold text-white truncate">
-                      {focusDrill.name}
-                    </div>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
-                      Your coldest recent spot at{' '}
-                      <strong className="text-[var(--miss-text)]">
-                        {Math.round(focusDrill.pct)}%
-                      </strong>{' '}
-                      ({focusDrill.makes}/{focusDrill.attempts}) — lock this one in today.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* 3. Recent Activity Feed */}
-          {recentFeed.length > 0 && (
-            <section className="px-1 pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-white">
-                  Recent Activity
-                </h2>
-                <button
-                  type="button"
-                  onClick={onOpenHistory}
-                  className="btn-tactile min-h-[36px] text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-                >
-                  See all →
-                </button>
-              </div>
-
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {recentFeed.map((item) => {
-                  if (item.kind === 'handle') {
-                    const hs = item.session;
-                    const mins = Math.max(1, Math.round(hs.durationSeconds / 60));
-                    return (
-                      <button
-                        key={hs.id}
-                        type="button"
-                        onClick={onOpenHistory}
-                        className="flex w-full items-center justify-between gap-3 py-3.5 text-left hover:opacity-85 transition-opacity"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-white tabular">{hs.date}</span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/15 px-2 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]">
-                              <Zap className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
-                              Handle {hs.workoutKey}
-                            </span>
-                            {hs.manual && (
-                              <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                                Manual
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs text-[var(--text-secondary)] tabular">
-                            <span>Tier {hs.tierLevel}</span>
-                            <span>· {hs.completedBlocks} blocks</span>
-                            {hs.totalReps ? <span>· {hs.totalReps} reps</span> : null}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-col items-end shrink-0 tabular">
-                          <span className="font-display text-2xl font-bold leading-none text-[var(--accent-primary)]">
-                            {mins}m
-                          </span>
-                          <span className="mt-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                            active
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  }
-
-                  const sess = item.session;
-                  const tpl = templates.find((t) => t.id === sess.templateId) ?? templates[0];
-                  const sum = computeSessionSummary(sess, tpl);
-                  const prev = findPreviousSession(sessions, sess.date, sess.id);
-                  const prevTpl = prev
-                    ? (templates.find((t) => t.id === prev.templateId) ?? templates[0])
-                    : null;
-                  const prevSum = prev && prevTpl ? computeSessionSummary(prev, prevTpl) : null;
-                  const delta =
-                    sum.grandTotal.pct !== null && prevSum?.grandTotal.pct != null
-                      ? sum.grandTotal.pct - prevSum.grandTotal.pct
-                      : null;
-
-                  return (
-                    <button
-                      key={sess.id}
-                      type="button"
-                      onClick={onOpenHistory}
-                      className="flex w-full items-center justify-between gap-3 py-3.5 text-left hover:opacity-85 transition-opacity"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-white tabular">{sess.date}</span>
-                          <span className="truncate text-xs text-[var(--text-muted)]">
-                            {sess.templateName}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs text-[var(--text-secondary)] tabular">
-                          <span>
-                            <strong className="text-white">{sum.grandTotal.makes}</strong>
-                            {!sess.makesOnly && `/${sum.grandTotal.attempts}`} shots
-                          </span>
-                          {sess.durationSeconds && sess.durationSeconds > 0 && (
-                            <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
-                              <Clock className="h-3 w-3 text-[var(--accent-primary)]" aria-hidden="true" />
-                              {formatDurationShort(sess.durationSeconds)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col items-end shrink-0 tabular">
-                        <span className="font-display text-2xl font-bold leading-none text-[var(--accent-primary)]">
-                          {sess.makesOnly
-                            ? `${sum.grandTotal.makes}`
-                            : formatPct(sum.grandTotal.pct, 0)}
-                        </span>
-                        {delta !== null && (
-                          <span
-                            className={`mt-0.5 text-xs font-bold ${
-                              delta >= 0 ? 'text-[var(--make-text)]' : 'text-[var(--miss-text)]'
-                            }`}
-                          >
-                            {delta >= 0 ? '↑' : '↓'} {formatDelta(delta)}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-        </>
+        <section className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-bold text-white">Ready for your first session</div>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              Hit Start Workout above or sync an existing backup.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSync}
+            className="btn-tactile inline-flex shrink-0 min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3.5 text-xs font-bold text-white hover:border-[var(--accent-primary)]"
+          >
+            <Cloud className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span>Sync</span>
+          </button>
+        </section>
       )}
 
       {saveFeedback && (
