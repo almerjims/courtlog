@@ -461,8 +461,8 @@ export function formatDrillMeta(
 ): string {
   const p = resolveDrillParams(drill, blockNumber, tier);
   if (drill.type === 'interval') {
-    const restText = p.restSeconds > 0 ? `${p.restSeconds}s OFF` : '0s OFF';
-    return `${p.workSeconds}s ON / ${restText} · ${p.rounds} rds`;
+    const restText = p.restSeconds > 0 ? `${p.restSeconds}s break` : 'no break';
+    return `${p.workSeconds}s go · ${restText} · ${p.rounds} rounds`;
   }
   if (drill.type === 'countdown') {
     const burst =
@@ -474,9 +474,9 @@ export function formatDrillMeta(
     return `${formatMmSs(p.durationSeconds)}${burst}`;
   }
   if (drill.type === 'reps') {
-    return `${p.repsPerSide}/side · ${p.sets} sets · ${p.restSeconds}s rest`;
+    return `${p.repsPerSide}/side · ${p.sets} sets · ${p.restSeconds}s break`;
   }
-  return `Target: ${p.targetReps}${p.randomCues ? '+ random cues' : ' reps'}`;
+  return `Goal: ${p.targetReps}${p.randomCues ? '+ random moves' : ' finishes'}`;
 }
 
 export function cloneBlocks(blocks: HandleBlock[]): HandleBlock[] {

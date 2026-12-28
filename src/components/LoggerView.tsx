@@ -647,16 +647,16 @@ export function LoggerView({
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
                   <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                  <span>Handle Sprint · Tier {handleProgress.tier.level}</span>
+                  <span>Dribbling · Level {handleProgress.tier.level}</span>
                 </div>
                 <div className="mt-0.5 text-base font-bold text-white truncate">
                   {handleProgress.tier.name}
                 </div>
                 <p className="text-xs text-[var(--text-muted)] tabular">
-                  {handleMinutes.toLocaleString()} mins logged
+                  {handleMinutes.toLocaleString()} mins done
                   {handleProgress.nextTier
-                    ? ` · ${handleProgress.minutesRemaining}m to Tier ${handleProgress.nextTier.level}`
-                    : ' · Max Tier'}
+                    ? ` · ${handleProgress.minutesRemaining}m to Level ${handleProgress.nextTier.level}`
+                    : ' · Max Level'}
                 </p>
               </div>
               <button
@@ -682,7 +682,7 @@ export function LoggerView({
                 className="btn-tactile bball-surface flex flex-1 min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 text-xs font-extrabold uppercase tracking-wide"
               >
                 <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>Start Workout {suggestedHandleKey}</span>
+                <span>Start Day {suggestedHandleKey}</span>
               </button>
               <button
                 type="button"

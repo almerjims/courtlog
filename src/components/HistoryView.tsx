@@ -350,9 +350,11 @@ export function HistoryView({
             <h2 className="text-base sm:text-lg font-bold text-white">Practice Calendar</h2>
             <p className="text-xs text-[var(--text-muted)]">Brighter orange = more shots made</p>
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
             <span>Rest</span>
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--bg-well)] border border-[var(--border-subtle)]" />
+            <span className="h-3.5 w-3.5 rounded-md bg-[#F59E0B]/55 border border-[#F59E0B]/75" />
+            <span>Handle</span>
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--accent-primary)]/35" />
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--accent-primary)]/70" />
             <span className="h-3.5 w-3.5 rounded-md bball-surface" />

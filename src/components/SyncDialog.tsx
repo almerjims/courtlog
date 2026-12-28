@@ -169,10 +169,10 @@ export function SyncDialog({
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
           <div>
             <h2 id="sync-dialog-title" className="text-xl font-bold uppercase tracking-wide text-white">
-              Players &amp; Device Sync
+              Players &amp; Sync Devices
             </h2>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              Separate player profiles &amp; Comeback OS-style private GitHub Gist sync
+              Switch players or keep your workouts synced between your phone and computer
             </p>
           </div>
           <button

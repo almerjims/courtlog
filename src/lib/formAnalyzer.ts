@@ -117,7 +117,7 @@ export function scoreShootingMetrics(raw: RawBiomechanics): {
         : 'fix';
   metrics.push({
     id: 'elbow',
-    label: 'Set-Point Elbow',
+    label: 'Elbow Bend',
     valueText: `${Math.round(raw.setElbowDeg)}°`,
     idealText: '80° – 105°',
     status: elbowStatus,
@@ -155,7 +155,7 @@ export function scoreShootingMetrics(raw: RawBiomechanics): {
         : 'fix';
   metrics.push({
     id: 'knee',
-    label: 'Leg Load (Dip)',
+    label: 'Knee Bend',
     valueText: `${Math.round(raw.dipKneeDeg)}°`,
     idealText: '115° – 145°',
     status: kneeStatus,
@@ -189,7 +189,7 @@ export function scoreShootingMetrics(raw: RawBiomechanics): {
       raw.elbowFlarePct <= 14 ? 'good' : raw.elbowFlarePct <= 24 ? 'tweak' : 'fix';
     metrics.push({
       id: 'flare',
-      label: 'Elbow Alignment',
+      label: 'Straight Elbow',
       valueText: flareStatus === 'good' ? 'Aligned' : `${Math.round(raw.elbowFlarePct)}% out`,
       idealText: 'Under the ball',
       status: flareStatus,
@@ -204,7 +204,7 @@ export function scoreShootingMetrics(raw: RawBiomechanics): {
       raw.hipDriftPct <= 18 ? 'good' : raw.hipDriftPct <= 30 ? 'tweak' : 'fix';
     metrics.push({
       id: 'balance',
-      label: 'Balance & Sway',
+      label: 'Body Balance',
       valueText: swayStatus === 'good' ? 'Balanced' : `${Math.round(raw.hipDriftPct)}% drift`,
       idealText: 'Controlled sway',
       status: swayStatus,

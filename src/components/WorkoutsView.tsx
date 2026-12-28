@@ -721,7 +721,7 @@ export function WorkoutsView({
                 onChange={(e) => onMakesOnlyChange(e.target.checked)}
                 className="h-4 w-4 accent-[var(--accent-primary)] rounded"
               />
-              <span>Makes only</span>
+              <span>Skip misses</span>
             </label>
           </div>
 
@@ -920,7 +920,7 @@ export function WorkoutsView({
                       : 'text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
-                  Bench Tally (Misses)
+                  After Set (Misses)
                 </button>
                 <button
                   type="button"
@@ -933,7 +933,7 @@ export function WorkoutsView({
                       : 'text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
-                  Live Tap (+Made / +Miss)
+                  Every Shot (+Make / +Miss)
                 </button>
               </div>
 

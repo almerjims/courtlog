@@ -749,11 +749,11 @@ export function HandleLiveRunner({
               >
                 {phase === 'work'
                   ? currentDrill.type === 'interval'
-                    ? `WORK · ROUND ${round} / ${params.rounds}`
-                    : 'COUNTDOWN'
+                    ? `GO · ROUND ${round} / ${params.rounds}`
+                    : 'TIMER'
                   : currentDrill.type === 'reps'
-                    ? `REST BEFORE SET ${round + 1}`
-                    : `REST · NEXT ROUND ${round + 1}/${params.rounds}`}
+                    ? `BREAK BEFORE SET ${round + 1}`
+                    : `BREAK · NEXT ROUND ${round + 1}/${params.rounds}`}
               </span>
             </div>
 
@@ -849,7 +849,7 @@ export function HandleLiveRunner({
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
-                  Standard (7m)
+                  1 Move (7m)
                 </button>
                 <button
                   type="button"
@@ -861,7 +861,7 @@ export function HandleLiveRunner({
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
-                  Full Dylan (15m)
+                  Full Dylan · 3 Moves (15m)
                 </button>
               </div>
             </div>
@@ -1054,7 +1054,7 @@ export function HandleLiveRunner({
             className="btn-tactile flex min-h-[54px] items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-xs sm:text-sm font-bold text-white"
           >
             <SkipForward className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-            <span>{currentDrill.type === 'interval' || currentDrill.type === 'reps' ? 'Skip Rd' : 'Next'}</span>
+            <span>{currentDrill.type === 'interval' || currentDrill.type === 'reps' ? 'Next Round' : 'Next'}</span>
           </button>
 
           <button
@@ -1063,7 +1063,7 @@ export function HandleLiveRunner({
             className="btn-tactile flex min-h-[54px] items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-xs sm:text-sm font-bold text-[var(--text-secondary)] hover:text-white"
           >
             <FastForward className="h-4 w-4" aria-hidden="true" />
-            <span>Skip Blk</span>
+            <span>Skip Part</span>
           </button>
         </div>
       </section>

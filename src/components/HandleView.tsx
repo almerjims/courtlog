@@ -326,7 +326,7 @@ export function HandleView({
                       : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
-                  <span>Workout {k}</span>
+                  <span>Day {k}</span>
                   {isSuggested && (
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
@@ -355,7 +355,7 @@ export function HandleView({
             >
               <Play className="h-5 w-5 fill-current shrink-0" aria-hidden="true" />
               <span className="truncate">
-                Start Sprint {workoutKey} ({plannedMinutes}m)
+                Start Day {workoutKey} ({plannedMinutes}m)
               </span>
             </button>
 
@@ -373,6 +373,9 @@ export function HandleView({
 
       {/* Clean 4-Block Drill List (Tap any drill to expand single-line Execution Cue) */}
       <section className="space-y-3">
+        <p className="px-1 text-xs font-medium text-[var(--text-muted)]">
+          Tap any drill below to see how to do it.
+        </p>
         {activeBlocks.map((block) => (
           <div
             key={block.id}
@@ -407,7 +410,7 @@ export function HandleView({
                         : 'text-[var(--text-muted)] hover:text-white'
                     }`}
                   >
-                    Standard (7m)
+                    1 Move (7m)
                   </button>
                   <button
                     type="button"
@@ -419,7 +422,7 @@ export function HandleView({
                         : 'text-[var(--text-muted)] hover:text-white'
                     }`}
                   >
-                    Full Dylan (15m)
+                    Full Dylan · 3 Moves (15m)
                   </button>
                 </div>
               )}
