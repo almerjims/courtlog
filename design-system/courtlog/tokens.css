@@ -1,23 +1,23 @@
 :root {
-  /* Warm Charcoal Surfaces — calm, high-contrast athletic dark mode */
-  --bg-canvas: #0e0f13;
-  --bg-surface: #171920;
-  --bg-elevated: #21242e;
-  --bg-well: #12141a;
-  --nav-glass-bg: rgba(18, 19, 24, 0.84);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  /* Concrete Streetball / Blacktop Playground — weathered asphalt, concrete slabs & chain-net silver */
+  --bg-canvas: #121316;
+  --bg-surface: #1b1d22;
+  --bg-elevated: #24272e;
+  --bg-well: #15171b;
+  --nav-glass-bg: rgba(20, 22, 27, 0.88);
+  --border-subtle: rgba(212, 218, 228, 0.1);
+  --border-strong: rgba(212, 218, 228, 0.22);
 
-  /* High-Contrast Text (all >= 4.5:1 WCAG AA on surface/well/elevated) */
-  --text-primary: #f7f8fa;
-  --text-secondary: #c4c8d4;
-  --text-muted: #9399ab;
+  /* High-Contrast Chalk & Chain-Net Silver Text */
+  --text-primary: #f4f5f7;
+  --text-secondary: #c5cbd6;
+  --text-muted: #8790a0;
 
-  /* Athletic Accents (WCAG AA verified) */
-  --accent-primary: #ff6b2b;
-  --accent-primary-hover: #ff8047;
-  --accent-nav: #ff8a54;
-  --accent-on-primary: #0e0f13;
+  /* Default Streetball Rim Orange (overridable via data-accent) */
+  --accent-primary: #f25c19;
+  --accent-primary-hover: #ff7030;
+  --accent-nav: #ff7a3d;
+  --accent-on-primary: #ffffff;
 
   --warn-solid: #f59e0b;
   --warn-bg: rgba(245, 158, 11, 0.14);
@@ -39,7 +39,7 @@
   --toast-ok-bg: #0f2417;
   --toast-err-bg: #291016;
 
-  --chart-grand: #ff6b2b;
+  --chart-grand: var(--accent-primary);
   --chart-jump: #22c55e;
   --chart-three: #38bdf8;
   --chart-mid: #f59e0b;
@@ -61,24 +61,23 @@
 }
 
 :root[data-theme='light'] {
-  /* Daylight Court Chalk Surfaces — crisp, high-contrast outdoor/sunlit gym light mode */
-  --bg-canvas: #f4f5f7;
-  --bg-surface: #ffffff;
-  --bg-elevated: #eceef2;
-  --bg-well: #eef0f4;
-  --nav-glass-bg: rgba(255, 255, 255, 0.9);
-  --border-subtle: rgba(15, 17, 23, 0.09);
-  --border-strong: rgba(15, 17, 23, 0.18);
+  /* Daylight Playground Concrete — sunlit slab, chalk lines & blacktop ink */
+  --bg-canvas: #eaecf0;
+  --bg-surface: #f7f8fa;
+  --bg-elevated: #e2e5ea;
+  --bg-well: #dfe3e8;
+  --nav-glass-bg: rgba(247, 248, 250, 0.9);
+  --border-subtle: rgba(20, 22, 26, 0.1);
+  --border-strong: rgba(20, 22, 26, 0.2);
 
-  /* High-Contrast Ink Text */
-  --text-primary: #111318;
-  --text-secondary: #3f4554;
-  --text-muted: #646c7f;
+  /* High-Contrast Blacktop Ink Text */
+  --text-primary: #14161a;
+  --text-secondary: #3d434f;
+  --text-muted: #616979;
 
-  /* Athletic Accents tuned for white/chalk surfaces */
-  --accent-primary: #df4c0b;
-  --accent-primary-hover: #c94208;
-  --accent-nav: #df4c0b;
+  --accent-primary: #d94a0c;
+  --accent-primary-hover: #c24008;
+  --accent-nav: #d94a0c;
   --accent-on-primary: #ffffff;
 
   --warn-solid: #d97706;
@@ -101,8 +100,69 @@
   --toast-ok-bg: #ecfdf5;
   --toast-err-bg: #fff1f2;
 
-  --chart-grand: #df4c0b;
+  --chart-grand: var(--accent-primary);
   --chart-jump: #16a34a;
   --chart-three: #0284c7;
   --chart-mid: #d97706;
+}
+
+/* Custom User Accent / Team Themes */
+:root[data-accent='crimson'] {
+  --accent-primary: #e11d2e;
+  --accent-primary-hover: #f43041;
+  --accent-nav: #f43f50;
+  --accent-on-primary: #ffffff;
+}
+:root[data-theme='light'][data-accent='crimson'] {
+  --accent-primary: #cc1626;
+  --accent-nav: #cc1626;
+}
+
+:root[data-accent='volt'] {
+  --accent-primary: #d4ff00;
+  --accent-primary-hover: #e1ff4d;
+  --accent-nav: #d4ff00;
+  --accent-on-primary: #121316;
+}
+:root[data-theme='light'][data-accent='volt'] {
+  --accent-primary: #6f8f00;
+  --accent-primary-hover: #5c7700;
+  --accent-nav: #6f8f00;
+  --accent-on-primary: #ffffff;
+}
+
+:root[data-accent='cobalt'] {
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #60a5fa;
+  --accent-nav: #60a5fa;
+  --accent-on-primary: #ffffff;
+}
+:root[data-theme='light'][data-accent='cobalt'] {
+  --accent-primary: #2563eb;
+  --accent-nav: #2563eb;
+}
+
+:root[data-accent='gold'] {
+  --accent-primary: #e5a93b;
+  --accent-primary-hover: #f0bc58;
+  --accent-nav: #f0bc58;
+  --accent-on-primary: #121316;
+}
+:root[data-theme='light'][data-accent='gold'] {
+  --accent-primary: #b87c14;
+  --accent-nav: #b87c14;
+  --accent-on-primary: #ffffff;
+}
+
+:root[data-accent='silver'] {
+  --accent-primary: #e2e8f0;
+  --accent-primary-hover: #ffffff;
+  --accent-nav: #ffffff;
+  --accent-on-primary: #121316;
+}
+:root[data-theme='light'][data-accent='silver'] {
+  --accent-primary: #181a1f;
+  --accent-primary-hover: #2d313a;
+  --accent-nav: #181a1f;
+  --accent-on-primary: #ffffff;
 }

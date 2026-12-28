@@ -99,6 +99,13 @@ export default function App() {
       return 'dark';
     }
   });
+  const [accent, setAccent] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('courtlog_accent_v1') || 'orange';
+    } catch {
+      return 'orange';
+    }
+  });
 
   useEffect(() => {
     const root = document.documentElement;
@@ -110,13 +117,27 @@ export default function App() {
       root.classList.add('dark');
     }
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F5F7' : '#0E0F13');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#EAECF0' : '#121316');
     try {
       window.localStorage.setItem('courtlog_theme_v1', theme);
     } catch {
       // ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (accent && accent !== 'orange') {
+      root.dataset.accent = accent;
+    } else {
+      delete root.dataset.accent;
+    }
+    try {
+      window.localStorage.setItem('courtlog_accent_v1', accent);
+    } catch {
+      // ignore storage errors
+    }
+  }, [accent]);
   const [completedWorkout, setCompletedWorkout] = useState<{
     session: WorkoutSession;
     previous: WorkoutSession | null;
@@ -548,6 +569,8 @@ export default function App() {
               syncStatus={sync.status}
               theme={theme}
               onThemeChange={setTheme}
+              accent={accent}
+              onAccentChange={setAccent}
               onOpenSync={() => setSyncOpen(true)}
               onReplayTutorial={() => {
                 setTab('logger');

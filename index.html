@@ -44,7 +44,11 @@
             document.documentElement.dataset.theme = 'light';
             document.documentElement.classList.remove('dark');
             var m = document.querySelector('meta[name="theme-color"]');
-            if (m) m.setAttribute('content', '#F4F5F7');
+            if (m) m.setAttribute('content', '#EAECF0');
+          }
+          var acc = localStorage.getItem('courtlog_accent_v1');
+          if (acc && acc !== 'orange') {
+            document.documentElement.dataset.accent = acc;
           }
         } catch (e) {}
       })();

@@ -35,6 +35,8 @@ interface TemplatesViewProps {
   syncStatus: SyncStatus;
   theme: 'dark' | 'light';
   onThemeChange: (next: 'dark' | 'light') => void;
+  accent: string;
+  onAccentChange: (next: string) => void;
   onOpenSync: () => void;
   onReplayTutorial: () => void;
   onSelectTemplate: (id: string) => void;
@@ -60,6 +62,8 @@ export function TemplatesView({
   syncStatus,
   theme,
   onThemeChange,
+  accent,
+  onAccentChange,
   onOpenSync,
   onReplayTutorial,
   onSelectTemplate,
@@ -267,13 +271,13 @@ export function TemplatesView({
         </div>
       )}
 
-      {/* Appearance: Dark (Default) / Light Mode */}
-      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      {/* Appearance: Dark (Default) / Light Mode + Accent Color Picker */}
+      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">Appearance</h2>
             <p className="mt-0.5 text-sm text-[var(--text-muted)]">
-              Original Dark Mode is default. Switch to Light Mode for bright outdoor courts.
+              Concrete blacktop dark mode is default. Switch to Light Mode or pick your court accent.
             </p>
           </div>
           <div
@@ -307,6 +311,44 @@ export function TemplatesView({
             >
               Light
             </button>
+          </div>
+        </div>
+
+        <div className="border-t border-[var(--border-subtle)] pt-3.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2.5">
+            Court Accent
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'orange', label: 'Rim Orange', swatch: '#F25C19' },
+              { id: 'crimson', label: 'Bred Red', swatch: '#E11D2E' },
+              { id: 'volt', label: 'Court Volt', swatch: '#D4FF00' },
+              { id: 'cobalt', label: 'Arena Blue', swatch: '#3B82F6' },
+              { id: 'gold', label: 'Varsity Gold', swatch: '#E5A93B' },
+              { id: 'silver', label: 'Chain Silver', swatch: '#CBD5E1' },
+            ].map((opt) => {
+              const selected = accent === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onAccentChange(opt.id)}
+                  aria-pressed={selected}
+                  className={`btn-tactile inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3 text-xs font-bold ${
+                    selected
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  <span
+                    className="h-3.5 w-3.5 rounded-full border border-black/20 shrink-0"
+                    style={{ backgroundColor: opt.swatch }}
+                    aria-hidden="true"
+                  />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
