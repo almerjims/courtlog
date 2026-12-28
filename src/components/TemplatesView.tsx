@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  HelpCircle,
   Plus,
   RotateCcw,
   Trash2,
@@ -33,6 +34,7 @@ interface TemplatesViewProps {
   activeProfileName: string;
   syncStatus: SyncStatus;
   onOpenSync: () => void;
+  onReplayTutorial: () => void;
   onSelectTemplate: (id: string) => void;
   onUpsertTemplate: (template: WorkoutTemplate) => void;
   onDeleteTemplate: (id: string) => void;
@@ -55,6 +57,7 @@ export function TemplatesView({
   activeProfileName,
   syncStatus,
   onOpenSync,
+  onReplayTutorial,
   onSelectTemplate,
   onUpsertTemplate,
   onDeleteTemplate,
@@ -313,6 +316,15 @@ export function TemplatesView({
               <span>Export CSV</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onReplayTutorial}
+            className="btn-tactile flex min-h-[48px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-5 text-sm font-bold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-white"
+          >
+            <HelpCircle className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span>Replay Tutorial</span>
+          </button>
           <input
             ref={fileInputRef}
             type="file"

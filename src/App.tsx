@@ -7,6 +7,7 @@ import { LoggerView } from './components/LoggerView.tsx';
 import { WorkoutsView } from './components/WorkoutsView.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { OnboardingTutorial, TUTORIAL_DONE_KEY } from './components/OnboardingTutorial.tsx';
 import { WorkoutCompleteSheet } from './components/WorkoutCompleteSheet.tsx';
 import type { NavTab, WorkoutSession } from './types.ts';
 
@@ -89,12 +90,35 @@ export default function App() {
   const [handleIsLive, setHandleIsLive] = useState(false);
   const [statsSubTab, setStatsSubTab] = useState<'stats' | 'handle'>(initial.subTab);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [completedWorkout, setCompletedWorkout] = useState<{
     session: WorkoutSession;
     previous: WorkoutSession | null;
     newPRs: string[];
   } | null>(null);
   const store = useTrackerStore();
+
+  // Auto-open full walkthrough tutorial once for brand-new users
+  useEffect(() => {
+    try {
+      const done = window.localStorage.getItem(TUTORIAL_DONE_KEY) === '1';
+      if (!done && store.sessions.length === 0 && store.handleSessions.length === 0) {
+        setTutorialOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const closeTutorial = () => {
+    setTutorialOpen(false);
+    try {
+      window.localStorage.setItem(TUTORIAL_DONE_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
   const sync = useGistSync(
     store.activeProfileId,
     store.syncState,
@@ -469,6 +493,7 @@ export default function App() {
               activeProfileName={store.activeProfile.name}
               syncStatus={sync.status}
               onOpenSync={() => setSyncOpen(true)}
+              onReplayTutorial={() => setTutorialOpen(true)}
               onSelectTemplate={(id) => {
                 store.switchDraftTemplate(id);
                 setTab('workouts');
@@ -496,6 +521,8 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {tutorialOpen && <OnboardingTutorial onComplete={closeTutorial} />}
 
       {completedWorkout && (
         <WorkoutCompleteSheet
