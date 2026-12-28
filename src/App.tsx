@@ -365,6 +365,7 @@ export default function App() {
                 <button
                   type="button"
                   role="tab"
+                  data-tour="tab-handle"
                   aria-selected={workoutMode === 'handle'}
                   onClick={() => setWorkoutMode('handle')}
                   className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
@@ -495,7 +496,11 @@ export default function App() {
               activeProfileName={store.activeProfile.name}
               syncStatus={sync.status}
               onOpenSync={() => setSyncOpen(true)}
-              onReplayTutorial={() => setTutorialOpen(true)}
+              onReplayTutorial={() => {
+                setTab('logger');
+                setWorkoutMode('shooting');
+                setTutorialOpen(true);
+              }}
               onSelectTemplate={(id) => {
                 store.switchDraftTemplate(id);
                 setTab('workouts');
@@ -526,12 +531,8 @@ export default function App() {
 
       {tutorialOpen && (
         <OnboardingTutorial
-          onNavigate={(route) => {
-            setTab(route.tab);
-            if (route.workoutMode) setWorkoutMode(route.workoutMode);
-            if (route.statsSubTab) setStatsSubTab(route.statsSubTab);
-            if (route.tab === 'workouts' && !hasActiveProgress) setRoutinePicked(false);
-          }}
+          currentTab={tab}
+          currentWorkoutMode={workoutMode}
           onComplete={() => {
             closeTutorial();
             setTab('logger');

@@ -1,84 +1,63 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { NavTab } from '../types.ts';
 
 export const TUTORIAL_DONE_KEY = 'courtlog_tutorial_done_v1';
 
-export interface TourRoute {
-  tab: NavTab;
-  workoutMode?: 'shooting' | 'handle';
-  statsSubTab?: 'stats' | 'handle';
-}
-
 interface OnboardingTutorialProps {
-  onNavigate: (route: TourRoute) => void;
+  currentTab: NavTab;
+  currentWorkoutMode: 'shooting' | 'handle';
   onComplete: () => void;
 }
 
-interface TourStep {
+interface InteractiveStep {
   id: string;
-  route: TourRoute;
   target: string;
-  fallbackTarget: string;
   title: string;
   body: string;
-  tip: string;
+  isComplete?: (tab: NavTab, workoutMode: 'shooting' | 'handle') => boolean;
 }
 
-const TOUR_STEPS: TourStep[] = [
+const STEPS: InteractiveStep[] = [
   {
-    id: 'home',
-    route: { tab: 'logger' },
-    target: 'home-start',
-    fallbackTarget: 'nav-logger',
-    title: 'Home — Start or Log Fast',
-    body: 'Tap Start Workout to run a timed session, or Manual log to enter shots anytime. Your daily streak and 7-day dots live right below.',
-    tip: '100% free & works offline — even with no gym Wi-Fi.',
+    id: 'tap-workout',
+    target: 'nav-workouts',
+    title: 'Tap Workout',
+    body: 'Pick a shooting routine or log shots fast.',
+    isComplete: (tab) => tab === 'workouts',
   },
   {
-    id: 'workout-shooting',
-    route: { tab: 'workouts', workoutMode: 'shooting' },
-    target: 'workout-switcher',
-    fallbackTarget: 'nav-workouts',
-    title: 'Workout — Shooting & Handles',
-    body: 'Switch between Shooting routines (like 200-Make or 150 3PTs) and Handle Sprint dribbling right here at the top.',
-    tip: 'In Shooting, just finish your set and tap how many shots you missed.',
+    id: 'tap-handle',
+    target: 'tab-handle',
+    title: 'Tap Handle Sprint',
+    body: 'Switch here for guided dribbling drills & audio cues.',
+    isComplete: (tab, mode) => tab === 'workouts' && mode === 'handle',
   },
   {
-    id: 'workout-handle',
-    route: { tab: 'workouts', workoutMode: 'handle' },
-    target: 'handle-card',
-    fallbackTarget: 'nav-workouts',
-    title: 'Handle Sprint — Level Up',
-    body: 'Guided dribbling workouts with audio beeps. Every minute you log unlocks harder Levels — and tap Manual log if you left your phone off-court.',
-    tip: 'Tap any drill row below to see how to do it.',
+    id: 'tap-history',
+    target: 'nav-history',
+    title: 'Tap History',
+    body: 'See your practice calendar, streaks & share cards.',
+    isComplete: (tab) => tab === 'history',
   },
   {
-    id: 'history',
-    route: { tab: 'history' },
-    target: 'history-calendar',
-    fallbackTarget: 'nav-history',
-    title: 'History — Practice Calendar',
-    body: 'Watch your 12-week calendar fill up with shooting (orange) and dribbling (amber) days. Tap any workout to edit its date or make a Share Card.',
-    tip: 'Both shooting and dribbling days count toward your streak.',
+    id: 'tap-stats',
+    target: 'nav-analytics',
+    title: 'Tap Stats',
+    body: 'Check your court shot map, PRs & handle progress.',
+    isComplete: (tab) => tab === 'analytics',
   },
   {
-    id: 'stats',
-    route: { tab: 'analytics', statsSubTab: 'stats' },
-    target: 'stats-switcher',
-    fallbackTarget: 'nav-analytics',
-    title: 'Stats — Shot Map & Records',
-    body: 'Check your Court Shot Map (green = hot, red = practice more), Personal Records, Left vs. Right splits, and Handle minutes.',
-    tip: 'Switch between Shooting and Handle stats anytime.',
+    id: 'tap-settings',
+    target: 'nav-templates',
+    title: 'Tap Settings',
+    body: 'Edit routines, backup data, or replay this tour.',
+    isComplete: (tab) => tab === 'templates',
   },
   {
-    id: 'settings',
-    route: { tab: 'templates' },
+    id: 'done',
     target: 'settings-backup',
-    fallbackTarget: 'nav-templates',
-    title: 'Settings — Backup & Phone App',
-    body: 'Customize routines, export backups, sync across your phone & computer, or replay this tour anytime.',
-    tip: 'Install tip: Safari Share → Add to Home Screen (iOS) or ⋮ → Install App (Android).',
+    title: "You're ready!",
+    body: 'Tip: Add CourtLog to your Home Screen to use it offline like an app.',
   },
 ];
 
@@ -89,7 +68,7 @@ interface TargetRect {
   height: number;
 }
 
-function findVisibleTargetRect(selector: string): TargetRect | null {
+function findVisibleRect(selector: string): TargetRect | null {
   const nodes = document.querySelectorAll<HTMLElement>(`[data-tour="${selector}"]`);
   for (const el of nodes) {
     const r = el.getBoundingClientRect();
@@ -100,7 +79,11 @@ function findVisibleTargetRect(selector: string): TargetRect | null {
   return null;
 }
 
-export function OnboardingTutorial({ onNavigate, onComplete }: OnboardingTutorialProps) {
+export function OnboardingTutorial({
+  currentTab,
+  currentWorkoutMode,
+  onComplete,
+}: OnboardingTutorialProps) {
   const [stepIdx, setStepIdx] = useState(0);
   const [rect, setRect] = useState<TargetRect | null>(null);
   const [viewport, setViewport] = useState(() => ({
@@ -108,75 +91,60 @@ export function OnboardingTutorial({ onNavigate, onComplete }: OnboardingTutoria
     h: typeof window !== 'undefined' ? window.innerHeight : 844,
   }));
 
-  const step = TOUR_STEPS[stepIdx];
+  const step = STEPS[stepIdx];
+  const isFinal = stepIdx === STEPS.length - 1;
+
+  // Automatically advance the instant the user actually taps the highlighted button/tab
+  useEffect(() => {
+    if (step.isComplete && step.isComplete(currentTab, currentWorkoutMode)) {
+      setStepIdx((i) => Math.min(STEPS.length - 1, i + 1));
+    }
+  }, [currentTab, currentWorkoutMode, step]);
 
   const measure = useCallback(() => {
     setViewport({ w: window.innerWidth, h: window.innerHeight });
-    const found =
-      findVisibleTargetRect(step.target) ?? findVisibleTargetRect(step.fallbackTarget);
-    setRect(found);
-  }, [step.target, step.fallbackTarget]);
+    setRect(findVisibleRect(step.target));
+  }, [step.target]);
 
-  // Navigate to the step's menu and scroll target into view
   useEffect(() => {
-    onNavigate(step.route);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-
-    // Re-measure a few times while lazy chunks (HandleView, AnalyticsView, TemplatesView) mount
-    const timers = [40, 140, 320, 600].map((ms) =>
-      window.setTimeout(() => {
-        const nodes = document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`);
-        for (const el of nodes) {
-          const r = el.getBoundingClientRect();
-          if (r.width > 0 && r.height > 0) {
-            if (r.top < 72 || r.bottom > window.innerHeight - 160) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            break;
-          }
-        }
-        measure();
-      }, ms),
-    );
-
+    measure();
+    const timers = [40, 150, 350].map((ms) => window.setTimeout(measure, ms));
     const observer = new MutationObserver(() => measure());
     observer.observe(document.body, { childList: true, subtree: true });
 
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
-
     return () => {
       timers.forEach((t) => window.clearTimeout(t));
       observer.disconnect();
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepIdx]);
+  }, [measure, stepIdx]);
 
-  // Keyboard navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onComplete();
-      } else if (e.key === 'ArrowRight') {
-        setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
-      } else if (e.key === 'ArrowLeft') {
-        setStepIdx((i) => Math.max(0, i - 1));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onComplete]);
 
-  const isFirst = stepIdx === 0;
-  const isLast = stepIdx === TOUR_STEPS.length - 1;
+  // Spotlight cutout coordinates
+  const pad = 5;
+  const holeTop = rect ? Math.max(0, rect.top - pad) : 0;
+  const holeLeft = rect ? Math.max(0, rect.left - pad) : 0;
+  const holeWidth = rect ? Math.min(viewport.w - holeLeft, rect.width + pad * 2) : 0;
+  const holeHeight = rect ? Math.min(viewport.h - holeTop, rect.height + pad * 2) : 0;
+  const holeRight = holeLeft + holeWidth;
+  const holeBottom = holeTop + holeHeight;
 
-  // Compute spotlight box & tooltip placement (above or below target, clamped to viewport)
-  const pad = 6;
-  const cardWidth = Math.min(360, viewport.w - 24);
-  const estCardHeight = 250;
+  // Compact floating tooltip card geometry
+  const cardWidth = Math.min(256, viewport.w - 24);
+  const estCardHeight = isFinal ? 142 : 112;
 
   let placeBelow = true;
   let cardTop = Math.max(80, (viewport.h - estCardHeight) / 2);
@@ -184,147 +152,124 @@ export function OnboardingTutorial({ onNavigate, onComplete }: OnboardingTutoria
   let arrowLeftPct = 50;
 
   if (rect) {
-    const spaceBelow = viewport.h - (rect.top + rect.height + pad);
-    const spaceAbove = rect.top - pad;
-    placeBelow = spaceBelow >= estCardHeight + 20 || spaceBelow >= spaceAbove;
+    const spaceBelow = viewport.h - holeBottom;
+    const spaceAbove = holeTop;
+    placeBelow = spaceBelow >= estCardHeight + 18 && spaceBelow >= spaceAbove;
 
     const targetCenterX = rect.left + rect.width / 2;
     cardLeft = Math.max(12, Math.min(viewport.w - cardWidth - 12, targetCenterX - cardWidth / 2));
-    arrowLeftPct = Math.max(
-      12,
-      Math.min(88, ((targetCenterX - cardLeft) / cardWidth) * 100),
-    );
+    arrowLeftPct = Math.max(12, Math.min(88, ((targetCenterX - cardLeft) / cardWidth) * 100));
 
-    if (placeBelow) {
-      cardTop = Math.min(
-        viewport.h - estCardHeight - 16,
-        rect.top + rect.height + pad + 16,
-      );
-    } else {
-      cardTop = Math.max(16, rect.top - pad - estCardHeight - 16);
-    }
+    cardTop = placeBelow
+      ? Math.min(viewport.h - estCardHeight - 12, holeBottom + 14)
+      : Math.max(12, holeTop - estCardHeight - 14);
   }
 
   return (
     <div
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-labelledby="tour-step-title"
-      className="fixed inset-0 z-[70] pointer-events-auto"
+      className="fixed inset-0 z-[70] pointer-events-none"
     >
-      {/* Backdrop + Spotlight Cutout Ring */}
+      {/* 4 Dark Backdrop Panels leave a real clickable hole directly over the highlighted button */}
       {rect ? (
-        <div
-          aria-hidden="true"
-          className="fixed rounded-3xl border-2 border-[#FF6B2B] transition-all duration-300 pointer-events-none"
-          style={{
-            top: Math.max(4, rect.top - pad),
-            left: Math.max(4, rect.left - pad),
-            width: Math.min(viewport.w - 8, rect.width + pad * 2),
-            height: rect.height + pad * 2,
-            boxShadow:
-              '0 0 0 9999px rgba(8, 9, 13, 0.78), 0 0 28px rgba(255, 107, 43, 0.65)',
-          }}
-        />
+        <>
+          <div
+            aria-hidden="true"
+            className="fixed left-0 right-0 top-0 bg-black/72 pointer-events-auto"
+            style={{ height: holeTop }}
+          />
+          <div
+            aria-hidden="true"
+            className="fixed bottom-0 left-0 right-0 bg-black/72 pointer-events-auto"
+            style={{ top: holeBottom }}
+          />
+          <div
+            aria-hidden="true"
+            className="fixed left-0 bg-black/72 pointer-events-auto"
+            style={{ top: holeTop, height: holeHeight, width: holeLeft }}
+          />
+          <div
+            aria-hidden="true"
+            className="fixed right-0 bg-black/72 pointer-events-auto"
+            style={{ top: holeTop, height: holeHeight, left: holeRight }}
+          />
+          {/* Glowing orange ring around the live clickable button */}
+          <div
+            aria-hidden="true"
+            className="fixed rounded-2xl border-2 border-[#FF6B2B] pointer-events-none transition-all duration-200 animate-pulse"
+            style={{
+              top: holeTop,
+              left: holeLeft,
+              width: holeWidth,
+              height: holeHeight,
+              boxShadow: '0 0 22px rgba(255, 107, 43, 0.75)',
+            }}
+          />
+        </>
       ) : (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-xs" aria-hidden="true" />
+        <div className="fixed inset-0 bg-black/72 pointer-events-auto" aria-hidden="true" />
       )}
 
-      {/* Floating Pointer Tooltip Card */}
+      {/* Compact Pointer Tooltip Box */}
       <div
-        className="fixed transition-all duration-300"
+        className="fixed pointer-events-auto transition-all duration-200"
         style={{
           top: cardTop,
           left: cardLeft,
           width: cardWidth,
         }}
       >
-        {/* Pointer Arrow pointing UP at spotlight above */}
         {rect && placeBelow && (
           <div
             aria-hidden="true"
-            className="absolute -top-2.5 h-5 w-5 -translate-x-1/2 rotate-45 border-l-2 border-t-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
+            className="absolute -top-2 h-4 w-4 -translate-x-1/2 rotate-45 border-l-2 border-t-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
             style={{ left: `${arrowLeftPct}%` }}
           />
         )}
 
-        <div className="relative rounded-3xl border-2 border-[#FF6B2B]/70 bg-[var(--bg-surface)] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.85)] space-y-3.5">
-          {/* Header: Step Pill + Skip */}
+        <div className="relative rounded-2xl border-2 border-[#FF6B2B]/80 bg-[var(--bg-surface)] px-3.5 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.85)] space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="rounded-full bg-[var(--accent-primary)]/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[var(--accent-primary)]">
-              Step {stepIdx + 1} of {TOUR_STEPS.length}
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--accent-primary)] tabular">
+              {stepIdx + 1} / {STEPS.length}
             </span>
             <button
               type="button"
               onClick={onComplete}
-              className="btn-tactile min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
+              className="btn-tactile rounded-full px-2 py-0.5 text-[11px] font-bold text-[var(--text-muted)] hover:text-white"
             >
               Skip
             </button>
           </div>
 
-          {/* Copy */}
-          <div className="space-y-1.5">
+          <div>
             <h2
               id="tour-step-title"
-              className="font-display text-2xl font-bold uppercase tracking-wide text-white leading-tight"
+              className="font-display text-lg font-bold uppercase tracking-wide text-white leading-tight"
             >
               {step.title}
             </h2>
-            <p className="text-xs sm:text-sm leading-relaxed text-white/90">{step.body}</p>
-            <p className="rounded-xl bg-[var(--bg-well)] px-3 py-2 text-[11px] font-medium text-[var(--text-secondary)]">
-              <strong className="text-[var(--accent-primary)]">Tip:</strong> {step.tip}
+            <p className="mt-0.5 text-xs leading-snug text-[var(--text-secondary)]">
+              {step.body}
             </p>
           </div>
 
-          {/* Progress Dots */}
-          <div className="flex items-center justify-center gap-1.5 pt-0.5" aria-hidden="true">
-            {TOUR_STEPS.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                tabIndex={-1}
-                onClick={() => setStepIdx(idx)}
-                className={`h-2 rounded-full transition-all ${
-                  idx === stepIdx
-                    ? 'w-6 bg-[var(--accent-primary)]'
-                    : 'w-2 bg-white/20 hover:bg-white/40'
-                }`}
-              />
-            ))}
-          </div>
-
-          {/* Controls */}
-          <div className="flex items-center gap-2">
-            {!isFirst && (
-              <button
-                type="button"
-                onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                className="btn-tactile flex min-h-[44px] items-center justify-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-white"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back</span>
-              </button>
-            )}
+          {isFinal && (
             <button
               type="button"
-              onClick={() => {
-                if (isLast) onComplete();
-                else setStepIdx((i) => i + 1);
-              }}
-              className="btn-tactile bball-surface flex flex-1 min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 text-xs sm:text-sm font-extrabold uppercase tracking-wide"
+              onClick={onComplete}
+              className="btn-tactile bball-surface w-full min-h-[38px] rounded-full text-xs font-extrabold uppercase tracking-wide"
             >
-              <span>{isLast ? "Let's Hoop!" : 'Next'}</span>
-              {!isLast && <ChevronRight className="h-4 w-4" aria-hidden="true" />}
+              Let&apos;s Hoop!
             </button>
-          </div>
+          )}
         </div>
 
-        {/* Pointer Arrow pointing DOWN at spotlight below */}
         {rect && !placeBelow && (
           <div
             aria-hidden="true"
-            className="absolute -bottom-2.5 h-5 w-5 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
+            className="absolute -bottom-2 h-4 w-4 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
             style={{ left: `${arrowLeftPct}%` }}
           />
         )}
