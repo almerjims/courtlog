@@ -4,12 +4,9 @@ import {
   ArrowLeftRight,
   BarChart2,
   Check,
-  Flame,
-  Snowflake,
   TrendingUp,
-  Trophy,
-  Zap,
 } from 'lucide-react';
+import { AppIcon } from './AppIcon.tsx';
 import {
   Bar,
   BarChart,
@@ -261,7 +258,7 @@ export function AnalyticsView({
               : 'text-[var(--text-secondary)] hover:text-white'
           }`}
         >
-          <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <AppIcon name="handle" className="h-5 w-5" />
           <span>Handle</span>
         </button>
       </div>
@@ -271,7 +268,7 @@ export function AnalyticsView({
           {/* Handle Key Totals */}
           <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             <div className="flex items-center gap-2 mb-3.5">
-              <Zap className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <AppIcon name="handle" className="h-6 w-6" />
               <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide text-white">
                 Handle Sprint Stats
               </h2>
@@ -423,7 +420,7 @@ export function AnalyticsView({
           {/* Personal Records (PRs) Trophy Card */}
           <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             <div className="flex items-center gap-2 mb-3.5">
-              <Trophy className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+              <AppIcon name="trophy" className="h-6 w-6" />
               <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide text-white">
                 Personal Records
               </h2>
@@ -694,7 +691,7 @@ export function AnalyticsView({
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div>
               <div className="mb-3 flex items-center gap-1.5 text-sm font-bold text-[var(--make-text)]">
-                <Flame className="h-4 w-4" aria-hidden="true" />
+                <AppIcon name="flame" className="h-5 w-5" />
                 <span>Your Top 3 Strengths</span>
               </div>
               <div className="space-y-3">
@@ -713,7 +710,7 @@ export function AnalyticsView({
 
             <div className="border-t border-[var(--border-subtle)] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
               <div className="mb-3 flex items-center gap-1.5 text-sm font-bold text-[var(--miss-text)]">
-                <Snowflake className="h-4 w-4" aria-hidden="true" />
+                <AppIcon name="cold" className="h-5 w-5" />
                 <span>Practice These 3 Next</span>
               </div>
               <div className="space-y-3">

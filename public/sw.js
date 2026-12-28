@@ -1,4 +1,4 @@
-const CACHE_NAME = /*__CACHE_NAME__*/ 'courtlog-offline-v38';
+const CACHE_NAME = /*__CACHE_NAME__*/ 'courtlog-offline-v39';
 const PRECACHE_URLS = /*__PRECACHE_URLS__*/ [
   './',
   './index.html',
@@ -6,6 +6,11 @@ const PRECACHE_URLS = /*__PRECACHE_URLS__*/ [
   './logo.png',
   './icon-192.png',
   './icon-512.png',
+  './icons/flame.png',
+  './icons/trophy.png',
+  './icons/handle.png',
+  './icons/target.png',
+  './icons/cold.png',
 ];
 
 self.addEventListener('install', (event) => {

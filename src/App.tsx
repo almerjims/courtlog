@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { BarChart3, Calendar, Cloud, CloudOff, Home, Sliders, User, Zap } from 'lucide-react';
+import { BarChart3, Calendar, Cloud, CloudOff, Home, Sliders, User } from 'lucide-react';
+import { AppIcon } from './components/AppIcon.tsx';
 import { useTrackerStore } from './hooks/useTrackerStore.ts';
 import { useGistSync } from './lib/sync.ts';
 import { computeStreaks } from './lib/stats.ts';
@@ -374,7 +375,7 @@ export default function App() {
                       : 'text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
-                  <Zap className="h-4 w-4" aria-hidden="true" />
+                  <AppIcon name="handle" className="h-5 w-5" />
                   <span>Handle Sprint</span>
                 </button>
               </div>

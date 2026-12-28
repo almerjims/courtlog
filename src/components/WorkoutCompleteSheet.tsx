@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, Flame, Share2, Trophy, X } from 'lucide-react';
+import { Clock, Share2, X } from 'lucide-react';
+import { AppIcon } from './AppIcon.tsx';
 import { shareWorkoutCardPNG } from '../lib/shareCard.ts';
 import {
   computeSessionSummary,
@@ -152,7 +153,7 @@ export function WorkoutCompleteSheet({
         {newPRs.length > 0 && (
           <div className="space-y-2 rounded-2xl border border-[var(--make-border)] bg-[var(--make-bg)] p-4">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--make-text)]">
-              <Trophy className="h-4 w-4" aria-hidden="true" />
+              <AppIcon name="trophy" className="h-5 w-5" />
               <span>New Personal Record{newPRs.length > 1 ? 's' : ''}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -194,7 +195,7 @@ export function WorkoutCompleteSheet({
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3">
             <div className="text-xs text-[var(--text-muted)]">Streak</div>
             <div className="mt-1 font-display text-2xl font-bold text-[var(--make-text)] flex items-center justify-center gap-1">
-              <Flame className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <AppIcon name="flame" className="h-5 w-5" />
               <span>{streakDays}d</span>
             </div>
           </div>

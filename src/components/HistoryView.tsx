@@ -4,15 +4,13 @@ import {
   Check,
   Clock,
   Copy,
-  Flame,
   Pencil,
   Search,
   Share2,
   Trash2,
-  Trophy,
   X,
-  Zap,
 } from 'lucide-react';
+import { AppIcon } from './AppIcon.tsx';
 import { shareWorkoutCardPNG } from '../lib/shareCard.ts';
 import {
   buildTextSummary,
@@ -318,7 +316,7 @@ export function HistoryView({
       {/* Friendly Streak & Totals */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <MetricTile
-          icon={<Flame className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />}
+          icon={<AppIcon name="flame" className="h-6 w-6" />}
           label="Day Streak"
           value={`${streaks.current}`}
           sub={`Best: ${streaks.best} days`}
@@ -330,7 +328,7 @@ export function HistoryView({
           sub="shots made"
         />
         <MetricTile
-          icon={<Trophy className="h-5 w-5 text-[var(--make-text)]" aria-hidden="true" />}
+          icon={<AppIcon name="trophy" className="h-6 w-6" />}
           label="All-Time Makes"
           value={streaks.totalMakes.toLocaleString()}
           sub={`${sessions.length} workout${sessions.length === 1 ? '' : 's'}`}
@@ -441,7 +439,7 @@ export function HistoryView({
                       : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                   }`}
                 >
-                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  <AppIcon name="handle" className="h-4 w-4" />
                   <span>Handle ({handleSessions.length})</span>
                 </button>
               )}
@@ -538,7 +536,7 @@ export function HistoryView({
                             className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 py-0.5 text-sm font-bold text-white outline-none focus:border-[var(--accent-primary)] [color-scheme:dark] tabular"
                           />
                           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/15 px-2.5 py-0.5 text-xs font-bold text-[var(--accent-primary)]">
-                            <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
+                            <AppIcon name="handle" className="h-4 w-4" />
                             Handle Sprint {hs.workoutKey}
                           </span>
                           {hs.manual && (
