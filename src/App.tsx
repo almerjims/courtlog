@@ -215,8 +215,8 @@ export default function App() {
         className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-xl"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex shrink-0 items-center gap-2.5">
             <img
               src="./logo.png"
               alt=""
@@ -233,7 +233,7 @@ export default function App() {
           {/* Desktop Liquid Glass Pill Navigation */}
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl"
+            className="hidden lg:flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--nav-glass-bg)] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl"
           >
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
               const active = tab === id;
@@ -244,7 +244,7 @@ export default function App() {
                   data-tour={`nav-${id}`}
                   onClick={() => handleSelectNav(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`btn-tactile flex min-h-[40px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
+                  className={`btn-tactile flex min-h-[40px] items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold ${
                     active
                       ? 'bg-white/[0.14] text-[var(--accent-nav)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
                       : 'text-white/85 hover:text-white'
@@ -258,7 +258,7 @@ export default function App() {
           </nav>
 
           {/* Theme Toggle + Active Player + Private Gist Sync Pill */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -313,7 +313,7 @@ export default function App() {
               )}
             </button>
 
-            <span className="hidden sm:inline-block rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular">
+            <span className="hidden xl:inline-block whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular">
               {store.sessions.length + store.handleSessions.length} saved
             </span>
           </div>
