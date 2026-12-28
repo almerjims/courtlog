@@ -320,12 +320,12 @@ export function TemplatesView({
           </div>
           <div className="flex flex-wrap gap-2">
             {[
+              { id: 'silver', label: 'Chain Silver', swatch: '#CBD5E1' },
               { id: 'orange', label: 'Rim Orange', swatch: '#F25C19' },
               { id: 'crimson', label: 'Bred Red', swatch: '#E11D2E' },
               { id: 'volt', label: 'Court Volt', swatch: '#D4FF00' },
               { id: 'cobalt', label: 'Arena Blue', swatch: '#3B82F6' },
               { id: 'gold', label: 'Varsity Gold', swatch: '#E5A93B' },
-              { id: 'silver', label: 'Chain Silver', swatch: '#CBD5E1' },
             ].map((opt) => {
               const selected = accent === opt.id;
               return (

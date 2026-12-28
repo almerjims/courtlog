@@ -101,9 +101,9 @@ export default function App() {
   });
   const [accent, setAccent] = useState<string>(() => {
     try {
-      return window.localStorage.getItem('courtlog_accent_v1') || 'orange';
+      return window.localStorage.getItem('courtlog_accent_v1') || 'silver';
     } catch {
-      return 'orange';
+      return 'silver';
     }
   });
 
@@ -127,7 +127,7 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (accent && accent !== 'orange') {
+    if (accent && accent !== 'silver') {
       root.dataset.accent = accent;
     } else {
       delete root.dataset.accent;

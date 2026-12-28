@@ -13,11 +13,11 @@
   --text-secondary: #c5cbd6;
   --text-muted: #8790a0;
 
-  /* Default Streetball Rim Orange (overridable via data-accent) */
-  --accent-primary: #f25c19;
-  --accent-primary-hover: #ff7030;
-  --accent-nav: #ff7a3d;
-  --accent-on-primary: #ffffff;
+  /* Default Chain-Net Silver (monochrome blacktop & chalk; overridable via data-accent) */
+  --accent-primary: #e2e8f0;
+  --accent-primary-hover: #ffffff;
+  --accent-nav: #ffffff;
+  --accent-on-primary: #121316;
 
   --warn-solid: #f59e0b;
   --warn-bg: rgba(245, 158, 11, 0.14);
@@ -75,9 +75,10 @@
   --text-secondary: #3d434f;
   --text-muted: #616979;
 
-  --accent-primary: #d94a0c;
-  --accent-primary-hover: #c24008;
-  --accent-nav: #d94a0c;
+  /* Default Chain-Net Silver in Light Mode -> sharp blacktop ink */
+  --accent-primary: #181a1f;
+  --accent-primary-hover: #2d313a;
+  --accent-nav: #181a1f;
   --accent-on-primary: #ffffff;
 
   --warn-solid: #d97706;
@@ -107,6 +108,19 @@
 }
 
 /* Custom User Accent / Team Themes */
+:root[data-accent='orange'] {
+  --accent-primary: #f25c19;
+  --accent-primary-hover: #ff7030;
+  --accent-nav: #ff7a3d;
+  --accent-on-primary: #ffffff;
+}
+:root[data-theme='light'][data-accent='orange'] {
+  --accent-primary: #d94a0c;
+  --accent-primary-hover: #c24008;
+  --accent-nav: #d94a0c;
+  --accent-on-primary: #ffffff;
+}
+
 :root[data-accent='crimson'] {
   --accent-primary: #e11d2e;
   --accent-primary-hover: #f43041;
