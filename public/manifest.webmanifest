@@ -1,7 +1,7 @@
 {
   "name": "CourtLog — Basketball Shooting Tracker",
   "short_name": "CourtLog",
-  "description": "Fast one-handed courtside basketball shooting tracker and live shooting form check.",
+  "description": "Fast one-handed courtside basketball shooting and dribbling tracker — works 100% offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

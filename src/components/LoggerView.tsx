@@ -107,6 +107,22 @@ export function LoggerView({
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [editingWeeklyGoal, setEditingWeeklyGoal] = useState(false);
+  const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('courtlog_welcome_dismissed_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissWelcome = () => {
+    setWelcomeDismissed(true);
+    try {
+      window.localStorage.setItem('courtlog_welcome_dismissed_v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -234,6 +250,33 @@ export function LoggerView({
 
   return (
     <div className="space-y-6 pb-36 lg:pb-16">
+      {/* First-Time Welcome & Install Tip (auto-hides once a workout is logged or dismissed) */}
+      {!welcomeDismissed && sessions.length === 0 && handleSessions.length === 0 && (
+        <section className="rounded-3xl border border-[var(--accent-primary)]/35 bg-[var(--bg-surface)] p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--accent-primary)]">
+                Welcome to CourtLog
+              </div>
+              <p className="text-sm font-semibold text-white">
+                Track your shooting, dribbling, and streaks — 100% free &amp; works offline.
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Tip: Tap your browser&apos;s <strong className="text-white">Share → Add to Home Screen</strong> to use CourtLog like a full-screen phone app. Everything stays private on your device.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissWelcome}
+              aria-label="Dismiss welcome tip"
+              className="btn-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Editorial Open-Canvas Today Hero (breaks stacked-card monotony) */}
       <section className="px-1 pt-1 pb-5 border-b border-[var(--border-subtle)]">
         <h2 className="sr-only">Today&apos;s Shooting Overview</h2>

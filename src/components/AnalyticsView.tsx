@@ -3,7 +3,6 @@ import {
   Activity,
   ArrowLeftRight,
   BarChart2,
-  Camera,
   Check,
   Flame,
   Snowflake,
@@ -39,9 +38,7 @@ import {
   formatPct,
   todayISO,
 } from '../lib/stats.ts';
-import { FormCheckView } from './FormCheckView.tsx';
-import type { SavedFormCheck } from '../lib/formAnalyzer.ts';
-import type { StatLine, WorkoutSession, WorkoutTemplate, WorkoutTimerState } from '../types.ts';
+import type { StatLine, WorkoutSession, WorkoutTemplate } from '../types.ts';
 import type { HandleSessionLog } from '../types/handle.ts';
 
 interface AnalyticsViewProps {
@@ -49,15 +46,8 @@ interface AnalyticsViewProps {
   handleSessions: HandleSessionLog[];
   activeTemplate: WorkoutTemplate;
   templates: WorkoutTemplate[];
-  subTab: 'stats' | 'handle' | 'form';
-  onSubTabChange: (tab: 'stats' | 'handle' | 'form') => void;
-  returnToWorkout?: () => void;
-  timer?: WorkoutTimerState;
-  onPauseTimer?: () => void;
-  onResumeTimer?: () => void;
-  savedChecks: SavedFormCheck[];
-  onAddFormCheck: (entry: SavedFormCheck) => void;
-  onDeleteFormCheck: (id: string) => void;
+  subTab: 'stats' | 'handle';
+  onSubTabChange: (tab: 'stats' | 'handle') => void;
 }
 
 type RangeKey = '7d' | '30d' | 'all';
@@ -69,13 +59,6 @@ export function AnalyticsView({
   templates,
   subTab,
   onSubTabChange,
-  returnToWorkout,
-  timer,
-  onPauseTimer,
-  onResumeTimer,
-  savedChecks,
-  onAddFormCheck,
-  onDeleteFormCheck,
 }: AnalyticsViewProps) {
   const [range, setRange] = useState<RangeKey>('30d');
   const [routineFilter, setRoutineFilter] = useState<string>('all');
@@ -245,11 +228,11 @@ export function AnalyticsView({
 
   return (
     <div className="space-y-5 pb-32 lg:pb-12">
-      {/* Sub-Tab Switcher: Shooting | Handle | Form Check */}
+      {/* Sub-Tab Switcher: Shooting | Handle */}
       <div
         role="tablist"
         aria-label="Stats sections"
-        className="grid grid-cols-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+        className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
       >
         <button
           type="button"
@@ -280,34 +263,9 @@ export function AnalyticsView({
           <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Handle</span>
         </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'form'}
-          onClick={() => onSubTabChange('form')}
-          className={`btn-tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-xs sm:text-sm font-bold ${
-            subTab === 'form'
-              ? 'bg-white text-[var(--bg-canvas)]'
-              : 'text-[var(--text-secondary)] hover:text-white'
-          }`}
-        >
-          <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Form</span>
-        </button>
       </div>
 
-      {subTab === 'form' ? (
-        <FormCheckView
-          returnToWorkout={returnToWorkout}
-          timer={timer}
-          onPauseTimer={onPauseTimer}
-          onResumeTimer={onResumeTimer}
-          savedChecks={savedChecks}
-          onAddFormCheck={onAddFormCheck}
-          onDeleteFormCheck={onDeleteFormCheck}
-        />
-      ) : subTab === 'handle' ? (
+      {subTab === 'handle' ? (
         <div className="space-y-5">
           {/* Handle Key Totals */}
           <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">

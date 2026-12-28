@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TEMPLATE } from '../data/defaultTemplate.ts';
-import type { SavedFormCheck } from '../lib/formAnalyzer.ts';
 import {
   DEFAULT_PROFILE_ID,
   IDLE_TIMER,
@@ -8,7 +7,6 @@ import {
   createEmptyDraft,
   loadActiveProfileId,
   loadDraft,
-  loadFormChecks,
   loadProfileHandleSessions,
   loadProfileHandleTemplate,
   loadProfileUpdatedAt,
@@ -20,7 +18,6 @@ import {
   parseBackupJSON,
   saveActiveProfileId,
   saveDraft,
-  saveFormChecks,
   saveProfileHandleSessions,
   saveProfileHandleTemplate,
   saveProfileUpdatedAt,
@@ -80,9 +77,6 @@ export function useTrackerStore() {
   const [timer, setTimer] = useState<WorkoutTimerState>(() => loadTimer(activeProfileId));
   const [weeklyGoal, setWeeklyGoalState] = useState<number>(() =>
     loadWeeklyGoal(activeProfileId, 1000),
-  );
-  const [formChecks, setFormChecksState] = useState<SavedFormCheck[]>(() =>
-    loadFormChecks(activeProfileId),
   );
   const [handleSessions, setHandleSessionsState] = useState<HandleSessionLog[]>(() =>
     loadProfileHandleSessions(activeProfileId),
@@ -147,11 +141,6 @@ export function useTrackerStore() {
 
   useEffect(() => {
     if (loadedProfileRef.current !== activeProfileId) return;
-    saveFormChecks(formChecks, activeProfileId);
-  }, [formChecks, activeProfileId]);
-
-  useEffect(() => {
-    if (loadedProfileRef.current !== activeProfileId) return;
     saveProfileHandleSessions(handleSessions, activeProfileId);
   }, [handleSessions, activeProfileId]);
 
@@ -169,7 +158,6 @@ export function useTrackerStore() {
     setDraft(loadDraft(nextTemplates[0] ?? DEFAULT_TEMPLATE, nextId));
     setTimer(loadTimer(nextId));
     setWeeklyGoalState(loadWeeklyGoal(nextId, 1000));
-    setFormChecksState(loadFormChecks(nextId));
     setHandleSessionsState(loadProfileHandleSessions(nextId));
     setHandleTemplateState(loadProfileHandleTemplate(nextId));
     setUpdatedAt(loadProfileUpdatedAt(nextId));
@@ -558,22 +546,6 @@ export function useTrackerStore() {
     [activeProfileId, bumpSyncTimestamp],
   );
 
-  const addFormCheck = useCallback(
-    (entry: SavedFormCheck) => {
-      setFormChecksState((prev) => [entry, ...prev].slice(0, 30));
-      bumpSyncTimestamp(activeProfileId);
-    },
-    [activeProfileId, bumpSyncTimestamp],
-  );
-
-  const deleteFormCheck = useCallback(
-    (id: string) => {
-      setFormChecksState((prev) => prev.filter((item) => item.id !== id));
-      bumpSyncTimestamp(activeProfileId);
-    },
-    [activeProfileId, bumpSyncTimestamp],
-  );
-
   const addHandleSession = useCallback(
     (entry: HandleSessionLog) => {
       setHandleSessionsState((prev) =>
@@ -622,7 +594,6 @@ export function useTrackerStore() {
       const parsed = parseBackupJSON(rawJson);
       setTemplates(parsed.templates);
       setSessions(parsed.sessions);
-      if (parsed.formChecks) setFormChecksState(parsed.formChecks);
       if (parsed.weeklyGoal) setWeeklyGoalState(parsed.weeklyGoal);
       if (parsed.handleSessions) setHandleSessionsState(parsed.handleSessions);
       if (parsed.handleTemplate) setHandleTemplateState(parsed.handleTemplate);
@@ -639,7 +610,6 @@ export function useTrackerStore() {
     (remote: SyncedProfileState) => {
       setTemplates(remote.templates);
       setSessions(remote.sessions);
-      setFormChecksState(remote.formChecks);
       setWeeklyGoalState(remote.weeklyGoal);
       if (remote.handleSessions) setHandleSessionsState(remote.handleSessions);
       if (remote.handleTemplate) setHandleTemplateState(remote.handleTemplate);
@@ -662,7 +632,6 @@ export function useTrackerStore() {
       profileName: activeProfile.name,
       templates,
       sessions,
-      formChecks,
       weeklyGoal,
       handleSessions,
       handleTemplate,
@@ -672,7 +641,6 @@ export function useTrackerStore() {
       activeProfile.name,
       templates,
       sessions,
-      formChecks,
       weeklyGoal,
       handleSessions,
       handleTemplate,
@@ -695,9 +663,6 @@ export function useTrackerStore() {
     timer,
     weeklyGoal,
     updateWeeklyGoal,
-    formChecks,
-    addFormCheck,
-    deleteFormCheck,
     handleSessions,
     handleTemplate,
     addHandleSession,

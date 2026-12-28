@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CalendarDays,
-  Camera,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -56,7 +55,6 @@ interface WorkoutsViewProps {
   onChooseRoutine: (templateId: string, withTimer: boolean) => void;
   onBackToPicker: () => void;
   onDiscardWorkout: () => void;
-  onOpenFormCheck: () => void;
   onStartTimer: () => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
@@ -88,7 +86,6 @@ export function WorkoutsView({
   onChooseRoutine,
   onBackToPicker,
   onDiscardWorkout,
-  onOpenFormCheck,
   onStartTimer,
   onPauseTimer,
   onResumeTimer,
@@ -701,18 +698,6 @@ export function WorkoutsView({
                 className="bg-transparent text-base sm:text-xs font-semibold text-white [color-scheme:dark]"
               />
             </label>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowMoreMenu(false);
-                onOpenFormCheck();
-              }}
-              className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 font-semibold text-white hover:border-[var(--accent-primary)]"
-            >
-              <Camera className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-              <span>Check Form</span>
-            </button>
 
             <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 font-semibold text-[var(--text-secondary)]">
               <input

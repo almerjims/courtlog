@@ -50,11 +50,10 @@ const NAV_ITEMS: {
 
 function parseHashRoute(): {
   tab: NavTab;
-  subTab: 'stats' | 'handle' | 'form';
+  subTab: 'stats' | 'handle';
   workoutMode: 'shooting' | 'handle';
 } {
   const raw = window.location.hash.replace(/^#\/?/, '').toLowerCase();
-  if (raw === 'form') return { tab: 'analytics', subTab: 'form', workoutMode: 'shooting' };
   if (raw === 'handle-stats') return { tab: 'analytics', subTab: 'handle', workoutMode: 'shooting' };
   if (raw === 'handle') return { tab: 'workouts', subTab: 'stats', workoutMode: 'handle' };
   const match = NAV_ITEMS.find((n) => n.hash === raw || n.id === raw);
@@ -63,10 +62,9 @@ function parseHashRoute(): {
 
 function buildHash(
   tab: NavTab,
-  subTab: 'stats' | 'handle' | 'form',
+  subTab: 'stats' | 'handle',
   workoutMode: 'shooting' | 'handle',
 ): string {
-  if (tab === 'analytics' && subTab === 'form') return '#form';
   if (tab === 'analytics' && subTab === 'handle') return '#handle-stats';
   if (tab === 'workouts' && workoutMode === 'handle') return '#handle';
   return `#${NAV_ITEMS.find((n) => n.id === tab)?.hash ?? 'home'}`;
@@ -89,8 +87,7 @@ export default function App() {
   const [workoutMode, setWorkoutMode] = useState<'shooting' | 'handle'>(initial.workoutMode);
   const [handleInitialAction, setHandleInitialAction] = useState<'manual' | 'start' | null>(null);
   const [handleIsLive, setHandleIsLive] = useState(false);
-  const [statsSubTab, setStatsSubTab] = useState<'stats' | 'handle' | 'form'>(initial.subTab);
-  const [fromWorkout, setFromWorkout] = useState(false);
+  const [statsSubTab, setStatsSubTab] = useState<'stats' | 'handle'>(initial.subTab);
   const [syncOpen, setSyncOpen] = useState(false);
   const [completedWorkout, setCompletedWorkout] = useState<{
     session: WorkoutSession;
@@ -136,7 +133,6 @@ export default function App() {
       setTab(route.tab);
       setStatsSubTab(route.subTab);
       setWorkoutMode(route.workoutMode);
-      if (route.tab !== 'analytics') setFromWorkout(false);
     };
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('popstate', onHashChange);
@@ -149,9 +145,6 @@ export default function App() {
   const handleSelectNav = (nextTab: NavTab) => {
     if (nextTab === 'workouts' && !hasActiveProgress) {
       setRoutinePicked(false);
-    }
-    if (nextTab !== 'analytics') {
-      setFromWorkout(false);
     }
     setTab(nextTab);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -383,11 +376,6 @@ export default function App() {
                   store.resetDraft();
                   setRoutinePicked(false);
                 }}
-                onOpenFormCheck={() => {
-                  setStatsSubTab('form');
-                  setFromWorkout(true);
-                  setTab('analytics');
-                }}
                 onStartTimer={store.startTimer}
                 onPauseTimer={store.pauseTimer}
                 onResumeTimer={store.resumeTimer}
@@ -460,26 +448,7 @@ export default function App() {
               activeTemplate={store.activeTemplate}
               templates={store.templates}
               subTab={statsSubTab}
-              onSubTabChange={(next) => {
-                setStatsSubTab(next);
-                if (next !== 'form') setFromWorkout(false);
-              }}
-              returnToWorkout={
-                fromWorkout
-                  ? () => {
-                      setFromWorkout(false);
-                      setWorkoutMode('shooting');
-                      setRoutinePicked(true);
-                      setTab('workouts');
-                    }
-                  : undefined
-              }
-              timer={store.timer}
-              onPauseTimer={store.pauseTimer}
-              onResumeTimer={store.resumeTimer}
-              savedChecks={store.formChecks}
-              onAddFormCheck={store.addFormCheck}
-              onDeleteFormCheck={store.deleteFormCheck}
+              onSubTabChange={setStatsSubTab}
             />
           </Suspense>
         )}

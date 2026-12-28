@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SavedFormCheck } from './formAnalyzer.ts';
 import {
   DEFAULT_PROFILE_ID,
   parseBackupJSON,
@@ -30,7 +29,6 @@ export interface SyncedProfileState {
   profileName?: string;
   templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
-  formChecks: SavedFormCheck[];
   weeklyGoal: number;
   handleSessions?: HandleSessionLog[];
   handleTemplate?: HandleRoutineTemplate;
@@ -81,7 +79,6 @@ export function serializeSyncState(state: SyncedProfileState): string {
     profileName: safe.profileName,
     templates: safe.templates,
     sessions: safe.sessions,
-    formChecks: safe.formChecks,
     weeklyGoal: safe.weeklyGoal,
     ...(safe.handleSessions ? { handleSessions: safe.handleSessions } : {}),
     ...(safe.handleTemplate ? { handleTemplate: safe.handleTemplate } : {}),
@@ -117,7 +114,6 @@ export function parseRemoteSyncState(raw: string): SyncedProfileState | null {
     profileName: typeof rec.profileName === 'string' ? rec.profileName : undefined,
     templates: validated.templates,
     sessions: validated.sessions,
-    formChecks: validated.formChecks ?? [],
     weeklyGoal: validated.weeklyGoal ?? 1000,
     handleSessions: validated.handleSessions,
     handleTemplate: validated.handleTemplate,
@@ -167,15 +163,6 @@ export function mergeInitialProfileStates(
     if (!tplMap.has(t.id)) tplMap.set(t.id, t);
   }
 
-  const checkMap = new Map<string, SavedFormCheck>();
-  for (const c of remote.formChecks) checkMap.set(c.id, c);
-  for (const c of local.formChecks) {
-    if (!checkMap.has(c.id)) checkMap.set(c.id, c);
-  }
-  const formChecks = Array.from(checkMap.values())
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, 30);
-
   const handleMap = new Map<string, HandleSessionLog>();
   for (const h of remote.handleSessions ?? []) handleMap.set(h.id, h);
   for (const h of local.handleSessions ?? []) {
@@ -192,7 +179,6 @@ export function mergeInitialProfileStates(
     profileName: (winner === 'local' ? local.profileName : remote.profileName) ?? local.profileName,
     templates: Array.from(tplMap.values()),
     sessions,
-    formChecks,
     weeklyGoal: winner === 'local' ? local.weeklyGoal : remote.weeklyGoal,
     handleSessions,
     handleTemplate:
@@ -513,7 +499,8 @@ export function useGistSync(
         const remote = await fetchGistState(token, gistId);
         const local = latest.current.state;
         if (remote) {
-          const hasLocalWork = local.sessions.length > 0 || local.formChecks.length > 0;
+          const hasLocalWork =
+            local.sessions.length > 0 || (local.handleSessions?.length ?? 0) > 0;
           if (hasLocalWork) {
             const merged = mergeInitialProfileStates(local, remote);
             latest.current.replaceFromRemote(merged);

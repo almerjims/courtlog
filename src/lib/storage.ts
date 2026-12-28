@@ -1,5 +1,4 @@
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
-import type { SavedFormCheck } from './formAnalyzer.ts';
 import {
   createDefaultHandleTemplate,
   migrateLegacyHandleTemplate,
@@ -150,21 +149,6 @@ export function saveTimer(timer: WorkoutTimerState, profileId = DEFAULT_PROFILE_
   return safeSetItem(storageKeyFor('timer', profileId), JSON.stringify(timer));
 }
 
-export function loadFormChecks(profileId = DEFAULT_PROFILE_ID): SavedFormCheck[] {
-  const saved = safeParse<SavedFormCheck[]>(
-    safeGetItem(storageKeyFor('formChecks', profileId)),
-    [],
-  );
-  return Array.isArray(saved) ? saved : [];
-}
-
-export function saveFormChecks(
-  checks: SavedFormCheck[],
-  profileId = DEFAULT_PROFILE_ID,
-): boolean {
-  return safeSetItem(storageKeyFor('formChecks', profileId), JSON.stringify(checks));
-}
-
 export function loadWeeklyGoal(profileId = DEFAULT_PROFILE_ID, fallback = 1000): number {
   const saved = Number(safeGetItem(storageKeyFor('weeklyGoal', profileId)));
   return Number.isFinite(saved) && saved >= 10 ? Math.floor(saved) : fallback;
@@ -215,7 +199,6 @@ export interface BackupPayload {
   exportedAt: string;
   templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
-  formChecks?: SavedFormCheck[];
   weeklyGoal?: number;
   handleSessions?: HandleSessionLog[];
   handleTemplate?: HandleRoutineTemplate;
@@ -311,7 +294,6 @@ export function exportBackupJSON(
     exportedAt: new Date().toISOString(),
     templates,
     sessions,
-    formChecks: loadFormChecks(profileId),
     weeklyGoal: loadWeeklyGoal(profileId),
     handleSessions: loadProfileHandleSessions(profileId),
     handleTemplate: loadProfileHandleTemplate(profileId),
@@ -322,7 +304,6 @@ export function exportBackupJSON(
 export function parseBackupJSON(raw: string): {
   templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
-  formChecks?: SavedFormCheck[];
   weeklyGoal?: number;
   handleSessions?: HandleSessionLog[];
   handleTemplate?: HandleRoutineTemplate;
@@ -402,12 +383,6 @@ export function parseBackupJSON(raw: string): {
     sanitizedSessions.push(sess);
   }
 
-  const formChecks = Array.isArray(record.formChecks)
-    ? record.formChecks.filter(
-        (c): c is SavedFormCheck =>
-          Boolean(c && typeof c === 'object' && typeof (c as SavedFormCheck).id === 'string'),
-      )
-    : undefined;
   const weeklyGoal =
     typeof record.weeklyGoal === 'number' && Number.isFinite(record.weeklyGoal) && record.weeklyGoal >= 10
       ? Math.floor(record.weeklyGoal)
@@ -439,7 +414,6 @@ export function parseBackupJSON(raw: string): {
   return {
     templates: mergeBuiltinTemplates(templates),
     sessions: sanitizedSessions,
-    formChecks,
     weeklyGoal,
     handleSessions,
     handleTemplate,

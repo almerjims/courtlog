@@ -21,7 +21,6 @@ import {
   formatClock,
   formatDurationShort,
 } from './stats.ts';
-import { angleDeg, assessLiveSet, scoreShootingMetrics } from './formAnalyzer.ts';
 import {
   DEFAULT_PROFILE_ID,
   createEmptyDraft,
@@ -142,48 +141,6 @@ assert.equal(formatClock(3661), '1:01:01');
 assert.equal(formatDurationShort(2535), '42m 15s');
 assert.equal(formatDurationShort(null), '');
 
-// 8. Form Check biomechanics math & scoring checks
-assert.equal(Math.round(angleDeg({ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 })), 90);
-const goodForm = scoreShootingMetrics({
-  setElbowDeg: 90,
-  releaseExtDeg: 170,
-  dipKneeDeg: 130,
-  releaseAboveHead: true,
-  hipDriftPct: 8,
-  elbowFlarePct: 5,
-  angle: 'side',
-});
-assert.equal(goodForm.score, 100);
-assert.equal(goodForm.improvements.length, 0);
-
-const needsWork = scoreShootingMetrics({
-  setElbowDeg: 135,
-  releaseExtDeg: 120,
-  dipKneeDeg: 170,
-  releaseAboveHead: false,
-  hipDriftPct: 40,
-  elbowFlarePct: 35,
-  angle: 'front',
-});
-assert.ok(needsWork.score < 50);
-assert.ok(needsWork.improvements.length >= 4);
-
-// 9. Live multi-shot set assessment & late-set fatigue detection
-const setReport = assessLiveSet(
-  [
-    { shotNumber: 1, timestampMs: 1, score: 95, setElbowDeg: 90, releaseExtDeg: 170, dipKneeDeg: 130, releaseAboveHead: true, hipDriftPct: 8, elbowFlarePct: 5, topIssue: null },
-    { shotNumber: 2, timestampMs: 2, score: 95, setElbowDeg: 92, releaseExtDeg: 168, dipKneeDeg: 132, releaseAboveHead: true, hipDriftPct: 9, elbowFlarePct: 6, topIssue: null },
-    { shotNumber: 3, timestampMs: 3, score: 72, setElbowDeg: 98, releaseExtDeg: 144, dipKneeDeg: 140, releaseAboveHead: true, hipDriftPct: 12, elbowFlarePct: 8, topIssue: 'Short follow-through' },
-    { shotNumber: 4, timestampMs: 4, score: 68, setElbowDeg: 102, releaseExtDeg: 140, dipKneeDeg: 142, releaseAboveHead: true, hipDriftPct: 14, elbowFlarePct: 8, topIssue: 'Short follow-through' },
-  ],
-  'right',
-  'side',
-);
-assert.equal(setReport.shotCount, 4);
-assert.equal(setReport.bestShot?.shotNumber, 1);
-assert.equal(setReport.worstShot?.shotNumber, 4);
-assert.ok(setReport.fatigueNote && /follow-through shortened/.test(setReport.fatigueNote));
-
 // 10. Personal Records & New PR detection
 s1.drills['free-throws'] = { drillId: 'free-throws', makes: 5, attempts: 5, targetMakes: 5, bestStreak: 5 };
 const prs = computePersonalRecords([s1], [DEFAULT_TEMPLATE]);
@@ -298,7 +255,6 @@ assert.ok(crossText.includes('vs prev'), 'Cross-template summary should include 
 // 19. Multi-user storage keys preserve exact legacy keys for existing phones & isolate additional users
 assert.equal(storageKeyFor('sessions', DEFAULT_PROFILE_ID), 'courtlog_sessions_v1');
 assert.equal(storageKeyFor('templates', DEFAULT_PROFILE_ID), 'courtlog_templates_v1');
-assert.equal(storageKeyFor('formChecks', DEFAULT_PROFILE_ID), 'courtlog_form_checks_v1');
 assert.equal(storageKeyFor('weeklyGoal', DEFAULT_PROFILE_ID), 'courtlog_weekly_goal_v1');
 assert.equal(storageKeyFor('sessions', 'user-2'), 'courtlog_u_user-2_sessions_v1');
 assert.notEqual(
@@ -313,7 +269,6 @@ const baseSync: SyncedProfileState = {
   profileName: 'Player 1',
   templates: [DEFAULT_TEMPLATE],
   sessions: [s1],
-  formChecks: [],
   weeklyGoal: 1000,
 };
 const serialized = serializeSyncState({
