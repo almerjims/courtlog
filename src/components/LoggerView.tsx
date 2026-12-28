@@ -232,25 +232,30 @@ export function LoggerView({
     }
   };
 
+  const showLiveScoreboard =
+    hasActiveProgress || timer.status !== 'idle' || Boolean(editingSessionId);
+
   return (
-    <div className="space-y-6 pb-36 lg:pb-16">
-      {/* Editorial Open-Canvas Today Hero (breaks stacked-card monotony) */}
-      <section className="px-1 pt-1 pb-5 border-b border-[var(--border-subtle)]">
+    <div className="space-y-5 pb-36 lg:pb-16">
+      {/* Sleek Focused Shooting Hero Card */}
+      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
         <h2 className="sr-only">Today&apos;s Shooting Overview</h2>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 min-w-0">
+
+        {/* Compact Top Row: Date + Routine Selector (+ Reset only when active) */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
             <label
               htmlFor="session-date"
-              className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 min-h-[44px] text-sm font-semibold text-white focus-within:border-[var(--accent-primary)]"
+              className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 min-h-[40px] text-xs font-semibold text-white focus-within:border-[var(--accent-primary)]"
             >
-              <Calendar className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <Calendar className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
               <input
                 id="session-date"
                 type="date"
                 value={draft.date}
                 onChange={(e) => onDateChange(e.target.value)}
                 aria-label="Workout date"
-                className="bg-transparent text-base sm:text-sm font-semibold text-white tabular [color-scheme:dark]"
+                className="bg-transparent text-xs font-semibold text-white tabular [color-scheme:dark]"
               />
             </label>
 
@@ -259,7 +264,7 @@ export function LoggerView({
                 aria-label="Choose routine"
                 value={activeTemplate.id}
                 onChange={(e) => onSwitchTemplate(e.target.value)}
-                className="min-h-[44px] max-w-[180px] truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-sm font-semibold text-white focus:border-[var(--accent-primary)]"
+                className="min-h-[40px] max-w-[185px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
               >
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -270,96 +275,136 @@ export function LoggerView({
             )}
           </div>
 
-          {confirmReset ? (
-            <div className="flex items-center gap-2">
+          {showLiveScoreboard &&
+            (confirmReset ? (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetDraft();
+                    setConfirmReset(false);
+                  }}
+                  className="btn-tactile min-h-[38px] rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3 text-xs font-semibold text-[var(--miss-text)]"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  aria-label="Cancel clear"
+                  className="btn-tactile flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  onResetDraft();
-                  setConfirmReset(false);
-                }}
-                className="btn-tactile min-h-[44px] rounded-xl border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3.5 text-xs font-semibold text-[var(--miss-text)]"
+                onClick={() => (editingSessionId ? onResetDraft() : setConfirmReset(true))}
+                title={editingSessionId ? 'Cancel edit' : 'Reset session'}
+                aria-label={editingSessionId ? 'Cancel edit' : 'Reset session'}
+                className="btn-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-white"
               >
-                Clear
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                aria-label="Cancel clear"
-                className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => (editingSessionId ? onResetDraft() : setConfirmReset(true))}
-              title={editingSessionId ? 'Cancel edit' : 'Reset'}
-              aria-label={editingSessionId ? 'Cancel edit' : 'Reset'}
-              className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-white"
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+            ))}
         </div>
 
-        {/* Clean Scoreboard */}
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold text-[var(--text-muted)]">
-              {editingSessionId
-                ? 'Editing a saved workout'
-                : getGoalMessage(progressPct, summary.grandTotal.makes)}
-            </p>
-            <div className="mt-1 flex items-baseline gap-2.5 tabular">
-              <span className="font-display text-6xl sm:text-7xl font-bold leading-none tracking-tight text-white">
-                {summary.grandTotal.makes}
-              </span>
-              <span className="text-base font-semibold text-[var(--text-muted)]">
-                / {summary.grandTotal.targetMakes} made
-              </span>
-            </div>
-          </div>
-
-          {!draft.makesOnly && (
-            <div className="text-right tabular">
-              <div className="text-xs font-medium text-[var(--text-muted)]">Accuracy</div>
-              <div className="font-display text-4xl font-bold leading-none text-[var(--accent-primary)]">
-                {formatPct(summary.grandTotal.pct, 0)}
+        {/* Idle Launch Header OR Live Scoreboard (hides empty 0/0 boxes when idle) */}
+        {!showLiveScoreboard ? (
+          <div className="flex items-end justify-between gap-3 pt-1">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+                Today&apos;s Shooting
+              </div>
+              <div className="mt-1 font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white leading-none truncate">
+                {activeTemplate.name}
+              </div>
+              <div className="mt-1.5 text-xs font-medium text-[var(--text-muted)] tabular">
+                {activeTemplate.blocks.length} sections · {summary.grandTotal.targetMakes} makes goal
               </div>
             </div>
-          )}
-        </div>
 
-        {/* Thin, Minimalist Progress Track */}
-        <div
-          className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
-          role="progressbar"
-          aria-valuenow={Math.round(progressPct)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Daily shooting goal progress"
-        >
-          <div
-            className={`progress-fill h-full w-full rounded-full ${
-              progressPct >= 100 ? 'bg-[var(--make-solid)]' : 'bball-surface'
-            }`}
-            style={{ transform: `scaleX(${progressPct / 100})` }}
-          />
-        </div>
+            {/* Clean iOS-style Makes-Only toggle pill (replaces raw browser checkbox) */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.makesOnly}
+              onClick={() => onMakesOnlyChange(!draft.makesOnly)}
+              className={`btn-tactile shrink-0 flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                draft.makesOnly
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  draft.makesOnly ? 'bg-[var(--accent-primary)]' : 'bg-[var(--text-muted)]/45'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Makes only</span>
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-[var(--text-muted)]">
+                  {editingSessionId
+                    ? 'Editing a saved workout'
+                    : getGoalMessage(progressPct, summary.grandTotal.makes)}
+                </p>
+                <div className="mt-1 flex items-baseline gap-2.5 tabular">
+                  <span className="font-display text-5xl sm:text-6xl font-bold leading-none tracking-tight text-white">
+                    {summary.grandTotal.makes}
+                  </span>
+                  <span className="text-sm font-semibold text-[var(--text-muted)]">
+                    / {summary.grandTotal.targetMakes} made
+                  </span>
+                </div>
+              </div>
 
-        {/* 3 Clean Split Cells */}
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <SimplePill label="Mid-Range" stat={summary.midRange} makesOnly={draft.makesOnly} />
-          <SimplePill label="3-Pointers" stat={summary.threePoint} makesOnly={draft.makesOnly} />
-          <SimplePill label="All Jumps" stat={summary.jumpShots} makesOnly={draft.makesOnly} />
-        </div>
+              {!draft.makesOnly && (
+                <div className="text-right tabular">
+                  <div className="text-xs font-medium text-[var(--text-muted)]">Accuracy</div>
+                  <div className="font-display text-3xl sm:text-4xl font-bold leading-none text-[var(--accent-primary)]">
+                    {formatPct(summary.grandTotal.pct, 0)}
+                  </div>
+                </div>
+              )}
+            </div>
 
-        {/* Strava-Style Live Workout Timer OR Split 75/25 Start + Manual log */}
+            {/* Thin, Minimalist Progress Track */}
+            <div
+              className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-well)]"
+              role="progressbar"
+              aria-valuenow={Math.round(progressPct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Daily shooting goal progress"
+            >
+              <div
+                className={`progress-fill h-full w-full rounded-full ${
+                  progressPct >= 100 ? 'bg-[var(--make-solid)]' : 'bball-surface'
+                }`}
+                style={{ transform: `scaleX(${progressPct / 100})` }}
+              />
+            </div>
+
+            {/* 3 Clean Split Cells (only shown when session is active) */}
+            <div className="grid grid-cols-3 gap-2">
+              <SimplePill label="Mid-Range" stat={summary.midRange} makesOnly={draft.makesOnly} />
+              <SimplePill label="3-Pointers" stat={summary.threePoint} makesOnly={draft.makesOnly} />
+              <SimplePill label="All Jumps" stat={summary.jumpShots} makesOnly={draft.makesOnly} />
+            </div>
+          </div>
+        )}
+
+        {/* Strava-Style Live Workout Timer OR Split Start + Manual log */}
         {!editingSessionId ? (
           timer.status === 'idle' ? (
-            <div data-tour="home-start" className="mt-5 flex items-center gap-2.5">
+            <div data-tour="home-start" className="flex items-center gap-2.5 pt-1">
               <button
                 type="button"
                 data-tour="btn-start-workout"
@@ -379,7 +424,7 @@ export function LoggerView({
               </button>
             </div>
           ) : (
-            <div className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 sm:p-4 space-y-3">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-3.5 sm:p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <span
@@ -472,7 +517,7 @@ export function LoggerView({
             </div>
           )
         ) : (
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => onOpenWorkouts(false)}
@@ -490,18 +535,6 @@ export function LoggerView({
             </button>
           </div>
         )}
-
-        <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]">
-            <input
-              type="checkbox"
-              checked={draft.makesOnly}
-              onChange={(e) => onMakesOnlyChange(e.target.checked)}
-              className="h-4 w-4 accent-[var(--accent-primary)] rounded"
-            />
-            <span>Just count makes (skip total shots)</span>
-          </label>
-        </div>
       </section>
 
       {/* First-Run Focused Welcome Card (collapses 3 empty cards when sessions.length === 0) */}
