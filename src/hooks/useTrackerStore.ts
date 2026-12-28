@@ -5,10 +5,11 @@ import {
   IDLE_TIMER,
   clearProfileStorage,
   createEmptyDraft,
+  loadActiveHandleTemplateId,
   loadActiveProfileId,
   loadDraft,
   loadProfileHandleSessions,
-  loadProfileHandleTemplate,
+  loadProfileHandleTemplates,
   loadProfileUpdatedAt,
   loadProfiles,
   loadSessions,
@@ -16,10 +17,12 @@ import {
   loadTimer,
   loadWeeklyGoal,
   parseBackupJSON,
+  saveActiveHandleTemplateId,
   saveActiveProfileId,
   saveDraft,
   saveProfileHandleSessions,
   saveProfileHandleTemplate,
+  saveProfileHandleTemplates,
   saveProfileUpdatedAt,
   saveProfiles,
   saveSessions,
@@ -27,6 +30,7 @@ import {
   saveTimer,
   saveWeeklyGoal,
 } from '../lib/storage.ts';
+import { cloneBlocks, createDefaultHandleTemplate } from '../lib/handleEngine.ts';
 import type { SyncedProfileState } from '../lib/sync.ts';
 import { detectNewPRs, findPreviousSession, todayISO } from '../lib/stats.ts';
 import type {
@@ -38,7 +42,11 @@ import type {
   WorkoutTemplate,
   WorkoutTimerState,
 } from '../types.ts';
-import type { HandleRoutineTemplate, HandleSessionLog } from '../types/handle.ts';
+import type {
+  HandleRoutinePreset,
+  HandleRoutineTemplate,
+  HandleSessionLog,
+} from '../types/handle.ts';
 
 /** Leaf hook so only clock-displaying views re-render once per second while timer runs. */
 export function useElapsedSeconds(timer: WorkoutTimerState | undefined): number {
@@ -81,8 +89,20 @@ export function useTrackerStore() {
   const [handleSessions, setHandleSessionsState] = useState<HandleSessionLog[]>(() =>
     loadProfileHandleSessions(activeProfileId),
   );
-  const [handleTemplate, setHandleTemplateState] = useState<HandleRoutineTemplate>(() =>
-    loadProfileHandleTemplate(activeProfileId),
+  const [handleTemplates, setHandleTemplatesState] = useState<HandleRoutinePreset[]>(() =>
+    loadProfileHandleTemplates(activeProfileId),
+  );
+  const [activeHandleTemplateId, setActiveHandleTemplateIdState] = useState<string>(() => {
+    const presets = loadProfileHandleTemplates(activeProfileId);
+    return loadActiveHandleTemplateId(presets, activeProfileId);
+  });
+  const activeHandlePreset = useMemo(
+    () => handleTemplates.find((p) => p.id === activeHandleTemplateId) ?? handleTemplates[0],
+    [handleTemplates, activeHandleTemplateId],
+  );
+  const handleTemplate: HandleRoutineTemplate = useMemo(
+    () => activeHandlePreset?.template ?? createDefaultHandleTemplate(),
+    [activeHandlePreset],
   );
   const [updatedAt, setUpdatedAt] = useState<string | undefined>(() =>
     loadProfileUpdatedAt(activeProfileId),
@@ -146,12 +166,23 @@ export function useTrackerStore() {
 
   useEffect(() => {
     if (loadedProfileRef.current !== activeProfileId) return;
+    saveProfileHandleTemplates(handleTemplates, activeProfileId);
+  }, [handleTemplates, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
+    saveActiveHandleTemplateId(activeHandleTemplateId, activeProfileId);
+  }, [activeHandleTemplateId, activeProfileId]);
+
+  useEffect(() => {
+    if (loadedProfileRef.current !== activeProfileId) return;
     saveProfileHandleTemplate(handleTemplate, activeProfileId);
   }, [handleTemplate, activeProfileId]);
 
   const hydrateProfile = useCallback((nextId: string) => {
     loadedProfileRef.current = nextId;
     const nextTemplates = loadTemplates(nextId);
+    const nextHandlePresets = loadProfileHandleTemplates(nextId);
     setActiveProfileId(nextId);
     setTemplates(nextTemplates);
     setSessions(loadSessions(nextId));
@@ -159,7 +190,8 @@ export function useTrackerStore() {
     setTimer(loadTimer(nextId));
     setWeeklyGoalState(loadWeeklyGoal(nextId, 1000));
     setHandleSessionsState(loadProfileHandleSessions(nextId));
-    setHandleTemplateState(loadProfileHandleTemplate(nextId));
+    setHandleTemplatesState(nextHandlePresets);
+    setActiveHandleTemplateIdState(loadActiveHandleTemplateId(nextHandlePresets, nextId));
     setUpdatedAt(loadProfileUpdatedAt(nextId));
     setEditingSessionId(null);
     setLocalTick(0);
@@ -583,10 +615,65 @@ export function useTrackerStore() {
 
   const updateHandleTemplate = useCallback(
     (next: HandleRoutineTemplate) => {
-      setHandleTemplateState(next);
+      setHandleTemplatesState((prev) =>
+        prev.map((p) => (p.id === activeHandlePreset?.id ? { ...p, template: next } : p)),
+      );
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeHandlePreset?.id, activeProfileId, bumpSyncTimestamp],
+  );
+
+  const selectHandleTemplate = useCallback((id: string) => {
+    setActiveHandleTemplateIdState(id);
+  }, []);
+
+  const createHandleTemplate = useCallback(
+    (name: string, baseTemplate?: HandleRoutineTemplate) => {
+      const trimmed = name.trim();
+      if (!trimmed) return null;
+      const source = baseTemplate ?? createDefaultHandleTemplate();
+      const created: HandleRoutinePreset = {
+        id: `handle-routine-${Date.now()}`,
+        name: trimmed,
+        description: 'Custom ball-handling routine',
+        template: {
+          A: cloneBlocks(source.A),
+          B: cloneBlocks(source.B),
+        },
+      };
+      setHandleTemplatesState((prev) => [...prev, created]);
+      setActiveHandleTemplateIdState(created.id);
+      bumpSyncTimestamp(activeProfileId);
+      return created;
+    },
+    [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const renameHandleTemplate = useCallback(
+    (id: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      setHandleTemplatesState((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, name: trimmed } : p)),
+      );
       bumpSyncTimestamp(activeProfileId);
     },
     [activeProfileId, bumpSyncTimestamp],
+  );
+
+  const deleteHandleTemplate = useCallback(
+    (id: string) => {
+      setHandleTemplatesState((prev) => {
+        if (prev.length <= 1) return prev;
+        const next = prev.filter((p) => p.id !== id);
+        if (activeHandleTemplateId === id && next[0]) {
+          setActiveHandleTemplateIdState(next[0].id);
+        }
+        return next;
+      });
+      bumpSyncTimestamp(activeProfileId);
+    },
+    [activeHandleTemplateId, activeProfileId, bumpSyncTimestamp],
   );
 
   const importBackup = useCallback(
@@ -596,7 +683,11 @@ export function useTrackerStore() {
       setSessions(parsed.sessions);
       if (parsed.weeklyGoal) setWeeklyGoalState(parsed.weeklyGoal);
       if (parsed.handleSessions) setHandleSessionsState(parsed.handleSessions);
-      if (parsed.handleTemplate) setHandleTemplateState(parsed.handleTemplate);
+      if (parsed.handleTemplate) {
+        setHandleTemplatesState((prev) =>
+          prev.map((p, idx) => (idx === 0 ? { ...p, template: parsed.handleTemplate! } : p)),
+        );
+      }
       bumpSyncTimestamp(activeProfileId);
       return {
         templateCount: parsed.templates.length,
@@ -612,7 +703,13 @@ export function useTrackerStore() {
       setSessions(remote.sessions);
       setWeeklyGoalState(remote.weeklyGoal);
       if (remote.handleSessions) setHandleSessionsState(remote.handleSessions);
-      if (remote.handleTemplate) setHandleTemplateState(remote.handleTemplate);
+      if (remote.handleTemplate) {
+        setHandleTemplatesState((prev) =>
+          prev.map((p) =>
+            p.id === activeHandlePreset?.id ? { ...p, template: remote.handleTemplate! } : p,
+          ),
+        );
+      }
       const stamp = remote.updatedAt ?? new Date().toISOString();
       setUpdatedAt(stamp);
       saveProfileUpdatedAt(stamp, activeProfileId);
@@ -622,7 +719,7 @@ export function useTrackerStore() {
         );
       }
     },
-    [activeProfileId, activeProfile.name],
+    [activeHandlePreset?.id, activeProfileId, activeProfile.name],
   );
 
   const syncState = useMemo<SyncedProfileState>(
@@ -665,10 +762,16 @@ export function useTrackerStore() {
     updateWeeklyGoal,
     handleSessions,
     handleTemplate,
+    handleTemplates,
+    activeHandlePreset,
     addHandleSession,
     updateHandleSessionDate,
     deleteHandleSession,
     updateHandleTemplate,
+    selectHandleTemplate,
+    createHandleTemplate,
+    renameHandleTemplate,
+    deleteHandleTemplate,
     syncState,
     localTick,
     replaceFromRemote,

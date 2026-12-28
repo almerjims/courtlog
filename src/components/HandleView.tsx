@@ -5,7 +5,9 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Pencil,
   Play,
+  Plus,
   SlidersHorizontal,
   Trash2,
   Volume2,
@@ -29,6 +31,7 @@ import { HandleLiveRunner } from './HandleLiveRunner.tsx';
 import { HandleTemplateEditor } from './HandleTemplateEditor.tsx';
 import type {
   HandleDrill,
+  HandleRoutinePreset,
   HandleRoutineTemplate,
   HandleSessionLog,
   HandleWorkoutKey,
@@ -37,6 +40,12 @@ import type {
 interface HandleViewProps {
   sessions: HandleSessionLog[];
   template: HandleRoutineTemplate;
+  presets: HandleRoutinePreset[];
+  activePresetId: string;
+  onSelectPreset: (id: string) => void;
+  onCreatePreset: (name: string, baseTemplate?: HandleRoutineTemplate) => HandleRoutinePreset | null;
+  onRenamePreset: (id: string, name: string) => void;
+  onDeletePreset: (id: string) => void;
   onAddSession: (session: HandleSessionLog) => void;
   onDeleteSession: (id: string) => void;
   onUpdateTemplate: (next: HandleRoutineTemplate) => void;
@@ -48,6 +57,12 @@ interface HandleViewProps {
 export function HandleView({
   sessions,
   template,
+  presets,
+  activePresetId,
+  onSelectPreset,
+  onCreatePreset,
+  onRenamePreset,
+  onDeletePreset,
   onAddSession,
   onDeleteSession,
   onUpdateTemplate,
@@ -64,6 +79,12 @@ export function HandleView({
 
   const [expandedDrillId, setExpandedDrillId] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
+  const [showNewRoutine, setShowNewRoutine] = useState(false);
+  const [newRoutineName, setNewRoutineName] = useState('');
+  const [newRoutineBase, setNewRoutineBase] = useState<'default' | 'current'>('default');
+  const [renamingRoutine, setRenamingRoutine] = useState(false);
+  const [renameText, setRenameText] = useState('');
+  const [confirmDeleteRoutineId, setConfirmDeleteRoutineId] = useState<string | null>(null);
   const [showManualLog, setShowManualLog] = useState(false);
   const [manualDate, setManualDate] = useState<string>(() => todayISO());
   const [manualWorkout, setManualWorkout] = useState<HandleWorkoutKey>(workoutKey);
@@ -239,6 +260,128 @@ export function HandleView({
           <span>{toast}</span>
         </div>
       )}
+
+      {/* Routine Switcher & Custom Routine Creator */}
+      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Handle Routine
+          </span>
+          <div className="flex items-center gap-1.5">
+            {!renamingRoutine && (
+              <button
+                type="button"
+                onClick={() => {
+                  const active = presets.find((p) => p.id === activePresetId);
+                  setRenameText(active?.name ?? '');
+                  setRenamingRoutine(true);
+                }}
+                aria-label="Rename routine"
+                className="btn-tactile flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-white"
+              >
+                <Pencil className="h-3 w-3" aria-hidden="true" />
+                <span>Rename</span>
+              </button>
+            )}
+            {presets.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirmDeleteRoutineId === activePresetId) {
+                    onDeletePreset(activePresetId);
+                    setConfirmDeleteRoutineId(null);
+                    setToast('Routine deleted.');
+                    setTimeout(() => setToast(null), 2600);
+                  } else {
+                    setConfirmDeleteRoutineId(activePresetId);
+                  }
+                }}
+                className={`btn-tactile flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+                  confirmDeleteRoutineId === activePresetId
+                    ? 'border-[var(--miss-border)] bg-[var(--miss-bg)] text-[var(--miss-text)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-[var(--miss-text)]'
+                }`}
+              >
+                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                <span>{confirmDeleteRoutineId === activePresetId ? 'Confirm?' : 'Delete'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {renamingRoutine && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (renameText.trim()) {
+                onRenamePreset(activePresetId, renameText.trim());
+                setRenamingRoutine(false);
+                setToast('Routine renamed.');
+                setTimeout(() => setToast(null), 2200);
+              }
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={renameText}
+              onChange={(e) => setRenameText(e.target.value)}
+              placeholder="Routine name"
+              autoFocus
+              className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
+            />
+            <button
+              type="submit"
+              className="btn-tactile rounded-xl bg-white px-3 py-2 text-xs font-bold text-[#0E0F13]"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setRenamingRoutine(false)}
+              className="btn-tactile rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 py-2 text-xs font-bold text-[var(--text-muted)]"
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {presets.map((p) => {
+            const isSelected = p.id === activePresetId;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  onSelectPreset(p.id);
+                  setConfirmDeleteRoutineId(null);
+                  setRenamingRoutine(false);
+                }}
+                className={`btn-tactile min-h-[38px] rounded-full border px-3.5 text-xs font-bold ${
+                  isSelected
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/18 text-white'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
+                }`}
+              >
+                {p.name}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              setNewRoutineName('');
+              setNewRoutineBase('default');
+              setShowNewRoutine(true);
+            }}
+            className="btn-tactile flex min-h-[38px] items-center gap-1 rounded-full border border-dashed border-[var(--border-strong)] bg-transparent px-3.5 text-xs font-bold text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>New Routine</span>
+          </button>
+        </div>
+      </section>
 
       {/* Progression Header Card */}
       <section
@@ -425,7 +568,9 @@ export function HandleView({
                         : 'text-[var(--text-muted)] hover:text-white'
                     }`}
                   >
-                    Full Dylan · 3 Moves (15m)
+                    {activePresetId === 'my-personal-handle'
+                      ? 'Full Dylan · 3 Moves (15m)'
+                      : 'All 3 Moves (15m)'}
                   </button>
                 </div>
               )}
@@ -759,6 +904,107 @@ export function HandleView({
               <Check className="h-4 w-4" aria-hidden="true" />
               <span>Log Workout {manualWorkout} ({manualMinutes}m)</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* New Custom Handle Routine Modal */}
+      {showNewRoutine && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Create new handle routine"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-xl font-bold uppercase tracking-wide text-white">
+                New Handle Routine
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewRoutine(false)}
+                aria-label="Close"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Routine Name
+                </label>
+                <input
+                  type="text"
+                  value={newRoutineName}
+                  onChange={(e) => setNewRoutineName(e.target.value)}
+                  placeholder="e.g., Game-Day Warmup or Tight Space Handle"
+                  autoFocus
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 py-3 text-sm font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
+                />
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Start From
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewRoutineBase('default')}
+                    className={`rounded-2xl border px-3 py-2.5 text-xs font-bold ${
+                      newRoutineBase === 'default'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/18 text-white'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Pro Default Template
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewRoutineBase('current')}
+                    className={`rounded-2xl border px-3 py-2.5 text-xs font-bold ${
+                      newRoutineBase === 'current'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/18 text-white'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Copy Current Routine
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowNewRoutine(false)}
+                className="btn-tactile min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-bold text-[var(--text-secondary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!newRoutineName.trim()}
+                onClick={() => {
+                  const created = onCreatePreset(
+                    newRoutineName.trim(),
+                    newRoutineBase === 'current' ? template : undefined,
+                  );
+                  if (created) {
+                    setShowNewRoutine(false);
+                    setShowEditor(true);
+                    setToast(`Created "${created.name}". Customize your blocks & drills below.`);
+                    setTimeout(() => setToast(null), 3200);
+                  }
+                }}
+                className="btn-tactile bball-surface min-h-[44px] rounded-full px-5 text-xs font-extrabold uppercase tracking-wide disabled:opacity-40"
+              >
+                Create &amp; Edit
+              </button>
+            </div>
           </div>
         </div>
       )}

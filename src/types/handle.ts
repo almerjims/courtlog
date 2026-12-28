@@ -31,6 +31,13 @@ export interface HandleRoutineTemplate {
   B: HandleBlock[];
 }
 
+export interface HandleRoutinePreset {
+  id: string;
+  name: string;
+  description?: string;
+  template: HandleRoutineTemplate;
+}
+
 export interface HandleTierConfig {
   level: 1 | 2 | 3 | 4;
   name: string;

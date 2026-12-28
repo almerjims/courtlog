@@ -433,6 +433,12 @@ export default function App() {
               <HandleView
                 sessions={store.handleSessions}
                 template={store.handleTemplate}
+                presets={store.handleTemplates}
+                activePresetId={store.activeHandlePreset?.id ?? ''}
+                onSelectPreset={store.selectHandleTemplate}
+                onCreatePreset={store.createHandleTemplate}
+                onRenamePreset={store.renameHandleTemplate}
+                onDeletePreset={store.deleteHandleTemplate}
                 onAddSession={store.addHandleSession}
                 onDeleteSession={store.deleteHandleSession}
                 onUpdateTemplate={store.updateHandleTemplate}

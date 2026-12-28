@@ -1,9 +1,16 @@
 import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
 import {
+  DEFAULT_HANDLE_ROUTINE_ID,
+  createDefaultHandlePresets,
   createDefaultHandleTemplate,
+  createLegacyPersonalHandleTemplate,
   migrateLegacyHandleTemplate,
 } from './handleEngine.ts';
-import type { HandleRoutineTemplate, HandleSessionLog } from '../types/handle.ts';
+import type {
+  HandleRoutinePreset,
+  HandleRoutineTemplate,
+  HandleSessionLog,
+} from '../types/handle.ts';
 import type {
   DrillLog,
   UserProfile,
@@ -27,6 +34,8 @@ const LEGACY_KEYS = {
   weeklyGoal: 'courtlog_weekly_goal_v1',
   handleSessions: 'courtlog_handle_sessions_v1',
   handleTemplate: 'courtlog_handle_template_v1',
+  handleTemplates: 'courtlog_handle_templates_v1',
+  activeHandleTemplateId: 'courtlog_active_handle_template_v1',
   sync: 'courtlog_sync_v1',
   updatedAt: 'courtlog_updated_at_v1',
 } as const;
@@ -174,17 +183,90 @@ export function saveProfileHandleSessions(
   return safeSetItem(storageKeyFor('handleSessions', profileId), JSON.stringify(sessions));
 }
 
+export function loadProfileHandleTemplates(
+  profileId = DEFAULT_PROFILE_ID,
+): HandleRoutinePreset[] {
+  const saved = safeParse<HandleRoutinePreset[] | null>(
+    safeGetItem(storageKeyFor('handleTemplates', profileId)),
+    null,
+  );
+  if (Array.isArray(saved) && saved.length > 0) {
+    const valid = saved.filter(
+      (p) =>
+        p &&
+        typeof p.id === 'string' &&
+        typeof p.name === 'string' &&
+        p.template &&
+        Array.isArray(p.template.A) &&
+        Array.isArray(p.template.B) &&
+        p.template.A.length > 0 &&
+        p.template.B.length > 0,
+    );
+    if (valid.length > 0) {
+      return valid.map((p) => ({
+        ...p,
+        template: migrateLegacyHandleTemplate(p.template),
+      }));
+    }
+  }
+
+  // Zero-loss migration for existing users: preserve their personal routine alongside the proven default
+  const legacyRaw = safeGetItem(storageKeyFor('handleTemplate', profileId));
+  const legacySaved = safeParse<Partial<HandleRoutineTemplate> | null>(legacyRaw, null);
+  const legacySessions = loadProfileHandleSessions(profileId);
+  const hasExistingPersonal =
+    (legacySaved && Array.isArray(legacySaved.A) && Array.isArray(legacySaved.B) && legacySaved.A.length > 0) ||
+    legacySessions.length > 0;
+
+  const defaults = createDefaultHandlePresets();
+  if (hasExistingPersonal) {
+    const personalTemplate =
+      legacySaved && Array.isArray(legacySaved.A) && Array.isArray(legacySaved.B) && legacySaved.A.length > 0 && legacySaved.B.length > 0
+        ? migrateLegacyHandleTemplate({ A: legacySaved.A, B: legacySaved.B })
+        : createLegacyPersonalHandleTemplate();
+    return [
+      {
+        id: 'my-personal-handle',
+        name: 'My Handle Sprint',
+        description: 'Your personal ball-handling routine',
+        template: personalTemplate,
+      },
+      ...defaults,
+    ];
+  }
+
+  return defaults;
+}
+
+export function saveProfileHandleTemplates(
+  presets: HandleRoutinePreset[],
+  profileId = DEFAULT_PROFILE_ID,
+): boolean {
+  return safeSetItem(storageKeyFor('handleTemplates', profileId), JSON.stringify(presets));
+}
+
+export function loadActiveHandleTemplateId(
+  presets: HandleRoutinePreset[],
+  profileId = DEFAULT_PROFILE_ID,
+): string {
+  const saved = safeGetItem(storageKeyFor('activeHandleTemplateId', profileId));
+  if (saved && presets.some((p) => p.id === saved)) return saved;
+  return presets[0]?.id ?? DEFAULT_HANDLE_ROUTINE_ID;
+}
+
+export function saveActiveHandleTemplateId(
+  id: string,
+  profileId = DEFAULT_PROFILE_ID,
+): boolean {
+  return safeSetItem(storageKeyFor('activeHandleTemplateId', profileId), id);
+}
+
 export function loadProfileHandleTemplate(
   profileId = DEFAULT_PROFILE_ID,
 ): HandleRoutineTemplate {
-  const saved = safeParse<Partial<HandleRoutineTemplate> | null>(
-    safeGetItem(storageKeyFor('handleTemplate', profileId)),
-    null,
-  );
-  if (saved && Array.isArray(saved.A) && Array.isArray(saved.B) && saved.A.length > 0 && saved.B.length > 0) {
-    return migrateLegacyHandleTemplate({ A: saved.A, B: saved.B });
-  }
-  return createDefaultHandleTemplate();
+  const presets = loadProfileHandleTemplates(profileId);
+  const activeId = loadActiveHandleTemplateId(presets, profileId);
+  return presets.find((p) => p.id === activeId)?.template ?? createDefaultHandleTemplate();
 }
 
 export function saveProfileHandleTemplate(
