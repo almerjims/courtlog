@@ -362,6 +362,7 @@ export function LoggerView({
             <div data-tour="home-start" className="mt-5 flex items-center gap-2.5">
               <button
                 type="button"
+                data-tour="btn-start-workout"
                 onClick={() => onOpenWorkouts(true)}
                 className="btn-tactile bball-surface flex-[3] min-h-[52px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-bold tracking-wide"
               >

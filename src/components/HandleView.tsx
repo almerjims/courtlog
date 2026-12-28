@@ -379,7 +379,7 @@ export function HandleView({
         <p className="px-1 text-xs font-medium text-[var(--text-muted)]">
           Tap any drill below to see how to do it.
         </p>
-        {activeBlocks.map((block) => (
+        {activeBlocks.map((block, bIdx) => (
           <div
             key={block.id}
             className={`overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${
@@ -439,7 +439,7 @@ export function HandleView({
 
             {block.enabled && (
               <div className="divide-y divide-[var(--border-subtle)]">
-                {block.drills.map((drill) => {
+                {block.drills.map((drill, dIdx) => {
                   if (block.blockNumber === 4 && drill.type === 'live_attacks' && fullDylanMode) {
                     return (
                       <div key={drill.id} className="divide-y divide-[var(--border-subtle)]/70">
@@ -492,6 +492,7 @@ export function HandleView({
                     <div key={drill.id}>
                       <button
                         type="button"
+                        data-tour={bIdx === 0 && dIdx === 0 ? 'handle-first-drill' : undefined}
                         onClick={() => setExpandedDrillId(isOpen ? null : drill.id)}
                         aria-expanded={isOpen}
                         className="flex w-full min-h-[54px] items-center justify-between gap-3 px-5 py-3 text-left hover:bg-white/[0.02] transition-colors"

@@ -494,7 +494,7 @@ export function WorkoutsView({
         </div>
 
         <div className="space-y-3">
-          {templates.map((tpl) => {
+          {templates.map((tpl, tplIdx) => {
             const totalMakes = tpl.blocks.reduce(
               (sum, b) => sum + b.drills.reduce((ds, d) => ds + d.targetMakes, 0),
               0,
@@ -525,7 +525,10 @@ export function WorkoutsView({
                   </span>
                 </div>
 
-                <div className="mt-4 flex items-center gap-2.5">
+                <div
+                  data-tour={tplIdx === 0 ? 'routine-first' : undefined}
+                  className="mt-4 flex items-center gap-2.5"
+                >
                   <button
                     type="button"
                     onClick={() => onChooseRoutine(tpl.id, true)}
@@ -944,7 +947,10 @@ export function WorkoutsView({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 tabular">
+                    <div
+                      data-tour="focus-tally"
+                      className="grid grid-cols-4 sm:grid-cols-6 gap-2 tabular"
+                    >
                       {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((m) => {
                         const loggedMisses =
                           hitTarget && log.attempts !== null

@@ -549,7 +549,10 @@ export function AnalyticsView({
 
       {/* Interactive 9-Zone Court Map + Left vs Right Side */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <section
+          data-tour="stats-court"
+          className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+        >
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white">Where You Shoot Best</h2>

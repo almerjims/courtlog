@@ -533,8 +533,15 @@ export default function App() {
         <OnboardingTutorial
           currentTab={tab}
           currentWorkoutMode={workoutMode}
-          onComplete={() => {
+          showingRoutinePicker={tab === 'workouts' && workoutMode === 'shooting' && !routinePicked && !hasActiveProgress}
+          hasLoggedDemoShot={Object.values(store.draft.drills).some((d) => d.makes > 0)}
+          onComplete={(cleanDemo) => {
             closeTutorial();
+            if (cleanDemo && store.sessions.length === 0) {
+              store.resetDraft();
+              setRoutinePicked(false);
+            }
+            setWorkoutMode('shooting');
             setTab('logger');
           }}
         />
