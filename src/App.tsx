@@ -92,6 +92,31 @@ export default function App() {
   const [statsSubTab, setStatsSubTab] = useState<'stats' | 'handle'>(initial.subTab);
   const [syncOpen, setSyncOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return window.localStorage.getItem('courtlog_theme_v1') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'light') {
+      root.dataset.theme = 'light';
+      root.classList.remove('dark');
+    } else {
+      delete root.dataset.theme;
+      root.classList.add('dark');
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F5F7' : '#0E0F13');
+    try {
+      window.localStorage.setItem('courtlog_theme_v1', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
   const [completedWorkout, setCompletedWorkout] = useState<{
     session: WorkoutSession;
     previous: WorkoutSession | null;
@@ -232,8 +257,27 @@ export default function App() {
             })}
           </nav>
 
-          {/* Active Player + Private Gist Sync Pill */}
+          {/* Theme Toggle + Active Player + Private Gist Sync Pill */}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="btn-tactile flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
+            >
+              {theme === 'dark' ? (
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20.2 14.4A8.5 8.5 0 1 1 9.6 3.8a6.7 6.7 0 0 0 10.6 10.6Z" />
+                </svg>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setSyncOpen(true)}
@@ -502,6 +546,8 @@ export default function App() {
               activeProfileId={store.activeProfileId}
               activeProfileName={store.activeProfile.name}
               syncStatus={sync.status}
+              theme={theme}
+              onThemeChange={setTheme}
               onOpenSync={() => setSyncOpen(true)}
               onReplayTutorial={() => {
                 setTab('logger');

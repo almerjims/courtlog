@@ -37,6 +37,18 @@
       href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('courtlog_theme_v1') === 'light') {
+            document.documentElement.dataset.theme = 'light';
+            document.documentElement.classList.remove('dark');
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#F4F5F7');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased selection:bg-[var(--accent-primary)]/30 selection:text-white">
     <div id="root"></div>

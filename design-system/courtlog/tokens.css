@@ -59,3 +59,50 @@
   --duration-ui: 180ms;
   --duration-progress: 380ms;
 }
+
+:root[data-theme='light'] {
+  /* Daylight Court Chalk Surfaces — crisp, high-contrast outdoor/sunlit gym light mode */
+  --bg-canvas: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #eceef2;
+  --bg-well: #eef0f4;
+  --nav-glass-bg: rgba(255, 255, 255, 0.9);
+  --border-subtle: rgba(15, 17, 23, 0.09);
+  --border-strong: rgba(15, 17, 23, 0.18);
+
+  /* High-Contrast Ink Text */
+  --text-primary: #111318;
+  --text-secondary: #3f4554;
+  --text-muted: #646c7f;
+
+  /* Athletic Accents tuned for white/chalk surfaces */
+  --accent-primary: #df4c0b;
+  --accent-primary-hover: #c94208;
+  --accent-nav: #df4c0b;
+  --accent-on-primary: #ffffff;
+
+  --warn-solid: #d97706;
+  --warn-bg: rgba(217, 119, 6, 0.12);
+  --warn-border: rgba(217, 119, 6, 0.3);
+  --warn-text: #b45309;
+
+  --make-solid: #16a34a;
+  --make-solid-btn: #15803d;
+  --make-bg: rgba(22, 163, 74, 0.11);
+  --make-border: rgba(22, 163, 74, 0.3);
+  --make-text: #15803d;
+
+  --miss-solid: #e11d48;
+  --miss-solid-btn: #be123c;
+  --miss-bg: rgba(225, 29, 72, 0.1);
+  --miss-border: rgba(225, 29, 72, 0.28);
+  --miss-text: #be123c;
+
+  --toast-ok-bg: #ecfdf5;
+  --toast-err-bg: #fff1f2;
+
+  --chart-grand: #df4c0b;
+  --chart-jump: #16a34a;
+  --chart-three: #0284c7;
+  --chart-mid: #d97706;
+}

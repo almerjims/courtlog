@@ -33,6 +33,8 @@ interface TemplatesViewProps {
   activeProfileId: string;
   activeProfileName: string;
   syncStatus: SyncStatus;
+  theme: 'dark' | 'light';
+  onThemeChange: (next: 'dark' | 'light') => void;
   onOpenSync: () => void;
   onReplayTutorial: () => void;
   onSelectTemplate: (id: string) => void;
@@ -56,6 +58,8 @@ export function TemplatesView({
   activeProfileId,
   activeProfileName,
   syncStatus,
+  theme,
+  onThemeChange,
   onOpenSync,
   onReplayTutorial,
   onSelectTemplate,
@@ -262,6 +266,50 @@ export function TemplatesView({
           {status.msg}
         </div>
       )}
+
+      {/* Appearance: Dark (Default) / Light Mode */}
+      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-white">Appearance</h2>
+            <p className="mt-0.5 text-sm text-[var(--text-muted)]">
+              Original Dark Mode is default. Switch to Light Mode for bright outdoor courts.
+            </p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Theme mode"
+            className="inline-flex rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] p-1"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme === 'dark'}
+              onClick={() => onThemeChange('dark')}
+              className={`btn-tactile min-h-[40px] rounded-full px-4 text-xs font-bold ${
+                theme === 'dark'
+                  ? 'bball-surface'
+                  : 'text-[var(--text-secondary)] hover:text-white'
+              }`}
+            >
+              Dark
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme === 'light'}
+              onClick={() => onThemeChange('light')}
+              className={`btn-tactile min-h-[40px] rounded-full px-4 text-xs font-bold ${
+                theme === 'light'
+                  ? 'bball-surface'
+                  : 'text-[var(--text-secondary)] hover:text-white'
+              }`}
+            >
+              Light
+            </button>
+          </div>
+        </div>
+      </section>
 
       {/* Sync & Players + Backup */}
       <section
