@@ -535,7 +535,7 @@ export function HandleView({
                   Block {block.blockNumber} ·{' '}
                   {block.targetMinutes + (block.blockNumber === 4 && fullDylanMode ? 8 : 0)} min
                 </div>
-                <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                <h3 className="text-sm sm:text-base font-bold leading-snug text-white break-words">
                   {block.title}
                 </h3>
               </div>
@@ -600,7 +600,7 @@ export function HandleView({
                                 className="flex w-full min-h-[54px] items-center justify-between gap-3 px-5 py-3 text-left hover:bg-white/[0.02] transition-colors"
                               >
                                 <div className="min-w-0">
-                                  <div className="text-sm font-semibold text-white truncate">
+                                  <div className="text-sm font-semibold leading-snug text-white break-words">
                                     {seg.move}
                                   </div>
                                   <div className="text-[11px] font-medium text-[var(--text-muted)]">
@@ -643,7 +643,7 @@ export function HandleView({
                         className="flex w-full min-h-[54px] items-center justify-between gap-3 px-5 py-3 text-left hover:bg-white/[0.02] transition-colors"
                       >
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-white truncate">
+                          <div className="text-sm font-semibold leading-snug text-white break-words">
                             {resolved.displayName}
                           </div>
                           {resolved.startingSpot && (

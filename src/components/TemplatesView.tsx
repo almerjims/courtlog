@@ -13,7 +13,7 @@ import {
   Trash2,
   Upload,
 } from './AppIcons.tsx';
-import { BUILTIN_TEMPLATES } from '../data/defaultTemplate.ts';
+import { BUILTIN_TEMPLATES, getDrillDescription } from '../data/defaultTemplate.ts';
 import { buildSessionsCSV, todayISO } from '../lib/stats.ts';
 import { exportBackupJSON } from '../lib/storage.ts';
 import type { SyncStatus } from '../lib/sync.ts';
@@ -740,6 +740,26 @@ export function TemplatesView({
                         />
                       </label>
                     </div>
+
+                    <label className="block space-y-1">
+                      <span className="block text-xs font-semibold text-[var(--text-muted)]">
+                        How to do it (shown on court)
+                      </span>
+                      <input
+                        type="text"
+                        value={drill.description ?? ''}
+                        placeholder={
+                          getDrillDescription({ id: drill.id, name: drill.name }) ??
+                          'e.g. Start at right wing, 1 hard dribble left to the elbow, pull up'
+                        }
+                        onChange={(e) =>
+                          updateDrill(block.id, drill.id, {
+                            description: e.target.value || undefined,
+                          })
+                        }
+                        className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
+                      />
+                    </label>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">

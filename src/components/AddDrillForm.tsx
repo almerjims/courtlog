@@ -17,6 +17,7 @@ export function AddDrillForm({
   onCancel,
 }: AddDrillFormProps) {
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [goal, setGoal] = useState(10);
   const [category, setCategory] = useState<DrillCategory>('midrange');
   const [direction, setDirection] = useState<ShotDirection>('neutral');
@@ -33,12 +34,14 @@ export function AddDrillForm({
     onAdd({
       id: `${idPrefix}-${Date.now()}`,
       name: trimmed,
+      description: description.trim() || undefined,
       targetMakes: Math.max(1, goal),
       category,
       direction,
       trackStreak,
     });
     setName('');
+    setDescription('');
     setGoal(10);
     setTrackStreak(false);
     setNameError(null);
@@ -121,6 +124,19 @@ export function AddDrillForm({
           {nameError}
         </p>
       )}
+
+      <label className="block space-y-1">
+        <span className="block text-xs font-semibold text-[var(--text-muted)]">
+          How to do it (optional)
+        </span>
+        <input
+          type="text"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="e.g. Start at wing, pump fake, 1 dribble middle, pull up"
+          className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
+        />
+      </label>
 
       <div className="flex items-center justify-between gap-2 text-xs">
         <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-[var(--text-secondary)]">

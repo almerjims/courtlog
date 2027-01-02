@@ -721,7 +721,7 @@ export function LoggerView({
                   className="flex w-full items-center justify-between gap-3 py-3.5 text-left hover:opacity-80 transition-opacity"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-white truncate">
+                    <div className="text-sm font-bold leading-snug text-white break-words">
                       {sess.templateName}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-muted)] tabular">

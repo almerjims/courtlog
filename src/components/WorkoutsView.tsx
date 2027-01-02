@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ChevronUp,
   EyeOff,
+  HelpCircle,
   List,
   Maximize2,
   MoreHorizontal,
@@ -22,6 +23,7 @@ import {
   Undo2,
   X,
 } from './AppIcons.tsx';
+import { getDrillDescription } from '../data/defaultTemplate.ts';
 import {
   applySpotTally,
   calcPct,
@@ -111,6 +113,7 @@ export function WorkoutsView({
   const [wakeLocked, setWakeLocked] = useState(false);
   const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
   const [focusInputMode, setFocusInputMode] = useState<'bench' | 'live'>('bench');
+  const [showDrillGuide, setShowDrillGuide] = useState(true);
   const [customMissesOpen, setCustomMissesOpen] = useState(false);
   const [customMisses, setCustomMisses] = useState(11);
   const [lastTallyUndo, setLastTallyUndo] = useState<{
@@ -570,7 +573,7 @@ export function WorkoutsView({
             </button>
           )}
           <div className="min-w-0">
-            <h2 className="text-xl font-bold uppercase tracking-wide text-white truncate">
+            <h2 className="text-xl font-bold uppercase tracking-wide leading-tight text-white break-words">
               {activeTemplate.name}
             </h2>
             <p className="text-xs text-[var(--text-muted)] tabular">
@@ -795,26 +798,27 @@ export function WorkoutsView({
           const prevPct =
             prevLog && !prevMakesOnly ? calcPct(prevLog.makes, prevLog.attempts) : null;
           const canUndo = (undoCounts[drill.id] ?? 0) > 0;
+          const drillGuide = getDrillDescription(drill);
 
           return (
-            <section className="sheet-enter rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-5">
-              {/* Drill Stepper Bar */}
-              <div className="flex items-center justify-between gap-2">
+            <section className="sheet-enter rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+              {/* Drill Stepper Bar (full unwrapped exercise name so mobile never cuts it off) */}
+              <div className="flex items-start justify-between gap-2">
                 <button
                   type="button"
                   disabled={focusIndex === 0}
                   onClick={() => setFocusDrillId(activeDrills[focusIndex - 1].drill.id)}
                   aria-label="Previous drill"
-                  className="btn-tactile flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-white disabled:opacity-30"
+                  className="btn-tactile mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-white disabled:opacity-30"
                 >
                   <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                 </button>
 
-                <div className="min-w-0 text-center">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)] truncate">
+                <div className="min-w-0 flex-1 text-center px-1">
+                  <div className="text-xs font-semibold uppercase tracking-wider leading-snug text-[var(--accent-primary)]">
                     {blockName} · {focusIndex + 1} / {activeDrills.length}
                   </div>
-                  <h3 className="mt-0.5 font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-white truncate">
+                  <h3 className="mt-1 font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide leading-tight text-white break-words">
                     {drill.name}
                   </h3>
                 </div>
@@ -824,11 +828,36 @@ export function WorkoutsView({
                   disabled={focusIndex >= activeDrills.length - 1}
                   onClick={() => setFocusDrillId(activeDrills[focusIndex + 1].drill.id)}
                   aria-label="Next drill"
-                  className="btn-tactile flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-white disabled:opacity-30"
+                  className="btn-tactile mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-white disabled:opacity-30"
                 >
                   <ChevronRight className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
+
+              {/* Plain-English "How to do this drill" Guide */}
+              {drillGuide && (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)]/80 px-3.5 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowDrillGuide((v) => !v)}
+                    aria-expanded={showDrillGuide}
+                    className="flex w-full min-h-[32px] items-center justify-between gap-2 text-left"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+                      <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>How to do it</span>
+                    </span>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">
+                      {showDrillGuide ? 'Hide' : 'Show'}
+                    </span>
+                  </button>
+                  {showDrillGuide && (
+                    <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
+                      {drillGuide}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Compact Courtside Scoreboard */}
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-4 text-center tabular">
@@ -1077,7 +1106,7 @@ export function WorkoutsView({
                   aria-label="Jump to drill"
                   value={drill.id}
                   onChange={(e) => setFocusDrillId(e.target.value)}
-                  className="min-h-[44px] max-w-[200px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
+                  className="min-h-[44px] min-w-0 flex-1 sm:flex-none sm:max-w-[280px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
                 >
                   {activeDrills.map(({ drill: item }, idx) => {
                     const itemLog = draft.drills[item.id];
@@ -1134,7 +1163,7 @@ export function WorkoutsView({
                     }`}
                     aria-hidden="true"
                   />
-                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                  <h3 className="text-sm sm:text-base font-bold leading-snug text-white">
                     {block.name}
                   </h3>
                 </div>
@@ -1177,21 +1206,22 @@ export function WorkoutsView({
                       prevLog && !prevMakesOnly ? calcPct(prevLog.makes, prevLog.attempts) : null;
                     const delta = drillDelta(log, prevLog, draft.makesOnly, prevMakesOnly);
                     const hitTarget = log.makes >= log.targetMakes;
+                    const drillGuide = getDrillDescription(drill);
 
                     return (
                       <div key={drill.id} className="px-4 py-3.5 sm:px-5">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          {/* Left: Drill Name, On-the-Fly Goal Edit & Skip */}
+                          {/* Left: Full Drill Name, Coaching Guide, On-the-Fly Goal Edit & Skip */}
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2 sm:justify-start">
-                              <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-start justify-between gap-2 sm:justify-start">
+                              <div className="flex items-start gap-2 min-w-0">
                                 {hitTarget && (
                                   <Check
-                                    className="h-4 w-4 shrink-0 text-[var(--make-text)]"
+                                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--make-text)]"
                                     aria-label="Goal reached"
                                   />
                                 )}
-                                <span className="text-sm sm:text-[15px] font-semibold text-white truncate">
+                                <span className="text-sm sm:text-[15px] font-semibold leading-snug text-white break-words">
                                   {drill.name}
                                 </span>
                               </div>
@@ -1220,6 +1250,12 @@ export function WorkoutsView({
                                 </button>
                               </div>
                             </div>
+
+                            {drillGuide && (
+                              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                                {drillGuide}
+                              </p>
+                            )}
 
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular">
                               {editingGoalId === drill.id ? (

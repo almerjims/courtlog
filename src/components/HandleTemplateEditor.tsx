@@ -228,7 +228,9 @@ export function HandleTemplateEditor({
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
                     Block {block.blockNumber} · {block.targetMinutes} min
                   </div>
-                  <div className="text-sm font-bold text-white truncate">{block.title}</div>
+                  <div className="text-sm font-bold leading-snug text-white break-words">
+                    {block.title}
+                  </div>
                 </div>
 
                 <button
@@ -270,8 +272,8 @@ export function HandleTemplateEditor({
                       <div key={drill.id} className="p-3.5 space-y-2.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-white truncate">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold leading-snug text-white break-words">
                                 {drill.name}
                               </span>
                               <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
@@ -392,7 +394,7 @@ export function HandleTemplateEditor({
                                   }}
                                   className="btn-tactile rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 py-2 text-left hover:border-[var(--accent-primary)]"
                                 >
-                                  <div className="text-xs font-semibold text-white truncate">
+                                  <div className="text-xs font-semibold leading-snug text-white break-words">
                                     {lib.name}
                                   </div>
                                   <div className="text-[10px] text-[var(--text-muted)] truncate">

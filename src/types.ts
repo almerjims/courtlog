@@ -15,6 +15,7 @@ export type MoodTag = (typeof MOOD_TAGS)[number];
 export interface TemplateDrill {
   id: string;
   name: string;
+  description?: string;
   targetMakes: number;
   category: DrillCategory;
   direction: ShotDirection;

@@ -87,7 +87,7 @@ export function HandleLiveRunner({
   const [round, setRound] = useState(1);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [repsCompleted, setRepsCompleted] = useState(0);
-  const [cueExpanded, setCueExpanded] = useState(false);
+  const [cueExpanded, setCueExpanded] = useState(true);
   const [burstFlash, setBurstFlash] = useState(false);
   const [randomCueIdx, setRandomCueIdx] = useState(() =>
     Math.floor(Math.random() * TIER4_LIVE_CUES.length),
@@ -607,8 +607,9 @@ export function HandleLiveRunner({
             </button>
 
             {cueExpanded && (
-              <p className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)]">
-                <strong className="text-[var(--accent-primary)]">Cue:</strong> {params.displayCue}
+              <p className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-2 text-xs font-medium leading-relaxed text-[var(--text-secondary)]">
+                <strong className="text-[var(--accent-primary)]">How to do it:</strong>{' '}
+                {params.displayCue}
               </p>
             )}
           </div>
@@ -717,7 +718,9 @@ export function HandleLiveRunner({
                   }}
                   className="btn-tactile rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-left hover:border-[var(--accent-primary)]"
                 >
-                  <div className="text-xs font-semibold text-white truncate">{lib.name}</div>
+                  <div className="text-xs font-semibold leading-snug text-white break-words">
+                    {lib.name}
+                  </div>
                 </button>
               ))}
             </div>

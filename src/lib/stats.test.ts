@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
+  BUILTIN_TEMPLATES,
   DEFAULT_TEMPLATE,
+  getDrillDescription,
   PRO_FINISHING_TEMPLATE,
   THREE_PT_150_TEMPLATE,
 } from '../data/defaultTemplate.ts';
@@ -469,5 +471,31 @@ const mergedHandleSync = mergeInitialProfileStates(
   parsedHandleSync!,
 );
 assert.equal(mergedHandleSync.handleSessions?.length, 2);
+
+// Every built-in drill has a plain-English guide & custom descriptions override it
+for (const tpl of BUILTIN_TEMPLATES) {
+  for (const block of tpl.blocks) {
+    for (const drill of block.drills) {
+      const guide = getDrillDescription(drill);
+      assert.ok(guide && guide.length >= 20, `Missing guide for built-in drill ${drill.id}`);
+    }
+  }
+}
+assert.equal(
+  getDrillDescription({
+    id: 'copy-999',
+    name: 'Retreat Between-the-Legs: Right Hand First',
+  })?.includes('retreat dribble'),
+  true,
+  'Duplicated built-in drills should resolve their guide by name',
+);
+assert.equal(
+  getDrillDescription({
+    id: 'form-shooting',
+    name: 'Form Shooting',
+    description: 'Custom coach note',
+  }),
+  'Custom coach note',
+);
 
 console.log('All CourtLog stats, storage, multi-user, sync & Handle Sprint self-checks passed.');
