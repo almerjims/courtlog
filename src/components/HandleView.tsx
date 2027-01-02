@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
 import {
   CalendarDays,
   Check,
@@ -94,18 +95,26 @@ export function HandleView({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isLive, setIsLive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const manualDialogRef = useRef<HTMLDivElement>(null);
+  const newRoutineDialogRef = useRef<HTMLDivElement>(null);
+
+  const showToast = useCallback((msg: string, ms = 2800) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), ms);
+  }, []);
 
   useEffect(() => {
-    if (!showManualLog) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowManualLog(false);
-      }
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showManualLog]);
+  }, []);
+
+  const closeManualLog = useCallback(() => setShowManualLog(false), []);
+  const closeNewRoutine = useCallback(() => setShowNewRoutine(false), []);
+  useModalDialog(manualDialogRef, showManualLog, closeManualLog);
+  useModalDialog(newRoutineDialogRef, showNewRoutine, closeNewRoutine);
 
   useEffect(() => {
     saveHandleMuted(muted);
@@ -197,8 +206,7 @@ export function HandleView({
     const nextTier = getTierProgress(getTotalActiveMinutes([newLog, ...sessions])).tier;
     const unlockedMsg =
       nextTier.level > prevTier ? ` TIER ${nextTier.level} UNLOCKED: ${nextTier.name}!` : '';
-    setToast(`Logged ${loggedMins} min (Workout ${workoutKey}).${unlockedMsg}`);
-    setTimeout(() => setToast(null), unlockedMsg ? 5000 : 3200);
+    showToast(`Logged ${loggedMins} min (Day ${workoutKey}).${unlockedMsg}`, unlockedMsg ? 5000 : 3200);
   };
 
   const openManualLog = () => {
@@ -231,8 +239,7 @@ export function HandleView({
     const nextTier = getTierProgress(getTotalActiveMinutes([newLog, ...sessions])).tier;
     const unlockedMsg =
       nextTier.level > prevTier ? ` TIER ${nextTier.level} UNLOCKED: ${nextTier.name}!` : '';
-    setToast(`Manually logged ${mins} min (Workout ${manualWorkout}).${unlockedMsg}`);
-    setTimeout(() => setToast(null), unlockedMsg ? 5000 : 3200);
+    showToast(`Manually logged ${mins} min (Day ${manualWorkout}).${unlockedMsg}`, unlockedMsg ? 5000 : 3200);
   };
 
   if (isLive) {
@@ -267,11 +274,11 @@ export function HandleView({
 
       {/* Routine Switcher & Custom Routine Creator */}
       <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
             Handle Routine
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {!renamingRoutine && (
               <button
                 type="button"
@@ -281,35 +288,46 @@ export function HandleView({
                   setRenamingRoutine(true);
                 }}
                 aria-label="Rename routine"
-                className="btn-tactile flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-white"
+                className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
               >
-                <Pencil className="h-3 w-3" aria-hidden="true" />
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Rename</span>
               </button>
             )}
-            {presets.length > 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirmDeleteRoutineId === activePresetId) {
-                    onDeletePreset(activePresetId);
-                    setConfirmDeleteRoutineId(null);
-                    setToast('Routine deleted.');
-                    setTimeout(() => setToast(null), 2600);
-                  } else {
-                    setConfirmDeleteRoutineId(activePresetId);
-                  }
-                }}
-                className={`btn-tactile flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
-                  confirmDeleteRoutineId === activePresetId
-                    ? 'border-[var(--miss-border)] bg-[var(--miss-bg)] text-[var(--miss-text)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-[var(--miss-text)]'
-                }`}
-              >
-                <Trash2 className="h-3 w-3" aria-hidden="true" />
-                <span>{confirmDeleteRoutineId === activePresetId ? 'Confirm?' : 'Delete'}</span>
-              </button>
-            )}
+            {presets.length > 1 &&
+              (confirmDeleteRoutineId === activePresetId ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeletePreset(activePresetId);
+                      setConfirmDeleteRoutineId(null);
+                      showToast('Routine deleted.', 2600);
+                    }}
+                    className="btn-tactile keep-white flex min-h-[44px] items-center gap-1.5 rounded-full bg-[var(--miss-solid-btn)] px-3.5 text-xs font-bold text-white"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Confirm?</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteRoutineId(null)}
+                    aria-label="Cancel delete routine"
+                    className="btn-tactile flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteRoutineId(activePresetId)}
+                  className="btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Delete</span>
+                </button>
+              ))}
           </div>
         </div>
 
@@ -320,49 +338,51 @@ export function HandleView({
               if (renameText.trim()) {
                 onRenamePreset(activePresetId, renameText.trim());
                 setRenamingRoutine(false);
-                setToast('Routine renamed.');
-                setTimeout(() => setToast(null), 2200);
+                showToast('Routine renamed.', 2200);
               }
             }}
-            className="flex items-center gap-2"
+            className="flex flex-wrap items-center gap-2"
           >
             <input
               type="text"
+              aria-label="Routine name"
               value={renameText}
               onChange={(e) => setRenameText(e.target.value)}
               placeholder="Routine name"
               autoFocus
-              className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
+              className="min-w-[160px] flex-1 min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
             />
             <button
               type="submit"
-              className="btn-tactile pill-active min-h-[44px] rounded-xl px-3.5 text-xs font-bold"
+              disabled={!renameText.trim()}
+              className="btn-tactile pill-active min-h-[44px] rounded-xl px-4 text-xs font-bold disabled:opacity-40"
             >
               Save
             </button>
             <button
               type="button"
               onClick={() => setRenamingRoutine(false)}
-              className="btn-tactile rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 py-2 text-xs font-bold text-[var(--text-muted)]"
+              className="btn-tactile min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-bold text-[var(--text-muted)]"
             >
               Cancel
             </button>
           </form>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Choose Handle routine" className="flex flex-wrap items-center gap-2">
           {presets.map((p) => {
             const isSelected = p.id === activePresetId;
             return (
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => {
                   onSelectPreset(p.id);
                   setConfirmDeleteRoutineId(null);
                   setRenamingRoutine(false);
                 }}
-                className={`btn-tactile min-h-[38px] rounded-full border px-3.5 text-xs font-bold ${
+                className={`btn-tactile min-h-[44px] rounded-full border px-3.5 text-xs font-bold ${
                   isSelected
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/18 text-white'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
@@ -453,8 +473,8 @@ export function HandleView({
             aria-label="Tier progression"
           >
             <div
-              className="progress-fill h-full rounded-full bball-surface"
-              style={{ width: `${progress.progressPct}%` }}
+              className="progress-fill h-full w-full rounded-full bball-surface"
+              style={{ transform: `scaleX(${Math.min(1, progress.progressPct / 100)})` }}
             />
           </div>
         </div>
@@ -769,28 +789,33 @@ export function HandleView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Manual Log Handle Drills"
+          aria-labelledby="handle-manual-title"
           className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
-          onClick={() => setShowManualLog(false)}
+          onClick={closeManualLog}
         >
           <div
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl space-y-5"
+            ref={manualDialogRef}
+            tabIndex={-1}
+            className="sheet-enter max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl space-y-5 outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
+                <h2
+                  id="handle-manual-title"
+                  className="font-display text-2xl font-bold uppercase tracking-wide text-white"
+                >
                   Manual Log
-                </h3>
+                </h2>
                 <p className="text-xs text-[var(--text-muted)]">
                   Left your phone off-court? Log it here to count toward your Tier &amp; Home streak.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowManualLog(false)}
+                onClick={closeManualLog}
                 aria-label="Close manual log"
-                className="btn-tactile flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
+                className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -813,16 +838,17 @@ export function HandleView({
                 </div>
               </label>
 
-              {/* Workout A / B */}
+              {/* Day A / B */}
               <div className="space-y-1.5">
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Workout
+                  Day
                 </span>
-                <div className="grid grid-cols-2 gap-2">
+                <div role="group" aria-label="Handle day" className="grid grid-cols-2 gap-2">
                   {(['A', 'B'] as const).map((k) => (
                     <button
                       key={k}
                       type="button"
+                      aria-pressed={manualWorkout === k}
                       onClick={() => setManualWorkout(k)}
                       className={`btn-tactile min-h-[44px] rounded-2xl border text-sm font-bold ${
                         manualWorkout === k
@@ -830,7 +856,7 @@ export function HandleView({
                           : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
                       }`}
                     >
-                      Workout {k}
+                      Day {k}
                     </button>
                   ))}
                 </div>
@@ -847,13 +873,14 @@ export function HandleView({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-5 gap-1.5">
+                <div role="group" aria-label="Minute presets" className="grid grid-cols-5 gap-1.5">
                   {[10, 15, 20, 25, 30].map((m) => (
                     <button
                       key={m}
                       type="button"
+                      aria-pressed={manualMinutes === m}
                       onClick={() => setManualMinutes(m)}
-                      className={`btn-tactile min-h-[40px] rounded-xl border text-xs font-bold tabular ${
+                      className={`btn-tactile min-h-[44px] rounded-xl border text-xs font-bold tabular ${
                         manualMinutes === m
                           ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
@@ -872,7 +899,7 @@ export function HandleView({
                   value={manualMinutes}
                   onChange={(e) => setManualMinutes(Math.max(1, parseInt(e.target.value, 10) || 1))}
                   aria-label="Custom minutes"
-                  className="w-full min-h-[44px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-sm font-bold text-white outline-none focus:border-[var(--accent-primary)] tabular"
+                  className="w-full min-h-[44px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-base sm:text-sm font-bold text-white focus:border-[var(--accent-primary)] tabular"
                 />
               </div>
 
@@ -881,13 +908,14 @@ export function HandleView({
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
                   Blocks Completed
                 </span>
-                <div className="grid grid-cols-4 gap-2">
+                <div role="group" aria-label="Blocks completed" className="grid grid-cols-4 gap-2">
                   {[1, 2, 3, 4].map((b) => (
                     <button
                       key={b}
                       type="button"
+                      aria-pressed={manualBlocks === b}
                       onClick={() => setManualBlocks(b)}
-                      className={`btn-tactile min-h-[42px] rounded-xl border text-xs font-bold tabular ${
+                      className={`btn-tactile min-h-[44px] rounded-xl border text-xs font-bold tabular ${
                         manualBlocks === b
                           ? 'pill-active'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
@@ -906,7 +934,7 @@ export function HandleView({
               className="btn-tactile bball-surface flex w-full min-h-[54px] items-center justify-center gap-2 rounded-full text-sm font-extrabold uppercase tracking-wide"
             >
               <Check className="h-4 w-4" aria-hidden="true" />
-              <span>Log Workout {manualWorkout} ({manualMinutes}m)</span>
+              <span>Log Day {manualWorkout} ({manualMinutes}m)</span>
             </button>
           </div>
         </div>
@@ -915,21 +943,30 @@ export function HandleView({
       {/* New Custom Handle Routine Modal */}
       {showNewRoutine && (
         <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-label="Create new handle routine"
+          aria-labelledby="handle-new-routine-title"
+          onClick={closeNewRoutine}
         >
-          <div className="w-full max-w-md rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl font-bold uppercase tracking-wide text-white">
+          <div
+            ref={newRoutineDialogRef}
+            tabIndex={-1}
+            className="sheet-enter max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 shadow-2xl outline-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="handle-new-routine-title"
+                className="font-display text-xl font-bold uppercase tracking-wide text-white"
+              >
                 New Handle Routine
-              </h3>
+              </h2>
               <button
                 type="button"
-                onClick={() => setShowNewRoutine(false)}
+                onClick={closeNewRoutine}
                 aria-label="Close"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white"
+                className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -937,16 +974,20 @@ export function HandleView({
 
             <div className="space-y-3">
               <div>
-                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                <label
+                  htmlFor="new-handle-routine-name"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]"
+                >
                   Routine Name
                 </label>
                 <input
+                  id="new-handle-routine-name"
                   type="text"
                   value={newRoutineName}
                   onChange={(e) => setNewRoutineName(e.target.value)}
                   placeholder="e.g., Game-Day Warmup or Tight Space Handle"
                   autoFocus
-                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 py-3 text-sm font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
+                  className="w-full min-h-[44px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-3.5 py-2.5 text-base sm:text-sm font-semibold text-white focus:border-[var(--accent-primary)]"
                 />
               </div>
 
@@ -954,11 +995,12 @@ export function HandleView({
                 <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
                   Start From
                 </span>
-                <div className="grid grid-cols-2 gap-2">
+                <div role="group" aria-label="Starting template" className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
+                    aria-pressed={newRoutineBase === 'default'}
                     onClick={() => setNewRoutineBase('default')}
-                    className={`rounded-2xl border px-3 py-2.5 text-xs font-bold ${
+                    className={`btn-tactile min-h-[44px] rounded-2xl border px-3 py-2.5 text-xs font-bold ${
                       newRoutineBase === 'default'
                         ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/18 text-white'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
@@ -968,8 +1010,9 @@ export function HandleView({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={newRoutineBase === 'current'}
                     onClick={() => setNewRoutineBase('current')}
-                    className={`rounded-2xl border px-3 py-2.5 text-xs font-bold ${
+                    className={`btn-tactile min-h-[44px] rounded-2xl border px-3 py-2.5 text-xs font-bold ${
                       newRoutineBase === 'current'
                         ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/18 text-white'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
@@ -984,7 +1027,7 @@ export function HandleView({
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowNewRoutine(false)}
+                onClick={closeNewRoutine}
                 className="btn-tactile min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-4 text-xs font-bold text-[var(--text-secondary)]"
               >
                 Cancel
@@ -1000,8 +1043,7 @@ export function HandleView({
                   if (created) {
                     setShowNewRoutine(false);
                     setShowEditor(true);
-                    setToast(`Created "${created.name}". Customize your blocks & drills below.`);
-                    setTimeout(() => setToast(null), 3200);
+                    showToast(`Created "${created.name}". Customize your blocks & drills below.`, 3200);
                   }
                 }}
                 className="btn-tactile bball-surface min-h-[44px] rounded-full px-5 text-xs font-extrabold uppercase tracking-wide disabled:opacity-40"
@@ -1021,8 +1063,7 @@ export function HandleView({
           tier={progress.tier}
           onSave={(next) => {
             onUpdateTemplate(next);
-            setToast('Handle Drills routine saved.');
-            setTimeout(() => setToast(null), 2400);
+            showToast('Handle Drills routine saved.', 2400);
           }}
           onClose={() => setShowEditor(false)}
         />

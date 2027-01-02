@@ -60,7 +60,7 @@ const STEPS: InteractiveStep[] = [
     id: 'expand-cue',
     target: 'handle-first-drill',
     title: 'Tap a Drill for Tips',
-    body: 'Tap this drill to see how to do it. Every minute unlocks harder Levels.',
+    body: 'Tap this drill to see how to do it. Every minute unlocks harder Tiers.',
     isComplete: (c) => c.expandedHandleDrill,
   },
   {
@@ -92,6 +92,15 @@ function findVisibleEl(selector: string): HTMLElement | null {
     if (r.width > 0 && r.height > 0) return el;
   }
   return null;
+}
+
+function isInsideFixedAncestor(el: HTMLElement): boolean {
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== document.body) {
+    if (window.getComputedStyle(cur).position === 'fixed') return true;
+    cur = cur.parentElement;
+  }
+  return false;
 }
 
 export function OnboardingTutorial({
@@ -167,10 +176,13 @@ export function OnboardingTutorial({
     const timers = [40, 160, 360].map((ms) =>
       window.setTimeout(() => {
         const el = findVisibleEl(step.target);
-        if (el) {
+        if (el && !isInsideFixedAncestor(el)) {
           const r = el.getBoundingClientRect();
           if (r.top < 72 || r.bottom > window.innerHeight - 130) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const reduced =
+              typeof window !== 'undefined' &&
+              window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
           }
         }
         measure();
@@ -209,9 +221,10 @@ export function OnboardingTutorial({
   const holeRight = holeLeft + holeWidth;
   const holeBottom = holeTop + holeHeight;
 
-  // Ultra-compact floating tooltip card geometry
-  const cardWidth = Math.min(252, viewport.w - 24);
-  const estCardHeight = isFinal ? 136 : 108;
+  // Compact floating tooltip card geometry (respecting mobile top/bottom safe margins)
+  const cardWidth = Math.min(268, viewport.w - 24);
+  const needsFallbackContinue = !rect && !isFinal;
+  const estCardHeight = isFinal || needsFallbackContinue ? 156 : 120;
 
   let placeBelow = true;
   let cardTop = Math.max(80, (viewport.h - estCardHeight) / 2);
@@ -228,8 +241,8 @@ export function OnboardingTutorial({
     arrowLeftPct = Math.max(12, Math.min(88, ((targetCenterX - cardLeft) / cardWidth) * 100));
 
     cardTop = placeBelow
-      ? Math.min(viewport.h - estCardHeight - 12, holeBottom + 14)
-      : Math.max(12, holeTop - estCardHeight - 14);
+      ? Math.min(viewport.h - estCardHeight - 20, holeBottom + 14)
+      : Math.max(64, holeTop - estCardHeight - 14);
   }
 
   return (
@@ -264,13 +277,13 @@ export function OnboardingTutorial({
           />
           <div
             aria-hidden="true"
-            className="fixed rounded-2xl border-2 border-[#FF6B2B] pointer-events-none transition-all duration-200 animate-pulse"
+            className="fixed rounded-2xl border-2 border-[var(--accent-primary)] pointer-events-none animate-pulse"
             style={{
               top: holeTop,
               left: holeLeft,
               width: holeWidth,
               height: holeHeight,
-              boxShadow: '0 0 22px rgba(255, 107, 43, 0.75)',
+              boxShadow: '0 0 22px color-mix(in srgb, var(--accent-primary) 68%, transparent)',
             }}
           />
         </>
@@ -280,7 +293,7 @@ export function OnboardingTutorial({
 
       {/* Compact Pointer Tooltip */}
       <div
-        className="fixed pointer-events-auto transition-all duration-200"
+        className="fixed pointer-events-auto"
         style={{
           top: cardTop,
           left: cardLeft,
@@ -290,20 +303,20 @@ export function OnboardingTutorial({
         {rect && placeBelow && (
           <div
             aria-hidden="true"
-            className="absolute -top-2 h-4 w-4 -translate-x-1/2 rotate-45 border-l-2 border-t-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
+            className="absolute -top-2 h-4 w-4 -translate-x-1/2 rotate-45 border-l-2 border-t-2 border-[var(--accent-primary)] bg-[var(--bg-surface)]"
             style={{ left: `${arrowLeftPct}%` }}
           />
         )}
 
-        <div className="relative rounded-2xl border-2 border-[#FF6B2B]/80 bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.85)] space-y-1.5">
+        <div className="relative rounded-2xl border-2 border-[var(--accent-primary)]/85 bg-[var(--bg-surface)] px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.85)] space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--accent-primary)] tabular">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--accent-primary)] tabular">
               {stepIdx + 1} / {STEPS.length}
             </span>
             <button
               type="button"
               onClick={() => onComplete(usedDemoShot)}
-              className="btn-tactile rounded-full px-2 py-0.5 text-[11px] font-bold text-[var(--text-muted)] hover:text-white"
+              className="btn-tactile min-h-[44px] -my-2 -mr-2 rounded-full px-3 text-xs font-bold text-[var(--text-muted)] hover:text-white"
             >
               Skip
             </button>
@@ -321,11 +334,21 @@ export function OnboardingTutorial({
             </p>
           </div>
 
+          {needsFallbackContinue && (
+            <button
+              type="button"
+              onClick={() => setStepIdx((i) => Math.min(STEPS.length - 1, i + 1))}
+              className="btn-tactile bball-surface w-full min-h-[44px] rounded-full text-xs font-extrabold uppercase tracking-wide"
+            >
+              Continue →
+            </button>
+          )}
+
           {isFinal && (
             <button
               type="button"
               onClick={() => onComplete(usedDemoShot)}
-              className="btn-tactile bball-surface w-full min-h-[36px] rounded-full text-xs font-extrabold uppercase tracking-wide"
+              className="btn-tactile bball-surface w-full min-h-[44px] rounded-full text-xs font-extrabold uppercase tracking-wide"
             >
               Let&apos;s Hoop!
             </button>
@@ -335,7 +358,7 @@ export function OnboardingTutorial({
         {rect && !placeBelow && (
           <div
             aria-hidden="true"
-            className="absolute -bottom-2 h-4 w-4 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[#FF6B2B] bg-[var(--bg-surface)]"
+            className="absolute -bottom-2 h-4 w-4 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[var(--accent-primary)] bg-[var(--bg-surface)]"
             style={{ left: `${arrowLeftPct}%` }}
           />
         )}

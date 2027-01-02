@@ -217,7 +217,9 @@ export default function App() {
   // Sync URL hash for deep links & hardware Back button navigation
   useEffect(() => {
     const nextHash = buildHash(tab, statsSubTab, workoutMode);
-    if (window.location.hash !== nextHash) {
+    if (window.location.hash === '') {
+      window.history.replaceState(null, '', nextHash);
+    } else if (window.location.hash !== nextHash) {
       window.history.pushState(null, '', nextHash);
     }
   }, [tab, statsSubTab, workoutMode]);
@@ -260,7 +262,7 @@ export default function App() {
         className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-xl"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-4 px-4 py-3 sm:px-6">
           <div className="flex shrink-0 items-center gap-2.5">
             <img
               src="./logo.png"
@@ -418,15 +420,23 @@ export default function App() {
             onSaveSession={handleSaveSession}
             onOpenWorkouts={(pickFirst = false) => {
               setWorkoutMode('shooting');
+              if (!pickFirst && !tutorialOpen && store.timer.status === 'idle' && !store.editingSessionId) {
+                store.startTimer();
+              }
               setRoutinePicked(!pickFirst);
               setTab('workouts');
+              window.scrollTo({ top: 0, behavior: 'auto' });
             }}
             onOpenHandle={(action = null) => {
               setWorkoutMode('handle');
               setHandleInitialAction(action);
               setTab('workouts');
+              window.scrollTo({ top: 0, behavior: 'auto' });
             }}
-            onOpenHistory={() => setTab('history')}
+            onOpenHistory={() => {
+              setTab('history');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
             onOpenSync={() => setSyncOpen(true)}
             onPickRoutine={(templateId) => {
               if (templateId !== store.activeTemplate.id) {
@@ -454,7 +464,7 @@ export default function App() {
                   role="tab"
                   aria-selected={workoutMode === 'shooting'}
                   onClick={() => setWorkoutMode('shooting')}
-                  className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+                  className={`btn-tactile flex min-h-[44px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
                     workoutMode === 'shooting'
                       ? 'pill-active'
                       : 'text-[var(--text-secondary)] hover:text-white'
@@ -470,7 +480,7 @@ export default function App() {
                   data-tour="tab-handle"
                   aria-selected={workoutMode === 'handle'}
                   onClick={() => setWorkoutMode('handle')}
-                  className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
+                  className={`btn-tactile flex min-h-[44px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
                     workoutMode === 'handle'
                       ? 'bball-surface'
                       : 'text-[var(--text-secondary)] hover:text-white'
@@ -614,7 +624,10 @@ export default function App() {
               onReplayTutorial={() => {
                 setTab('logger');
                 setWorkoutMode('shooting');
+                setStatsSubTab('stats');
+                setRoutinePicked(false);
                 setTutorialOpen(true);
+                window.scrollTo({ top: 0, behavior: 'auto' });
               }}
               onSelectTemplate={(id) => {
                 store.switchDraftTemplate(id);

@@ -691,55 +691,58 @@ export function HandleLiveRunner({
         {/* Live Drill Swap / Quick Edit Drawer (Timer Keeps Running!) */}
         {showLiveSwap && (
           <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-well)] p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-                Live Swap / Edit (Timer stays running)
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowLiveSwap(false)}
-                aria-label="Close swap"
-                className="text-[var(--text-muted)] hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+            Live Swap / Edit (Timer stays running)
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowLiveSwap(false)}
+            aria-label="Close swap"
+            className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-white"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={customSwapName}
-                onChange={(e) => setCustomSwapName(e.target.value)}
-                placeholder="Type custom drill name..."
-                className="min-h-[40px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
-              />
-              <input
-                type="text"
-                value={customSwapCue}
-                onChange={(e) => setCustomSwapCue(e.target.value)}
-                placeholder="Single-line execution cue..."
-                className="min-h-[40px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs text-white outline-none focus:border-[var(--accent-primary)]"
-              />
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input
+            type="text"
+            aria-label="Custom drill name"
+            value={customSwapName}
+            onChange={(e) => setCustomSwapName(e.target.value)}
+            placeholder="Type custom drill name..."
+            className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
+          />
+          <input
+            type="text"
+            aria-label="How to do this drill"
+            value={customSwapCue}
+            onChange={(e) => setCustomSwapCue(e.target.value)}
+            placeholder="How to do it (coaching cue)..."
+            className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-base sm:text-xs text-white focus:border-[var(--accent-primary)]"
+          />
+        </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (!customSwapName.trim()) return;
-                applyLiveDrillPatch({
-                  name: customSwapName.trim(),
-                  cue: customSwapCue.trim() || currentDrill.cue,
-                });
-                setShowLiveSwap(false);
-              }}
-              className="btn-tactile bball-surface w-full min-h-[40px] rounded-xl text-xs font-extrabold"
-            >
-              Apply Custom Drill
-            </button>
+        <button
+          type="button"
+          disabled={!customSwapName.trim()}
+          onClick={() => {
+            if (!customSwapName.trim()) return;
+            applyLiveDrillPatch({
+              name: customSwapName.trim(),
+              cue: customSwapCue.trim() || currentDrill.cue,
+            });
+            setShowLiveSwap(false);
+          }}
+          className="btn-tactile bball-surface w-full min-h-[44px] rounded-xl text-xs font-extrabold disabled:opacity-40"
+        >
+          Apply Custom Drill
+        </button>
 
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] pt-1">
-              Or pick from library
-            </div>
+        <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] pt-1">
+          Or pick from library
+        </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto">
               {HANDLE_DRILL_LIBRARY.map((lib) => (
                 <button
@@ -1005,9 +1008,9 @@ export function HandleLiveRunner({
                   </div>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
                     <div
-                      className="progress-fill h-full rounded-full bball-surface"
+                      className="progress-fill h-full w-full rounded-full bball-surface"
                       style={{
-                        width: `${Math.min(100, (repsCompleted / Math.max(1, params.targetReps)) * 100)}%`,
+                        transform: `scaleX(${Math.min(1, repsCompleted / Math.max(1, params.targetReps))})`,
                       }}
                     />
                   </div>

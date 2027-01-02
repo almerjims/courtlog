@@ -240,23 +240,9 @@ export function LoggerView({
       {/* 1. Nike Run Club Open-Canvas Weekly Momentum Hero (zero boxed cards) */}
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent-primary)]">
+          <span className="text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--accent-primary)]">
             This Week
           </span>
-          <label
-            htmlFor="session-date"
-            className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[34px] text-xs font-semibold text-[var(--text-secondary)] focus-within:border-[var(--accent-primary)]"
-          >
-            <Calendar className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
-            <input
-              id="session-date"
-              type="date"
-              value={draft.date}
-              onChange={(e) => onDateChange(e.target.value)}
-              aria-label="Workout date"
-              className="bg-transparent text-base sm:text-xs font-semibold text-white tabular"
-            />
-          </label>
         </div>
 
         <div className="tabular">
@@ -286,14 +272,14 @@ export function LoggerView({
                     }
                   }}
                   aria-label="Weekly make goal"
-                  className="w-20 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2 py-0.5 text-sm font-bold text-white"
+                  className="w-24 min-h-[44px] rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-well)] px-2.5 py-1 text-base sm:text-sm font-bold text-white"
                 />
               ) : (
                 <button
                   type="button"
                   onClick={() => setEditingWeeklyGoal(true)}
                   title="Tap to edit weekly make goal"
-                  className="font-semibold text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-white"
+                  className="btn-tactile min-h-[44px] -my-2 px-1.5 font-semibold text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-white"
                 >
                   {weeklyGoal.toLocaleString()}
                 </button>
@@ -339,8 +325,8 @@ export function LoggerView({
 
       {/* 2. Next Up / Active Shooting Session (pure open canvas) */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--text-muted)]">
             {editingSessionId
               ? 'Editing Saved Workout'
               : showLiveScoreboard
@@ -348,13 +334,28 @@ export function LoggerView({
                 : 'Next Up'}
           </span>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="session-date"
+              className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 min-h-[44px] text-xs font-semibold text-[var(--text-secondary)] focus-within:border-[var(--accent-primary)]"
+            >
+              <Calendar className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <input
+                id="session-date"
+                type="date"
+                value={draft.date}
+                onChange={(e) => onDateChange(e.target.value)}
+                aria-label="Session date"
+                className="bg-transparent text-base sm:text-xs font-semibold text-white tabular"
+              />
+            </label>
+
             {templates.length > 1 && !editingSessionId && !hasActiveProgress && (
               <select
                 aria-label="Choose routine"
                 value={activeTemplate.id}
                 onChange={(e) => onSwitchTemplate(e.target.value)}
-                className="bg-transparent text-xs font-bold text-[var(--accent-primary)] outline-none cursor-pointer"
+                className="min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-bold text-[var(--accent-primary)] cursor-pointer focus:border-[var(--accent-primary)]"
               >
                 {templates.map((t) => (
                   <option
@@ -377,7 +378,7 @@ export function LoggerView({
                       onResetDraft();
                       setConfirmReset(false);
                     }}
-                    className="btn-tactile rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3 py-1 text-xs font-bold text-[var(--miss-text)]"
+                    className="btn-tactile min-h-[44px] rounded-full border border-[var(--miss-border)] bg-[var(--miss-bg)] px-3.5 text-xs font-bold text-[var(--miss-text)]"
                   >
                     Clear
                   </button>
@@ -385,9 +386,9 @@ export function LoggerView({
                     type="button"
                     onClick={() => setConfirmReset(false)}
                     aria-label="Cancel clear"
-                    className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                    className="btn-tactile flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)]"
                   >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               ) : (
@@ -396,9 +397,9 @@ export function LoggerView({
                   onClick={() => (editingSessionId ? onResetDraft() : setConfirmReset(true))}
                   title={editingSessionId ? 'Cancel edit' : 'Reset session'}
                   aria-label={editingSessionId ? 'Cancel edit' : 'Reset session'}
-                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:text-white"
+                  className="btn-tactile flex h-11 w-11 items-center justify-center rounded-full text-[var(--text-muted)] hover:text-white"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 </button>
               ))}
           </div>
@@ -474,7 +475,7 @@ export function LoggerView({
               <button
                 type="button"
                 data-tour="btn-start-workout"
-                onClick={() => onOpenWorkouts(true)}
+                onClick={() => onOpenWorkouts(false)}
                 className="btn-tactile bball-surface flex-[2.2] min-h-[54px] flex items-center justify-center gap-2 rounded-full px-5 text-sm sm:text-base font-extrabold uppercase tracking-wide"
               >
                 <Play className="h-4 w-4 fill-current shrink-0" aria-hidden="true" />
@@ -483,10 +484,10 @@ export function LoggerView({
 
               <button
                 type="button"
-                onClick={() => onOpenWorkouts(false)}
+                onClick={() => onOpenWorkouts(true)}
                 className="btn-tactile flex-1 min-h-[54px] flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-transparent px-4 text-xs sm:text-sm font-bold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white whitespace-nowrap"
               >
-                Manual
+                All Routines
               </button>
             </div>
           ) : (
@@ -551,7 +552,7 @@ export function LoggerView({
                 <button
                   type="button"
                   onClick={() => onOpenWorkouts(false)}
-                  className="btn-tactile text-xs font-bold text-[var(--accent-primary)] hover:underline"
+                  className="btn-tactile min-h-[44px] text-xs font-bold text-[var(--accent-primary)] hover:underline"
                 >
                   Continue Entering Shots →
                 </button>
@@ -563,14 +564,14 @@ export function LoggerView({
                         onResetDraft();
                         setConfirmDiscard(false);
                       }}
-                      className="btn-tactile rounded-full bg-[var(--miss-solid-btn)] px-3.5 py-1.5 text-xs font-bold text-white"
+                      className="btn-tactile keep-white min-h-[44px] rounded-full bg-[var(--miss-solid-btn)] px-4 text-xs font-bold text-white"
                     >
                       Yes, Delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDiscard(false)}
-                      className="btn-tactile text-xs font-semibold text-[var(--text-muted)]"
+                      className="btn-tactile min-h-[44px] px-2 text-xs font-semibold text-[var(--text-muted)]"
                     >
                       Cancel
                     </button>
@@ -579,7 +580,7 @@ export function LoggerView({
                   <button
                     type="button"
                     onClick={() => setConfirmDiscard(true)}
-                    className="btn-tactile inline-flex items-center gap-1 text-xs font-semibold text-[var(--miss-text)]"
+                    className="btn-tactile inline-flex min-h-[44px] items-center gap-1 px-2 text-xs font-semibold text-[var(--miss-text)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Discard</span>
@@ -629,18 +630,18 @@ export function LoggerView({
           </div>
         </button>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => onOpenHandle('manual')}
-            className="btn-tactile text-xs font-semibold text-[var(--text-muted)] hover:text-white"
+            className="btn-tactile min-h-[44px] px-2.5 text-xs font-semibold text-[var(--text-muted)] hover:text-white"
           >
             Manual
           </button>
           <button
             type="button"
             onClick={() => onOpenHandle('start')}
-            className="btn-tactile min-h-[40px] rounded-full px-3 text-xs sm:text-sm font-bold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
+            className="btn-tactile min-h-[44px] rounded-full px-3 text-xs sm:text-sm font-bold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
           >
             Start Day {suggestedHandleKey} →
           </button>
@@ -783,7 +784,7 @@ export function LoggerView({
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-24 lg:bottom-8 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border px-5 py-2.5 text-center text-xs font-bold shadow-2xl ${
+          className={`fixed bottom-[calc(var(--mobile-nav-bottom)+4.75rem)] lg:bottom-8 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border px-5 py-2.5 text-center text-xs font-bold shadow-2xl ${
             saveFeedback.type === 'ok'
               ? 'border-[var(--make-border)] bg-[var(--toast-ok-bg)] text-[var(--make-text)]'
               : 'border-[var(--miss-border)] bg-[var(--toast-err-bg)] text-[var(--miss-text)]'

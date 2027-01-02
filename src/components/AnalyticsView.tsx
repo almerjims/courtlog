@@ -1102,7 +1102,7 @@ function CourtNode({
           onSelect();
         }
       }}
-      className="cursor-pointer outline-none"
+      className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
     >
       <title>
         {label}: {pct === null ? 'No shots' : `${Math.round(pct)}% (${tier})`}

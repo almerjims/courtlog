@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
 import {
   CalendarDays,
   Check,
@@ -70,42 +71,9 @@ export function HistoryView({
   const closeSessionModal = useCallback(() => {
     setSelectedId(null);
     setConfirmDeleteId(null);
-    window.requestAnimationFrame(() => {
-      lastTriggerRef.current?.focus();
-    });
   }, []);
 
-  // Modal Escape key, initial focus, and Tab focus trap
-  useEffect(() => {
-    if (!selectedId) return;
-    const dialog = modalRef.current;
-    dialog?.focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeSessionModal();
-        return;
-      }
-      if (e.key === 'Tab' && dialog) {
-        const focusables = dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId, closeSessionModal]);
+  useModalDialog(modalRef, Boolean(selectedId), closeSessionModal);
 
   const handleDates = useMemo(() => handleSessions.map((h) => h.date), [handleSessions]);
   const streaks = useMemo(

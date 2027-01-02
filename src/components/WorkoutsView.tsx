@@ -113,7 +113,24 @@ export function WorkoutsView({
   const [wakeLocked, setWakeLocked] = useState(false);
   const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
   const [focusInputMode, setFocusInputMode] = useState<'bench' | 'live'>('bench');
-  const [showDrillGuide, setShowDrillGuide] = useState(true);
+  const [showDrillGuide, setShowDrillGuide] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('courtlog_drill_guide_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const toggleDrillGuide = useCallback(() => {
+    setShowDrillGuide((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('courtlog_drill_guide_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const [customMissesOpen, setCustomMissesOpen] = useState(false);
   const [customMisses, setCustomMisses] = useState(11);
   const [lastTallyUndo, setLastTallyUndo] = useState<{
@@ -849,9 +866,9 @@ export function WorkoutsView({
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)]/80 px-3.5 py-2.5">
                   <button
                     type="button"
-                    onClick={() => setShowDrillGuide((v) => !v)}
+                    onClick={toggleDrillGuide}
                     aria-expanded={showDrillGuide}
-                    className="flex w-full min-h-[32px] items-center justify-between gap-2 text-left"
+                    className="flex w-full min-h-[44px] -my-1.5 items-center justify-between gap-2 text-left"
                   >
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
                       <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

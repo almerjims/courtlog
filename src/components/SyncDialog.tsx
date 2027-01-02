@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
 import {
   AlertTriangle,
   Check,
@@ -73,7 +74,6 @@ export function SyncDialog({
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
 
   // Sync form fields when switching between user profiles
   useEffect(() => {
@@ -84,40 +84,7 @@ export function SyncDialog({
     setConfirmDeleteUserId(null);
   }, [activeProfile.id, activeProfile.name, sync.config.token, sync.config.gistId]);
 
-  // Modal Escape, initial focus, focus trap, and focus restore
-  useEffect(() => {
-    triggerRef.current = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    dialog?.focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key === 'Tab' && dialog) {
-        const focusables = dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.requestAnimationFrame(() => triggerRef.current?.focus());
-    };
-  }, [onClose]);
+  useModalDialog(dialogRef, true, onClose);
 
   const busy = sync.status === 'syncing';
   const linked = sync.config.enabled;

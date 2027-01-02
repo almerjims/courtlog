@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
 import {
   ArrowDown,
   ArrowUp,
@@ -67,17 +68,10 @@ export function HandleTemplateEditor({
   const [newCue, setNewCue] = useState('');
   const [newType, setNewType] = useState<HandleDrillType>('countdown');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteDrillKey, setConfirmDeleteDrillKey] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  useModalDialog(dialogRef, true, onClose);
 
   const blocks = draft[workoutKey];
 
@@ -130,18 +124,23 @@ export function HandleTemplateEditor({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Edit Handle Drills Routine"
+      aria-labelledby="handle-editor-title"
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="sheet-enter flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
           <div>
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white">
+            <h2
+              id="handle-editor-title"
+              className="font-display text-xl font-bold uppercase tracking-wide text-white"
+            >
               Edit Handle Routine
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
@@ -152,7 +151,7 @@ export function HandleTemplateEditor({
             type="button"
             onClick={onClose}
             aria-label="Close editor"
-            className="btn-tactile flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
+            className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -285,7 +284,7 @@ export function HandleTemplateEditor({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
                             <button
                               type="button"
                               onClick={() =>
@@ -295,19 +294,19 @@ export function HandleTemplateEditor({
                               }
                               title="Swap drill from library"
                               aria-label={`Swap ${drill.name}`}
-                              className={`btn-tactile flex h-8 w-8 items-center justify-center rounded-lg border text-xs ${
+                              className={`btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border text-xs ${
                                 isSwapping
                                   ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
                               }`}
                             >
-                              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                              <RefreshCw className="h-4 w-4" aria-hidden="true" />
                             </button>
 
                             <button
                               type="button"
                               onClick={() => setEditingDrillId(isEditing ? null : drill.id)}
-                              className={`btn-tactile min-h-[32px] rounded-lg border px-2.5 text-xs font-bold ${
+                              className={`btn-tactile min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
                                 isEditing
                                   ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
@@ -328,10 +327,10 @@ export function HandleTemplateEditor({
                                   ),
                                 )
                               }
-                              aria-label="Move drill up"
-                              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
+                              aria-label={`Move ${drill.name} up`}
+                              className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
                             >
-                              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                              <ArrowUp className="h-4 w-4" aria-hidden="true" />
                             </button>
 
                             <button
@@ -346,30 +345,55 @@ export function HandleTemplateEditor({
                                   ),
                                 )
                               }
-                              aria-label="Move drill down"
-                              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
+                              aria-label={`Move ${drill.name} down`}
+                              className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] disabled:opacity-25 hover:text-white"
                             >
-                              <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                              <ArrowDown className="h-4 w-4" aria-hidden="true" />
                             </button>
 
-                            {block.drills.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateBlocks((cur) =>
-                                    cur.map((b) =>
-                                      b.id === block.id
-                                        ? { ...b, drills: b.drills.filter((d) => d.id !== drill.id) }
-                                        : b,
-                                    ),
-                                  )
-                                }
-                                aria-label={`Delete ${drill.name}`}
-                                className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--miss-text)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            )}
+                            {block.drills.length > 1 &&
+                              (confirmDeleteDrillKey === `${block.id}:${drill.id}` ? (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateBlocks((cur) =>
+                                        cur.map((b) =>
+                                          b.id === block.id
+                                            ? {
+                                                ...b,
+                                                drills: b.drills.filter((d) => d.id !== drill.id),
+                                              }
+                                            : b,
+                                        ),
+                                      );
+                                      setConfirmDeleteDrillKey(null);
+                                    }}
+                                    className="btn-tactile keep-white min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3 text-xs font-bold text-white"
+                                  >
+                                    Delete?
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteDrillKey(null)}
+                                    aria-label="Cancel delete"
+                                    className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                                  >
+                                    <X className="h-4 w-4" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDeleteDrillKey(`${block.id}:${drill.id}`)
+                                  }
+                                  aria-label={`Delete ${drill.name}`}
+                                  className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[var(--miss-text)]"
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              ))}
                           </div>
                         </div>
 
@@ -411,7 +435,7 @@ export function HandleTemplateEditor({
                           <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3 space-y-3">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                               <label className="block space-y-1">
-                                <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                                <span className="text-xs font-semibold text-[var(--text-muted)]">
                                   Drill Name
                                 </span>
                                 <input
@@ -420,12 +444,12 @@ export function HandleTemplateEditor({
                                   onChange={(e) =>
                                     updateDrill(block.id, drill.id, { name: e.target.value })
                                   }
-                                  className="w-full min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
+                                  className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
                                 />
                               </label>
 
                               <label className="block space-y-1">
-                                <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                                <span className="text-xs font-semibold text-[var(--text-muted)]">
                                   Drill Type
                                 </span>
                                 <select
@@ -435,7 +459,7 @@ export function HandleTemplateEditor({
                                       type: e.target.value as HandleDrillType,
                                     })
                                   }
-                                  className="w-full min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-white outline-none"
+                                  className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
                                 >
                                   <option value="interval">Timed Interval (ON / OFF)</option>
                                   <option value="countdown">Countdown Timer</option>
@@ -446,8 +470,8 @@ export function HandleTemplateEditor({
                             </div>
 
                             <label className="block space-y-1">
-                              <span className="text-[11px] font-semibold text-[var(--text-muted)]">
-                                Execution Cue (1-line coaching tip)
+                              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                                How to do it (coaching cue)
                               </span>
                               <input
                                 type="text"
@@ -455,7 +479,7 @@ export function HandleTemplateEditor({
                                 onChange={(e) =>
                                   updateDrill(block.id, drill.id, { cue: e.target.value })
                                 }
-                                className="w-full min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs text-white outline-none focus:border-[var(--accent-primary)]"
+                                className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs text-white focus:border-[var(--accent-primary)]"
                               />
                             </label>
 
@@ -576,41 +600,45 @@ export function HandleTemplateEditor({
                       <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3 space-y-2.5">
                         <input
                           type="text"
+                          aria-label="New drill name"
                           value={newName}
                           onChange={(e) => setNewName(e.target.value)}
                           placeholder="Custom drill name (e.g., 2-Ball Pound)"
-                          className="w-full min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-white outline-none focus:border-[var(--accent-primary)]"
+                          className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
                         />
                         <input
                           type="text"
+                          aria-label="How to do this drill"
                           value={newCue}
                           onChange={(e) => setNewCue(e.target.value)}
-                          placeholder="Single-line execution cue..."
-                          className="w-full min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs text-white outline-none focus:border-[var(--accent-primary)]"
+                          placeholder="How to do it (coaching cue)..."
+                          className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs text-white focus:border-[var(--accent-primary)]"
                         />
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <select
+                            aria-label="New drill type"
                             value={newType}
                             onChange={(e) => setNewType(e.target.value as HandleDrillType)}
-                            className="min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-white outline-none"
+                            className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs font-semibold text-white focus:border-[var(--accent-primary)]"
                           >
                             <option value="interval">Timed Interval</option>
                             <option value="countdown">Countdown</option>
                             <option value="reps">Reps / Sets</option>
                             <option value="live_attacks">Live Attacks</option>
                           </select>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => setAddingBlockId(null)}
-                              className="btn-tactile min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
+                              className="btn-tactile min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 text-xs font-semibold text-[var(--text-secondary)]"
                             >
                               Cancel
                             </button>
                             <button
                               type="button"
+                              disabled={!newName.trim()}
                               onClick={() => handleAddDrill(block.id)}
-                              className="btn-tactile bball-surface min-h-[36px] rounded-xl px-4 text-xs font-bold"
+                              className="btn-tactile bball-surface min-h-[44px] rounded-xl px-4 text-xs font-bold disabled:opacity-40"
                             >
                               Add Drill
                             </button>
@@ -684,7 +712,7 @@ function NumOverride({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[10px] font-semibold text-[var(--text-muted)]">{label}</span>
+      <span className="text-xs font-semibold text-[var(--text-muted)]">{label}</span>
       <input
         type="number"
         inputMode="numeric"
@@ -702,7 +730,7 @@ function NumOverride({
             onChange(Math.max(allowZero ? 0 : 1, n));
           }
         }}
-        className="w-full min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 text-xs font-bold text-white placeholder:text-[var(--text-muted)]/70 outline-none focus:border-[var(--accent-primary)] tabular"
+        className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2.5 text-base sm:text-xs font-bold text-white placeholder:text-[var(--text-muted)]/70 focus:border-[var(--accent-primary)] tabular"
       />
     </label>
   );

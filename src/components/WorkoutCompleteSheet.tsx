@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
 import { Clock, Flame, Share2, Trophy, X } from './AppIcons.tsx';
 import { shareWorkoutCardPNG } from '../lib/shareCard.ts';
 import {
@@ -30,41 +31,8 @@ export function WorkoutCompleteSheet({
 }: WorkoutCompleteSheetProps) {
   const [sharing, setSharing] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    triggerRef.current = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    dialog?.focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key === 'Tab' && dialog) {
-        const focusables = dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.requestAnimationFrame(() => triggerRef.current?.focus());
-    };
-  }, [onClose]);
+  useModalDialog(dialogRef, true, onClose);
 
   const summary = computeSessionSummary(session, template);
   const prevSummary =
