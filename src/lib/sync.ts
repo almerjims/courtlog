@@ -8,7 +8,11 @@ import {
   storageKeyFor,
 } from './storage.ts';
 import type { WorkoutSession, WorkoutTemplate } from '../types.ts';
-import type { HandleRoutineTemplate, HandleSessionLog } from '../types/handle.ts';
+import type {
+  HandleRoutinePreset,
+  HandleRoutineTemplate,
+  HandleSessionLog,
+} from '../types/handle.ts';
 
 export const GIST_FILE = 'courtlog-state.json';
 const GIST_API = 'https://api.github.com/gists';
@@ -32,6 +36,8 @@ export interface SyncedProfileState {
   weeklyGoal: number;
   handleSessions?: HandleSessionLog[];
   handleTemplate?: HandleRoutineTemplate;
+  handleTemplates?: HandleRoutinePreset[];
+  activeHandleTemplateId?: string;
 }
 
 export class SyncError extends Error {
@@ -82,8 +88,10 @@ export function serializeSyncState(state: SyncedProfileState): string {
     weeklyGoal: safe.weeklyGoal,
     ...(safe.handleSessions ? { handleSessions: safe.handleSessions } : {}),
     ...(safe.handleTemplate ? { handleTemplate: safe.handleTemplate } : {}),
+    ...(safe.handleTemplates ? { handleTemplates: safe.handleTemplates } : {}),
+    ...(safe.activeHandleTemplateId ? { activeHandleTemplateId: safe.activeHandleTemplateId } : {}),
   };
-  return JSON.stringify(payload, null, 2);
+  return JSON.stringify(payload);
 }
 
 export function parseRemoteSyncState(raw: string): SyncedProfileState | null {
@@ -117,6 +125,8 @@ export function parseRemoteSyncState(raw: string): SyncedProfileState | null {
     weeklyGoal: validated.weeklyGoal ?? 1000,
     handleSessions: validated.handleSessions,
     handleTemplate: validated.handleTemplate,
+    handleTemplates: validated.handleTemplates,
+    activeHandleTemplateId: validated.activeHandleTemplateId,
   };
 }
 
@@ -173,6 +183,17 @@ export function mergeInitialProfileStates(
   );
 
   const winner = resolveSyncConflict(local, remote);
+  const handlePresetMap = new Map<string, HandleRoutinePreset>();
+  const primaryPresets =
+    winner === 'local' ? (local.handleTemplates ?? []) : (remote.handleTemplates ?? []);
+  const secondaryPresets =
+    winner === 'local' ? (remote.handleTemplates ?? []) : (local.handleTemplates ?? []);
+  for (const p of primaryPresets) handlePresetMap.set(p.id, p);
+  for (const p of secondaryPresets) {
+    if (!handlePresetMap.has(p.id)) handlePresetMap.set(p.id, p);
+  }
+  const mergedHandleTemplates = Array.from(handlePresetMap.values());
+
   return {
     version: 1,
     updatedAt: new Date().toISOString(),
@@ -185,7 +206,37 @@ export function mergeInitialProfileStates(
       (winner === 'local' ? local.handleTemplate : remote.handleTemplate) ??
       local.handleTemplate ??
       remote.handleTemplate,
+    ...(mergedHandleTemplates.length > 0 ? { handleTemplates: mergedHandleTemplates } : {}),
+    activeHandleTemplateId:
+      (winner === 'local' ? local.activeHandleTemplateId : remote.activeHandleTemplateId) ??
+      local.activeHandleTemplateId ??
+      remote.activeHandleTemplateId,
   };
+}
+
+/**
+ * Reconciles local vs remote during regular sync pulls:
+ * If both sides changed after `lastSyncedAt`, performs an ID-level merge so
+ * offline workouts logged on one device are never wiped by edits on another.
+ */
+export function reconcileSyncStates(
+  local: SyncedProfileState,
+  remote: SyncedProfileState,
+  lastSyncedAt?: string,
+): { action: 'remote' | 'local' | 'merged' | 'equal'; state?: SyncedProfileState } {
+  const l = stamp(local);
+  const r = stamp(remote);
+  const lastSyncMs = lastSyncedAt ? Date.parse(lastSyncedAt) : NaN;
+  const bothChangedOffline =
+    Number.isFinite(lastSyncMs) && lastSyncMs > 0 && l > lastSyncMs && r > lastSyncMs;
+
+  if (bothChangedOffline) {
+    return { action: 'merged', state: mergeInitialProfileStates(local, remote) };
+  }
+  const winner = resolveSyncConflict(local, remote);
+  if (winner === 'remote') return { action: 'remote', state: remote };
+  if (winner === 'local') return { action: 'local', state: local };
+  return { action: 'equal' };
 }
 
 export function mapSyncError(err: unknown): { status: 'offline' | 'error'; message: string } {
@@ -282,8 +333,9 @@ export async function fetchGistState(
   const file = data?.files?.[GIST_FILE];
   if (!file) return null;
   if (file.truncated && file.raw_url) {
+    // Do NOT send Authorization to gist.githubusercontent.com — custom headers trigger
+    // a CORS preflight that GitHub's raw CDN rejects; the secret raw_url is self-authenticated.
     const rawRes = await fetchImpl(file.raw_url, {
-      headers: { Authorization: `Bearer ${token.trim()}` },
       cache: 'no-store',
     });
     if (!rawRes.ok) {
@@ -323,7 +375,15 @@ export function useGistSync(
   localTick: number,
   replaceFromRemote: (next: SyncedProfileState) => void,
 ) {
-  const [config, setConfig] = useState<SyncConfig>(() => loadSyncConfig(profileId));
+  // Store profileId + config atomically so switching players can never pair
+  // Player 1's token/gistId with Player 2's profile state on the transition render.
+  const [configState, setConfigState] = useState<{ profileId: string; config: SyncConfig }>(() => ({
+    profileId,
+    config: loadSyncConfig(profileId),
+  }));
+  const config =
+    configState.profileId === profileId ? configState.config : loadSyncConfig(profileId);
+
   const [status, setStatus] = useState<SyncStatus>(() =>
     typeof navigator !== 'undefined' && navigator.onLine === false
       ? 'offline'
@@ -336,13 +396,15 @@ export function useGistSync(
   const latest = useRef({ profileId, state, config, replaceFromRemote });
   latest.current = { profileId, state, config, replaceFromRemote };
   const busy = useRef(false);
+  const pendingPush = useRef(false);
   const pushTimer = useRef<number | undefined>(undefined);
 
   // Reload per-user sync configuration when active profile changes
   useEffect(() => {
     window.clearTimeout(pushTimer.current);
+    pendingPush.current = false;
     const nextCfg = loadSyncConfig(profileId);
-    setConfig(nextCfg);
+    setConfigState({ profileId, config: nextCfg });
     setError('');
     setStatus(
       typeof navigator !== 'undefined' && navigator.onLine === false
@@ -353,31 +415,60 @@ export function useGistSync(
     );
   }, [profileId]);
 
-  const markSynced = useCallback((nextConfig?: SyncConfig, targetProfileId?: string) => {
-    const pid = targetProfileId ?? latest.current.profileId;
+  const markSynced = useCallback((nextConfig: SyncConfig, targetProfileId: string) => {
     const now = new Date().toISOString();
-    const updated = { ...(nextConfig ?? latest.current.config), lastSyncedAt: now };
-    saveSyncConfig(updated, pid);
-    if (pid === latest.current.profileId) {
-      setConfig(updated);
+    const updated = { ...nextConfig, lastSyncedAt: now };
+    saveSyncConfig(updated, targetProfileId);
+    if (targetProfileId === latest.current.profileId) {
+      setConfigState({ profileId: targetProfileId, config: updated });
       setStatus('synced');
       setError('');
     }
   }, []);
 
-  const fail = useCallback((err: unknown) => {
+  const fail = useCallback((err: unknown, targetProfileId?: string) => {
+    if (targetProfileId && targetProfileId !== latest.current.profileId) return;
     const mapped = mapSyncError(err);
     setStatus(mapped.status);
     setError(mapped.message);
   }, []);
 
+  const pushLocal = useCallback(async () => {
+    const pid = latest.current.profileId;
+    const cfg = loadSyncConfig(pid);
+    if (!cfg.enabled || !cfg.token || !cfg.gistId) return;
+    if (busy.current) {
+      pendingPush.current = true;
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setStatus('offline');
+      return;
+    }
+    busy.current = true;
+    setStatus('syncing');
+    try {
+      const local = latest.current.state;
+      await updateGistState(cfg.token, cfg.gistId, local);
+      if (pid === latest.current.profileId) {
+        markSynced(cfg, pid);
+      }
+    } catch (err) {
+      fail(err, pid);
+    } finally {
+      busy.current = false;
+      if (pendingPush.current && latest.current.profileId === pid) {
+        pendingPush.current = false;
+        window.setTimeout(() => {
+          void pushLocal();
+        }, 250);
+      }
+    }
+  }, [fail, markSynced]);
+
   const pullAndMerge = useCallback(async () => {
-    const {
-      profileId: pid,
-      config: cfg,
-      state: local,
-      replaceFromRemote: apply,
-    } = latest.current;
+    const pid = latest.current.profileId;
+    const cfg = loadSyncConfig(pid);
     if (!cfg.enabled || !cfg.token || !cfg.gistId || busy.current) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setStatus('offline');
@@ -388,53 +479,49 @@ export function useGistSync(
     try {
       const remote = await fetchGistState(cfg.token, cfg.gistId);
       if (pid !== latest.current.profileId) return;
+      const { state: local, replaceFromRemote: apply } = latest.current;
       if (!remote) {
         await updateGistState(cfg.token, cfg.gistId, local);
       } else {
-        const winner = resolveSyncConflict(local, remote);
-        if (winner === 'remote') apply(remote);
-        else if (winner === 'local') await updateGistState(cfg.token, cfg.gistId, local);
+        const result = reconcileSyncStates(local, remote, cfg.lastSyncedAt);
+        if (result.action === 'merged' && result.state) {
+          apply(result.state);
+          await updateGistState(cfg.token, cfg.gistId, result.state);
+        } else if (result.action === 'remote' && result.state) {
+          apply(result.state);
+        } else if (result.action === 'local') {
+          await updateGistState(cfg.token, cfg.gistId, local);
+        }
       }
-      markSynced(cfg, pid);
+      if (pid === latest.current.profileId) {
+        markSynced(cfg, pid);
+      }
     } catch (err) {
-      fail(err);
+      fail(err, pid);
     } finally {
       busy.current = false;
+      if (pendingPush.current && latest.current.profileId === pid) {
+        pendingPush.current = false;
+        window.setTimeout(() => {
+          void pushLocal();
+        }, 250);
+      }
     }
-  }, [fail, markSynced]);
+  }, [fail, markSynced, pushLocal]);
 
-  const pushLocal = useCallback(async () => {
-    const { profileId: pid, config: cfg, state: local } = latest.current;
-    if (!cfg.enabled || !cfg.token || !cfg.gistId || busy.current) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setStatus('offline');
-      return;
-    }
-    busy.current = true;
-    setStatus('syncing');
-    try {
-      await updateGistState(cfg.token, cfg.gistId, local);
-      markSynced(cfg, pid);
-    } catch (err) {
-      fail(err);
-    } finally {
-      busy.current = false;
-    }
-  }, [fail, markSynced]);
-
-  // Debounced auto-push after local edits
+  // Debounced auto-push after local edits (guarded so profile switch never pushes stale config)
   useEffect(() => {
-    if (localTick === 0 || !config.enabled) return;
+    if (localTick === 0 || configState.profileId !== profileId || !config.enabled) return;
     window.clearTimeout(pushTimer.current);
     pushTimer.current = window.setTimeout(() => {
       void pushLocal();
     }, PUSH_DEBOUNCE_MS);
     return () => window.clearTimeout(pushTimer.current);
-  }, [localTick, config.enabled, pushLocal]);
+  }, [localTick, profileId, configState.profileId, config.enabled, pushLocal]);
 
   // Auto-pull on launch, profile switch, focus, visibilitychange, and online events
   useEffect(() => {
-    if (!config.enabled) return;
+    if (configState.profileId !== profileId || !config.enabled) return;
     void pullAndMerge();
     const onFocus = () => {
       void pullAndMerge();
@@ -456,7 +543,7 @@ export function useGistSync(
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [profileId, config.enabled, config.gistId, pullAndMerge]);
+  }, [profileId, configState.profileId, config.enabled, config.gistId, pullAndMerge]);
 
   const connect = useCallback(
     async (rawToken: string, rawGistId: string) => {
@@ -491,12 +578,15 @@ export function useGistSync(
             lastSyncedAt: new Date().toISOString(),
           };
           saveSyncConfig(nextCfg, pid);
-          setConfig(nextCfg);
-          setStatus('synced');
+          if (pid === latest.current.profileId) {
+            setConfigState({ profileId: pid, config: nextCfg });
+            setStatus('synced');
+          }
           return true;
         }
         // Device 2 flow: link existing private Gist and preserve any existing local sessions via safe merge
         const remote = await fetchGistState(token, gistId);
+        if (pid !== latest.current.profileId) return false;
         const local = latest.current.state;
         if (remote) {
           const hasLocalWork =
@@ -518,11 +608,13 @@ export function useGistSync(
           lastSyncedAt: new Date().toISOString(),
         };
         saveSyncConfig(nextCfg, pid);
-        setConfig(nextCfg);
-        setStatus('synced');
+        if (pid === latest.current.profileId) {
+          setConfigState({ profileId: pid, config: nextCfg });
+          setStatus('synced');
+        }
         return true;
       } catch (err) {
-        fail(err);
+        fail(err, pid);
         return false;
       } finally {
         busy.current = false;
@@ -533,10 +625,11 @@ export function useGistSync(
 
   const disconnect = useCallback(() => {
     window.clearTimeout(pushTimer.current);
+    pendingPush.current = false;
     const pid = latest.current.profileId;
     const cleared: SyncConfig = { token: '', gistId: '', enabled: false };
     saveSyncConfig(cleared, pid);
-    setConfig(cleared);
+    setConfigState({ profileId: pid, config: cleared });
     setStatus('idle');
     setError('');
   }, []);

@@ -157,6 +157,18 @@ export default function App() {
   } | null>(null);
   const store = useTrackerStore();
 
+  useEffect(() => {
+    const isLiveSession = handleIsLive || store.timer.status === 'running';
+    if (isLiveSession) {
+      document.body.dataset.liveSession = 'true';
+    } else {
+      delete document.body.dataset.liveSession;
+    }
+    return () => {
+      delete document.body.dataset.liveSession;
+    };
+  }, [handleIsLive, store.timer.status]);
+
   // Auto-open full walkthrough tutorial once for brand-new users
   useEffect(() => {
     try {
@@ -520,6 +532,7 @@ export default function App() {
               }
             >
               <HandleView
+                key={store.activeProfileId}
                 sessions={store.handleSessions}
                 template={store.handleTemplate}
                 presets={store.handleTemplates}
@@ -672,7 +685,13 @@ export default function App() {
               : null
           }
           newPRs={completedWorkout.newPRs}
-          streakDays={computeStreaks(store.sessions).current}
+          streakDays={
+            computeStreaks(
+              store.sessions,
+              undefined,
+              store.handleSessions.map((h) => h.date),
+            ).current
+          }
           onClose={() => setCompletedWorkout(null)}
         />
       )}

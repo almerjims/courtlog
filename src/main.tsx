@@ -14,8 +14,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      // Never force-reload on first SW install or while live Form Check camera is running
-      if (!hadController || reloaded || document.body.dataset.liveCamera === 'true') return;
+      // Never force-reload on first SW install or while a live workout session is running
+      if (!hadController || reloaded || document.body.dataset.liveSession === 'true') return;
       reloaded = true;
       window.location.reload();
     });

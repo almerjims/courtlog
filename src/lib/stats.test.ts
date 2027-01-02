@@ -37,6 +37,7 @@ import {
   mapSyncError,
   mergeInitialProfileStates,
   parseRemoteSyncState,
+  reconcileSyncStates,
   resolveSyncConflict,
   serializeSyncState,
   updateGistState,
@@ -497,5 +498,74 @@ assert.equal(
   }),
   'Custom coach note',
 );
+
+// Phase 1 regression checks: future-dated streak safety, mixed PR streaks, 2-device offline merge, malformed backups & custom handleTemplates
+const futureSession = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-20');
+futureSession.id = 'future-1';
+const todaySess = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-12');
+todaySess.id = 'today-1';
+const yesterdaySess = createEmptyDraft(DEFAULT_TEMPLATE, '2026-12-11');
+yesterdaySess.id = 'yest-1';
+assert.equal(
+  computeStreaks([yesterdaySess, todaySess, futureSession], '2026-12-12').current,
+  2,
+  'Future-dated session must not wipe active current streak to 0',
+);
+const mixedPRs = computePersonalRecords([todaySess], [DEFAULT_TEMPLATE], ['2026-12-11', '2026-12-10']);
+assert.equal(mixedPRs.longestDayStreak, 3, 'Personal records longest streak must include Handle Drills dates');
+
+// 2-device offline conflict reconciliation merges both devices instead of wiping one
+const offlineLocal = {
+  version: 1 as const,
+  updatedAt: '2026-12-12T08:00:00.000Z',
+  templates: [DEFAULT_TEMPLATE],
+  sessions: [todaySess],
+  weeklyGoal: 1000,
+};
+const offlineRemote = {
+  version: 1 as const,
+  updatedAt: '2026-12-12T09:00:00.000Z',
+  templates: [DEFAULT_TEMPLATE],
+  sessions: [yesterdaySess],
+  weeklyGoal: 1000,
+};
+const rec = reconcileSyncStates(offlineLocal, offlineRemote, '2026-12-12T07:00:00.000Z');
+assert.equal(rec.action, 'merged');
+assert.equal(rec.state?.sessions.length, 2, 'Both offline workouts must survive 2-device merge');
+
+// Malformed backup payloads rejected safely
+assert.throws(
+  () =>
+    parseBackupJSON(
+      JSON.stringify({
+        version: 1,
+        templates: [DEFAULT_TEMPLATE],
+        sessions: [{ ...todaySess, date: 'not-a-date' }],
+      }),
+    ),
+  /YYYY-MM-DD/,
+);
+assert.throws(
+  () =>
+    parseBackupJSON(
+      JSON.stringify({
+        version: 1,
+        templates: [DEFAULT_TEMPLATE],
+        sessions: [{ ...todaySess, skippedDrillIds: 'bad' }],
+      }),
+    ),
+  /skippedDrillIds/,
+);
+const badHandleFiltered = parseBackupJSON(
+  JSON.stringify({
+    version: 1,
+    templates: [DEFAULT_TEMPLATE],
+    sessions: [],
+    handleSessions: [
+      { id: 'bad-1', date: '2026-12-12', workoutKey: 'Z', durationSeconds: NaN, tierLevel: 1, completedBlocks: 1, createdAt: 1 },
+    ],
+  }),
+);
+assert.equal(badHandleFiltered.handleSessions?.length, 0, 'Malformed handle sessions must be filtered out');
 
 console.log('All CourtLog stats, storage, multi-user, sync & Handle Sprint self-checks passed.');

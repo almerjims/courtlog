@@ -663,17 +663,16 @@ export function useTrackerStore() {
 
   const deleteHandleTemplate = useCallback(
     (id: string) => {
-      setHandleTemplatesState((prev) => {
-        if (prev.length <= 1) return prev;
-        const next = prev.filter((p) => p.id !== id);
-        if (activeHandleTemplateId === id && next[0]) {
-          setActiveHandleTemplateIdState(next[0].id);
-        }
-        return next;
-      });
+      if (handleTemplates.length <= 1) return;
+      const next = handleTemplates.filter((p) => p.id !== id);
+      if (next.length === handleTemplates.length) return;
+      setHandleTemplatesState(next);
+      if (activeHandleTemplateId === id && next[0]) {
+        setActiveHandleTemplateIdState(next[0].id);
+      }
       bumpSyncTimestamp(activeProfileId);
     },
-    [activeHandleTemplateId, activeProfileId, bumpSyncTimestamp],
+    [handleTemplates, activeHandleTemplateId, activeProfileId, bumpSyncTimestamp],
   );
 
   const importBackup = useCallback(
@@ -683,9 +682,19 @@ export function useTrackerStore() {
       setSessions(parsed.sessions);
       if (parsed.weeklyGoal) setWeeklyGoalState(parsed.weeklyGoal);
       if (parsed.handleSessions) setHandleSessionsState(parsed.handleSessions);
-      if (parsed.handleTemplate) {
+      if (parsed.handleTemplates && parsed.handleTemplates.length > 0) {
+        setHandleTemplatesState(parsed.handleTemplates);
+        const targetId =
+          parsed.activeHandleTemplateId &&
+          parsed.handleTemplates.some((p) => p.id === parsed.activeHandleTemplateId)
+            ? parsed.activeHandleTemplateId
+            : parsed.handleTemplates[0].id;
+        setActiveHandleTemplateIdState(targetId);
+      } else if (parsed.handleTemplate) {
         setHandleTemplatesState((prev) =>
-          prev.map((p, idx) => (idx === 0 ? { ...p, template: parsed.handleTemplate! } : p)),
+          prev.map((p) =>
+            p.id === activeHandlePreset?.id ? { ...p, template: parsed.handleTemplate! } : p,
+          ),
         );
       }
       bumpSyncTimestamp(activeProfileId);
@@ -694,7 +703,7 @@ export function useTrackerStore() {
         sessionCount: parsed.sessions.length,
       };
     },
-    [activeProfileId, bumpSyncTimestamp],
+    [activeHandlePreset?.id, activeProfileId, bumpSyncTimestamp],
   );
 
   const replaceFromRemote = useCallback(
@@ -703,7 +712,15 @@ export function useTrackerStore() {
       setSessions(remote.sessions);
       setWeeklyGoalState(remote.weeklyGoal);
       if (remote.handleSessions) setHandleSessionsState(remote.handleSessions);
-      if (remote.handleTemplate) {
+      if (remote.handleTemplates && remote.handleTemplates.length > 0) {
+        setHandleTemplatesState(remote.handleTemplates);
+        const targetId =
+          remote.activeHandleTemplateId &&
+          remote.handleTemplates.some((p) => p.id === remote.activeHandleTemplateId)
+            ? remote.activeHandleTemplateId
+            : remote.handleTemplates[0].id;
+        setActiveHandleTemplateIdState(targetId);
+      } else if (remote.handleTemplate) {
         setHandleTemplatesState((prev) =>
           prev.map((p) =>
             p.id === activeHandlePreset?.id ? { ...p, template: remote.handleTemplate! } : p,
@@ -732,6 +749,8 @@ export function useTrackerStore() {
       weeklyGoal,
       handleSessions,
       handleTemplate,
+      handleTemplates,
+      activeHandleTemplateId: activeHandlePreset?.id,
     }),
     [
       updatedAt,
@@ -741,6 +760,8 @@ export function useTrackerStore() {
       weeklyGoal,
       handleSessions,
       handleTemplate,
+      handleTemplates,
+      activeHandlePreset?.id,
     ],
   );
 

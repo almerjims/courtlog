@@ -104,11 +104,13 @@ export function HandleLiveRunner({
   const [savedChipFeedback, setSavedChipFeedback] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
 
-  // Next random burst timestamp for Tier 4 Block 2 + live refs for pure interval ticking
+  // Next random burst timestamp for Tier 4 Block 2 + live refs for wall-clock interval ticking
   const nextRandomBurstAtRef = useRef<number | null>(null);
   const secondsLeftRef = useRef(0);
   const activeSecondsRef = useRef(0);
   const totalRepsRef = useRef(0);
+  const completedBlockIdsRef = useRef<Set<string>>(new Set());
+  const lastTickAtRef = useRef<number>(Date.now());
   const burstTimerRef = useRef<number | null>(null);
   const [wakeLocked, setWakeLocked] = useState(false);
 
@@ -224,7 +226,8 @@ export function HandleLiveRunner({
       return;
     }
     if (markBlockDoneIfLast) {
-      setCompletedBlocks((c) => Math.max(c, blockIdx + 1));
+      completedBlockIdsRef.current.add(currentBlock.id);
+      setCompletedBlocks(completedBlockIdsRef.current.size);
     }
     if (blockIdx + 1 < blocks.length) {
       playCompleteCue(muted);
@@ -234,7 +237,7 @@ export function HandleLiveRunner({
       playCompleteCue(muted);
       onFinishSession({
         durationSeconds: Math.max(activeSecondsRef.current, 1),
-        completedBlocks: blocks.length,
+        completedBlocks: completedBlockIdsRef.current.size,
         totalReps: totalRepsRef.current,
       });
     }
@@ -249,7 +252,7 @@ export function HandleLiveRunner({
       playCompleteCue(muted);
       onFinishSession({
         durationSeconds: Math.max(activeSecondsRef.current, 1),
-        completedBlocks,
+        completedBlocks: completedBlockIdsRef.current.size,
         totalReps: totalRepsRef.current,
       });
     }
@@ -282,9 +285,10 @@ export function HandleLiveRunner({
     advanceDrill(true);
   };
 
-  // Master 1-second ticker (pure state updates outside React updaters so StrictMode never double-fires)
+  // Wall-clock ticker (uses Date.now() deltas so phone sleep or app switching never freezes timers)
   useEffect(() => {
     if (!running || !currentDrill || !params) return;
+    lastTickAtRef.current = Date.now();
 
     const triggerBurstFlash = (ms: number) => {
       setBurstFlash(true);
@@ -292,8 +296,13 @@ export function HandleLiveRunner({
       burstTimerRef.current = window.setTimeout(() => setBurstFlash(false), ms);
     };
 
-    const id = window.setInterval(() => {
-      activeSecondsRef.current += 1;
+    const tick = () => {
+      const now = Date.now();
+      const deltaSec = Math.floor((now - lastTickAtRef.current) / 1000);
+      if (deltaSec < 1) return;
+      lastTickAtRef.current += deltaSec * 1000;
+
+      activeSecondsRef.current += deltaSec;
       setActiveSeconds(activeSecondsRef.current);
 
       const isFullDylanClock = currentDrill.type === 'live_attacks' && fullDylanMode;
@@ -305,34 +314,45 @@ export function HandleLiveRunner({
 
       if (!isTimerActive) return;
 
-      const next = secondsLeftRef.current - 1;
+      const prev = secondsLeftRef.current;
+      const next = Math.max(0, prev - deltaSec);
 
       // 3-2-1 countdown pips (including before 5:00 & 10:00 Full Dylan transitions)
       if (
-        next === 3 ||
-        next === 2 ||
-        next === 1 ||
-        (isFullDylanClock &&
-          (next === 603 || next === 602 || next === 601 || next === 303 || next === 302 || next === 301))
+        deltaSec === 1 &&
+        (next === 3 ||
+          next === 2 ||
+          next === 1 ||
+          (isFullDylanClock &&
+            (next === 603 ||
+              next === 602 ||
+              next === 601 ||
+              next === 303 ||
+              next === 302 ||
+              next === 301)))
       ) {
         playCountdownPip(muted);
       }
 
       // Full Dylan (15m) audio transition cues at 5:00 (600s left) and 10:00 (300s left)
-      if (isFullDylanClock && (next === 600 || next === 300)) {
+      if (isFullDylanClock && ((prev > 600 && next <= 600) || (prev > 300 && next <= 300))) {
         playBurstCue(muted);
         triggerBurstFlash(2600);
       }
 
       // Tier 3 / 4 Block 2 burst beeps
       if (currentDrill.type === 'countdown' && next > 3) {
-        if (params.burstMode === 'fixed30' && next % 30 === 0) {
+        if (
+          params.burstMode === 'fixed30' &&
+          Math.floor((prev - 1) / 30) > Math.floor((next - 1) / 30)
+        ) {
           playBurstCue(muted);
           triggerBurstFlash(2400);
         } else if (
           params.burstMode === 'random30' &&
           nextRandomBurstAtRef.current !== null &&
-          next === nextRandomBurstAtRef.current
+          prev > nextRandomBurstAtRef.current &&
+          next <= nextRandomBurstAtRef.current
         ) {
           playBurstCue(muted);
           triggerBurstFlash(2400);
@@ -388,9 +408,17 @@ export function HandleLiveRunner({
         playStartCue(muted);
         setSecondsSync(0);
       }
-    }, 1000);
+    };
 
-    return () => window.clearInterval(id);
+    const id = window.setInterval(tick, 250);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, currentDrill, params, phase, round, muted, blockIdx, drillIdx, fullDylanMode]);
 
@@ -448,7 +476,12 @@ export function HandleLiveRunner({
     unlockHandleAudio();
     const nextReps = repsCompleted + 1;
     setRepsCompleted(nextReps);
-    setTotalRepsLogged((r) => r + 1);
+    totalRepsRef.current += 1;
+    setTotalRepsLogged(totalRepsRef.current);
+    if (currentBlock && params && nextReps >= params.targetReps) {
+      completedBlockIdsRef.current.add(currentBlock.id);
+      setCompletedBlocks(completedBlockIdsRef.current.size);
+    }
     if (params?.randomCues) {
       // Pick a different random cue on every tap
       setRandomCueIdx((prev) => {
@@ -1012,8 +1045,12 @@ export function HandleLiveRunner({
                   {repsCompleted > 0 && (
                     <button
                       type="button"
-                      onClick={() => setRepsCompleted((r) => Math.max(0, r - 1))}
-                      className="btn-tactile min-h-[42px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-muted)] hover:text-white"
+                      onClick={() => {
+                        setRepsCompleted((r) => Math.max(0, r - 1));
+                        totalRepsRef.current = Math.max(0, totalRepsRef.current - 1);
+                        setTotalRepsLogged(totalRepsRef.current);
+                      }}
+                      className="btn-tactile min-h-[44px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--text-muted)] hover:text-white"
                     >
                       Undo
                     </button>

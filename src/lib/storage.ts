@@ -284,6 +284,8 @@ export interface BackupPayload {
   weeklyGoal?: number;
   handleSessions?: HandleSessionLog[];
   handleTemplate?: HandleRoutineTemplate;
+  handleTemplates?: HandleRoutinePreset[];
+  activeHandleTemplateId?: string;
 }
 
 function mergeBuiltinTemplates(saved: WorkoutTemplate[]): WorkoutTemplate[] {
@@ -371,6 +373,8 @@ export function exportBackupJSON(
   sessions: WorkoutSession[],
   profileId = DEFAULT_PROFILE_ID,
 ): string {
+  const handleTemplates = loadProfileHandleTemplates(profileId);
+  const activeHandleTemplateId = loadActiveHandleTemplateId(handleTemplates, profileId);
   const payload: BackupPayload = {
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -379,8 +383,43 @@ export function exportBackupJSON(
     weeklyGoal: loadWeeklyGoal(profileId),
     handleSessions: loadProfileHandleSessions(profileId),
     handleTemplate: loadProfileHandleTemplate(profileId),
+    handleTemplates,
+    activeHandleTemplateId,
   };
   return JSON.stringify(payload, null, 2);
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidHandleBlockArray(raw: unknown): boolean {
+  if (!Array.isArray(raw) || raw.length === 0) return false;
+  return raw.every((b) => {
+    if (!b || typeof b !== 'object') return false;
+    const block = b as Record<string, unknown>;
+    if (
+      typeof block.id !== 'string' ||
+      typeof block.title !== 'string' ||
+      typeof block.blockNumber !== 'number' ||
+      !Array.isArray(block.drills)
+    ) {
+      return false;
+    }
+    return block.drills.every((d) => {
+      if (!d || typeof d !== 'object') return false;
+      const drill = d as Record<string, unknown>;
+      return (
+        typeof drill.id === 'string' &&
+        typeof drill.name === 'string' &&
+        typeof drill.type === 'string'
+      );
+    });
+  });
+}
+
+function isValidHandleRoutineTemplate(raw: unknown): raw is HandleRoutineTemplate {
+  if (!raw || typeof raw !== 'object') return false;
+  const tpl = raw as Partial<HandleRoutineTemplate>;
+  return isValidHandleBlockArray(tpl.A) && isValidHandleBlockArray(tpl.B);
 }
 
 export function parseBackupJSON(raw: string): {
@@ -389,6 +428,8 @@ export function parseBackupJSON(raw: string): {
   weeklyGoal?: number;
   handleSessions?: HandleSessionLog[];
   handleTemplate?: HandleRoutineTemplate;
+  handleTemplates?: HandleRoutinePreset[];
+  activeHandleTemplateId?: string;
 } {
   let data: unknown;
   try {
@@ -432,7 +473,7 @@ export function parseBackupJSON(raw: string): {
     }
   }
 
-  // Validate session & drill invariants (finite numbers, attempts >= makes when tracked)
+  // Validate session & drill invariants (dates, optional arrays, finite numbers, attempts >= makes)
   const sanitizedSessions: WorkoutSession[] = [];
   for (const s of record.sessions) {
     if (!s || typeof s !== 'object') throw new Error('Malformed session entry.');
@@ -440,14 +481,38 @@ export function parseBackupJSON(raw: string): {
     if (
       typeof sess.id !== 'string' ||
       typeof sess.date !== 'string' ||
+      !ISO_DATE_RE.test(sess.date) ||
       !sess.drills ||
       typeof sess.drills !== 'object' ||
       Array.isArray(sess.drills)
     ) {
-      throw new Error('Session is missing required fields (id, date, drills).');
+      throw new Error('Session is missing required fields (id, YYYY-MM-DD date, drills).');
     }
     if (!Array.isArray(sess.moodTags) || typeof sess.notes !== 'string') {
       throw new Error(`Session "${sess.id}" has invalid moodTags or notes.`);
+    }
+    if (
+      sess.skippedDrillIds !== undefined &&
+      (!Array.isArray(sess.skippedDrillIds) ||
+        !sess.skippedDrillIds.every((id) => typeof id === 'string'))
+    ) {
+      throw new Error(`Session "${sess.id}" has invalid skippedDrillIds.`);
+    }
+    if (sess.extraDrills !== undefined) {
+      if (
+        !Array.isArray(sess.extraDrills) ||
+        !sess.extraDrills.every(
+          (d) =>
+            d &&
+            typeof d === 'object' &&
+            typeof d.id === 'string' &&
+            typeof d.name === 'string' &&
+            Number.isFinite(d.targetMakes) &&
+            d.targetMakes >= 1,
+        )
+      ) {
+        throw new Error(`Session "${sess.id}" has malformed extraDrills.`);
+      }
     }
     for (const log of Object.values(sess.drills)) {
       if (!log || typeof log !== 'object' || !Number.isFinite(log.makes) || log.makes < 0) {
@@ -471,25 +536,57 @@ export function parseBackupJSON(raw: string): {
       : undefined;
 
   const handleSessions = Array.isArray(record.handleSessions)
-    ? record.handleSessions.filter(
-        (h): h is HandleSessionLog =>
-          Boolean(
-            h &&
-              typeof h === 'object' &&
-              typeof (h as HandleSessionLog).id === 'string' &&
-              typeof (h as HandleSessionLog).date === 'string',
-          ),
-      )
+    ? record.handleSessions.filter((h): h is HandleSessionLog => {
+        if (!h || typeof h !== 'object') return false;
+        const item = h as Partial<HandleSessionLog>;
+        return (
+          typeof item.id === 'string' &&
+          typeof item.date === 'string' &&
+          ISO_DATE_RE.test(item.date) &&
+          (item.workoutKey === 'A' || item.workoutKey === 'B') &&
+          typeof item.durationSeconds === 'number' &&
+          Number.isFinite(item.durationSeconds) &&
+          item.durationSeconds > 0 &&
+          typeof item.tierLevel === 'number' &&
+          Number.isFinite(item.tierLevel) &&
+          item.tierLevel >= 1 &&
+          typeof item.completedBlocks === 'number' &&
+          Number.isFinite(item.completedBlocks) &&
+          item.completedBlocks >= 0
+        );
+      })
     : undefined;
-  const rawHandleTpl = record.handleTemplate as Partial<HandleRoutineTemplate> | undefined;
-  const handleTemplate =
-    rawHandleTpl &&
-    typeof rawHandleTpl === 'object' &&
-    Array.isArray(rawHandleTpl.A) &&
-    Array.isArray(rawHandleTpl.B) &&
-    rawHandleTpl.A.length > 0 &&
-    rawHandleTpl.B.length > 0
-      ? { A: rawHandleTpl.A, B: rawHandleTpl.B }
+
+  const handleTemplate = isValidHandleRoutineTemplate(record.handleTemplate)
+    ? {
+        A: record.handleTemplate.A,
+        B: record.handleTemplate.B,
+      }
+    : undefined;
+
+  const handleTemplates = Array.isArray(record.handleTemplates)
+    ? record.handleTemplates
+        .filter((p): p is HandleRoutinePreset => {
+          if (!p || typeof p !== 'object') return false;
+          const preset = p as Partial<HandleRoutinePreset>;
+          return (
+            typeof preset.id === 'string' &&
+            preset.id.trim().length > 0 &&
+            typeof preset.name === 'string' &&
+            preset.name.trim().length > 0 &&
+            isValidHandleRoutineTemplate(preset.template)
+          );
+        })
+        .map((p) => ({
+          ...p,
+          template: migrateLegacyHandleTemplate(p.template),
+        }))
+    : undefined;
+
+  const activeHandleTemplateId =
+    typeof record.activeHandleTemplateId === 'string' &&
+    record.activeHandleTemplateId.trim().length > 0
+      ? record.activeHandleTemplateId
       : undefined;
 
   const templates = record.templates as WorkoutTemplate[];
@@ -499,5 +596,7 @@ export function parseBackupJSON(raw: string): {
     weeklyGoal,
     handleSessions,
     handleTemplate,
+    handleTemplates: handleTemplates && handleTemplates.length > 0 ? handleTemplates : undefined,
+    activeHandleTemplateId,
   };
 }

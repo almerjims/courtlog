@@ -212,16 +212,20 @@ export function computeStreaks(
     }
   }
 
-  const lastDate = uniqueDates[uniqueDates.length - 1];
-  const diffFromRef = refMs - Date.parse(`${lastDate}T00:00:00Z`);
+  // Exclude future-dated sessions when computing current streak so a date typo never resets it to 0
+  const pastOrToday = uniqueDates.filter((d) => Date.parse(`${d}T00:00:00Z`) <= refMs);
   let current = 0;
-  if (diffFromRef === 0 || diffFromRef === 86_400_000) {
-    current = 1;
-    for (let i = uniqueDates.length - 2; i >= 0; i--) {
-      const next = Date.parse(`${uniqueDates[i + 1]}T00:00:00Z`);
-      const prev = Date.parse(`${uniqueDates[i]}T00:00:00Z`);
-      if (next - prev === 86_400_000) current += 1;
-      else break;
+  if (pastOrToday.length > 0) {
+    const lastDate = pastOrToday[pastOrToday.length - 1];
+    const diffFromRef = refMs - Date.parse(`${lastDate}T00:00:00Z`);
+    if (diffFromRef === 0 || diffFromRef === 86_400_000) {
+      current = 1;
+      for (let i = pastOrToday.length - 2; i >= 0; i--) {
+        const next = Date.parse(`${pastOrToday[i + 1]}T00:00:00Z`);
+        const prev = Date.parse(`${pastOrToday[i]}T00:00:00Z`);
+        if (next - prev === 86_400_000) current += 1;
+        else break;
+      }
     }
   }
 
@@ -337,6 +341,7 @@ export interface PersonalRecords {
 export function computePersonalRecords(
   sessions: WorkoutSession[],
   templates: WorkoutTemplate[],
+  extraStreakDates: string[] = [],
 ): PersonalRecords {
   let bestAccuracy: PersonalRecords['bestAccuracy'] = null;
   let bestThreePct: PersonalRecords['bestThreePct'] = null;
@@ -411,7 +416,7 @@ export function computePersonalRecords(
     mostMakes,
     bestMakeStreak,
     fastestGoal,
-    longestDayStreak: computeStreaks(sessions).best,
+    longestDayStreak: computeStreaks(sessions, todayISO(), extraStreakDates).best,
   };
 }
 

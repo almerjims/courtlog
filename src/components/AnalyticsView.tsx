@@ -143,8 +143,13 @@ export function AnalyticsView({
   );
 
   const prs = useMemo(
-    () => computePersonalRecords(sessions, templates),
-    [sessions, templates],
+    () =>
+      computePersonalRecords(
+        sessions,
+        templates,
+        handleSessions.map((h) => h.date),
+      ),
+    [sessions, templates, handleSessions],
   );
 
   const spotStats = useMemo(

@@ -18,8 +18,13 @@ function pwaPrecache(): Plugin {
       const walk = (dir: string, prefix = '.') => {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
           const rel = `${prefix}/${entry.name}`;
-          if (entry.isDirectory()) walk(path.join(dir, entry.name), rel);
-          else if (entry.name !== 'sw.js') urls.add(rel);
+          // Skip icons/ directory from all-or-nothing precache so flaky mobile connections
+          // never abort offline SW install; icons cache on demand via fetch handler.
+          if (entry.isDirectory()) {
+            if (rel !== './icons') walk(path.join(dir, entry.name), rel);
+          } else if (entry.name !== 'sw.js') {
+            urls.add(rel);
+          }
         }
       };
       walk(distDir);

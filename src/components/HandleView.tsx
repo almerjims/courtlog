@@ -134,6 +134,10 @@ export function HandleView({
 
   useEffect(() => {
     if (!initialAction) return;
+    if (isLive) {
+      onInitialActionConsumed?.();
+      return;
+    }
     if (initialAction === 'manual') {
       setManualDate(todayISO());
       setManualWorkout(suggestedKey);

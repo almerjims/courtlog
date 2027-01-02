@@ -134,6 +134,16 @@ export function WorkoutsView({
     };
   }, []);
 
+  // Reset per-workout undo stacks & focus pointer whenever a new draft starts
+  useEffect(() => {
+    shotHistoryRef.current = {};
+    setUndoCounts({});
+    setLastTallyUndo(null);
+    setFocusDrillId(null);
+    setCustomMissesOpen(false);
+    setCustomMisses(11);
+  }, [draft.id]);
+
   const showFeedback = useCallback((type: 'ok' | 'err', msg: string, ms: number) => {
     setLastTallyUndo(null);
     setSaveFeedback({ type, msg });
