@@ -13,7 +13,11 @@ import {
   Trash2,
   Upload,
 } from './AppIcons.tsx';
-import { BUILTIN_TEMPLATES, getDrillDescription } from '../data/defaultTemplate.ts';
+import {
+  BUILTIN_TEMPLATES,
+  getDrillDescription,
+  templateSupportsPartnerMode,
+} from '../data/defaultTemplate.ts';
 import { buildSessionsCSV, todayISO } from '../lib/stats.ts';
 import { exportBackupJSON } from '../lib/storage.ts';
 import type { SyncStatus } from '../lib/sync.ts';
@@ -743,13 +747,15 @@ export function TemplatesView({
 
                     <label className="block space-y-1">
                       <span className="block text-xs font-semibold text-[var(--text-muted)]">
-                        How to do it (shown on court)
+                        {templateSupportsPartnerMode(selectedTemplate)
+                          ? 'How to do it — Solo (shown on court)'
+                          : 'How to do it (shown on court)'}
                       </span>
                       <input
                         type="text"
                         value={drill.description ?? ''}
                         placeholder={
-                          getDrillDescription({ id: drill.id, name: drill.name }) ??
+                          getDrillDescription({ id: drill.id, name: drill.name }, 'solo') ??
                           'e.g. Start at right wing, 1 hard dribble left to the elbow, pull up'
                         }
                         onChange={(e) =>
@@ -760,6 +766,28 @@ export function TemplatesView({
                         className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
                       />
                     </label>
+
+                    {(templateSupportsPartnerMode(selectedTemplate) || drill.partnerDescription) && (
+                      <label className="block space-y-1">
+                        <span className="block text-xs font-semibold text-[var(--text-muted)]">
+                          How to do it — {selectedTemplate.partnerLabel ?? 'With Partner'} (shown on court)
+                        </span>
+                        <input
+                          type="text"
+                          value={drill.partnerDescription ?? ''}
+                          placeholder={
+                            getDrillDescription({ id: drill.id, name: drill.name }, 'partner') ??
+                            'e.g. Partner rebounds, passes on target, and plays controlled closeouts'
+                          }
+                          onChange={(e) =>
+                            updateDrill(block.id, drill.id, {
+                              partnerDescription: e.target.value || undefined,
+                            })
+                          }
+                          className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 text-base sm:text-xs text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
+                        />
+                      </label>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">

@@ -1,5 +1,16 @@
 export type DrillCategory = 'warmup' | 'midrange' | 'three' | 'freethrow';
 export type ShotDirection = 'left' | 'right' | 'neutral';
+export type TrainingPartnerMode = 'solo' | 'partner';
+
+export interface WeeklyPlanDay {
+  /** 0 = Sunday, 1 = Monday, ..., 6 = Saturday (matches Date.getDay()). */
+  dayIndex: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  shortDay: string;
+  label: string;
+  intensity: 'full' | 'light' | 'recovery' | 'rest';
+  duration: string;
+  focus: string;
+}
 
 export const MOOD_TAGS = [
   'Hot',
@@ -16,11 +27,13 @@ export interface TemplateDrill {
   id: string;
   name: string;
   description?: string;
+  partnerDescription?: string;
   targetMakes: number;
   category: DrillCategory;
   direction: ShotDirection;
   editableTarget?: boolean;
   trackStreak?: boolean;
+  highImpact?: boolean;
 }
 
 export interface TemplateBlock {
@@ -32,6 +45,10 @@ export interface TemplateBlock {
 export interface WorkoutTemplate {
   id: string;
   name: string;
+  subtitle?: string;
+  partnerLabel?: string;
+  weeklyPlan?: WeeklyPlanDay[];
+  weeklyRule?: string;
   isDefault?: boolean;
   blocks: TemplateBlock[];
 }
@@ -49,6 +66,7 @@ export interface WorkoutSession {
   date: string; // YYYY-MM-DD local date
   templateId: string;
   templateName: string;
+  partnerMode?: TrainingPartnerMode;
   drills: Record<string, DrillLog>;
   skippedDrillIds?: string[];
   extraDrills?: TemplateDrill[];

@@ -22,7 +22,7 @@ import { HistoryView } from './components/HistoryView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { OnboardingTutorial, TUTORIAL_DONE_KEY } from './components/OnboardingTutorial.tsx';
 import { WorkoutCompleteSheet } from './components/WorkoutCompleteSheet.tsx';
-import type { NavTab, WorkoutSession } from './types.ts';
+import type { NavTab, TrainingPartnerMode, WorkoutSession } from './types.ts';
 
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView.tsx').then((m) => ({ default: m.AnalyticsView })),
@@ -492,9 +492,13 @@ export default function App() {
                 editingSessionId={store.editingSessionId}
                 timer={store.timer}
                 showRoutinePicker={!routinePicked && !hasActiveProgress}
-                onChooseRoutine={(templateId, withTimer) => {
-                  if (templateId !== store.activeTemplate.id) {
-                    store.switchDraftTemplate(templateId);
+                onChooseRoutine={(
+                  templateId,
+                  withTimer,
+                  options?: { partnerMode?: TrainingPartnerMode; skippedDrillIds?: string[] },
+                ) => {
+                  if (templateId !== store.activeTemplate.id || options !== undefined) {
+                    store.switchDraftTemplate(templateId, options);
                   }
                   if (withTimer && store.timer.status === 'idle') {
                     store.startTimer();
@@ -518,6 +522,7 @@ export default function App() {
                 onAddExtraDrill={store.addExtraDrillToDraft}
                 onDateChange={store.setDraftDate}
                 onMakesOnlyChange={store.setDraftMakesOnly}
+                onPartnerModeChange={store.setDraftPartnerMode}
                 onToggleMood={store.toggleMoodTag}
                 onNotesChange={store.setDraftNotes}
                 onSaveSession={handleSaveSession}

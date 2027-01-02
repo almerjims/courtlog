@@ -13,6 +13,7 @@ import type {
 } from '../types/handle.ts';
 import type {
   DrillLog,
+  TrainingPartnerMode,
   UserProfile,
   WorkoutSession,
   WorkoutTemplate,
@@ -289,9 +290,27 @@ export interface BackupPayload {
 }
 
 function mergeBuiltinTemplates(saved: WorkoutTemplate[]): WorkoutTemplate[] {
-  const existingIds = new Set(saved.map((t) => t.id));
+  const builtinById = new Map(BUILTIN_TEMPLATES.map((t) => [t.id, t]));
+  const hydrated = saved.map((t) => {
+    const builtin = builtinById.get(t.id);
+    if (!builtin) return t;
+    return {
+      ...t,
+      ...(t.subtitle === undefined && builtin.subtitle ? { subtitle: builtin.subtitle } : {}),
+      ...(t.partnerLabel === undefined && builtin.partnerLabel
+        ? { partnerLabel: builtin.partnerLabel }
+        : {}),
+      ...(t.weeklyPlan === undefined && builtin.weeklyPlan
+        ? { weeklyPlan: builtin.weeklyPlan }
+        : {}),
+      ...(t.weeklyRule === undefined && builtin.weeklyRule
+        ? { weeklyRule: builtin.weeklyRule }
+        : {}),
+    };
+  });
+  const existingIds = new Set(hydrated.map((t) => t.id));
   const missing = BUILTIN_TEMPLATES.filter((t) => !existingIds.has(t.id));
-  return [...saved, ...missing];
+  return [...hydrated, ...missing];
 }
 
 export function loadTemplates(profileId = DEFAULT_PROFILE_ID): WorkoutTemplate[] {
@@ -325,7 +344,11 @@ export function saveSessions(
   return safeSetItem(storageKeyFor('sessions', profileId), JSON.stringify(sessions));
 }
 
-export function createEmptyDraft(template: WorkoutTemplate, date = todayISO()): WorkoutSession {
+export function createEmptyDraft(
+  template: WorkoutTemplate,
+  date = todayISO(),
+  options?: { partnerMode?: TrainingPartnerMode; skippedDrillIds?: string[] },
+): WorkoutSession {
   const drills: Record<string, DrillLog> = {};
   for (const block of template.blocks) {
     for (const drill of block.drills) {
@@ -343,6 +366,10 @@ export function createEmptyDraft(template: WorkoutTemplate, date = todayISO()): 
     date,
     templateId: template.id,
     templateName: template.name,
+    ...(options?.partnerMode ? { partnerMode: options.partnerMode } : {}),
+    ...(options?.skippedDrillIds && options.skippedDrillIds.length > 0
+      ? { skippedDrillIds: [...options.skippedDrillIds] }
+      : {}),
     drills,
     moodTags: [],
     notes: '',
@@ -490,6 +517,13 @@ export function parseBackupJSON(raw: string): {
     }
     if (!Array.isArray(sess.moodTags) || typeof sess.notes !== 'string') {
       throw new Error(`Session "${sess.id}" has invalid moodTags or notes.`);
+    }
+    if (
+      sess.partnerMode !== undefined &&
+      sess.partnerMode !== 'solo' &&
+      sess.partnerMode !== 'partner'
+    ) {
+      throw new Error(`Session "${sess.id}" has invalid partnerMode.`);
     }
     if (
       sess.skippedDrillIds !== undefined &&

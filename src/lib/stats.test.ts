@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import {
+  ALJIM_WORKOUT_TEMPLATE,
   BUILTIN_TEMPLATES,
   DEFAULT_TEMPLATE,
   getDrillDescription,
+  getLightDaySkipIds,
+  getTodayWeeklyPlanDay,
   PRO_FINISHING_TEMPLATE,
+  templateSupportsPartnerMode,
   THREE_PT_150_TEMPLATE,
 } from '../data/defaultTemplate.ts';
 import {
@@ -497,6 +501,64 @@ assert.equal(
     description: 'Custom coach note',
   }),
   'Custom coach note',
+);
+
+// Aljim Workout: target makes, Solo vs With Brother guides, Light Day skips, and 7-day weekly plan
+assert.equal(
+  computeSessionSummary(
+    createEmptyDraft(ALJIM_WORKOUT_TEMPLATE, '2026-12-10'),
+    ALJIM_WORKOUT_TEMPLATE,
+  ).grandTotal.targetMakes,
+  305,
+  'Aljim Workout full target must equal 305 makes',
+);
+assert.equal(templateSupportsPartnerMode(ALJIM_WORKOUT_TEMPLATE), true);
+assert.equal(templateSupportsPartnerMode(DEFAULT_TEMPLATE), false);
+assert.equal(ALJIM_WORKOUT_TEMPLATE.weeklyPlan?.length, 7, 'Weekly plan must cover all 7 days');
+assert.equal(getTodayWeeklyPlanDay(ALJIM_WORKOUT_TEMPLATE, '2027-01-04')?.shortDay, 'Mon');
+assert.equal(getTodayWeeklyPlanDay(ALJIM_WORKOUT_TEMPLATE, '2027-01-03')?.shortDay, 'Sun');
+
+for (const block of ALJIM_WORKOUT_TEMPLATE.blocks) {
+  for (const drill of block.drills) {
+    const soloGuide = getDrillDescription(drill, 'solo');
+    const brotherGuide = getDrillDescription(drill, 'partner');
+    assert.ok(soloGuide && soloGuide.length >= 20, `Missing solo guide for ${drill.id}`);
+    assert.ok(brotherGuide && brotherGuide.length >= 20, `Missing partner guide for ${drill.id}`);
+    assert.notEqual(
+      soloGuide,
+      brotherGuide,
+      `Solo and With Brother guides should differ for ${drill.id}`,
+    );
+  }
+}
+
+const aljimLightSkipIds = getLightDaySkipIds(ALJIM_WORKOUT_TEMPLATE);
+assert.equal(aljimLightSkipIds.length, 12, 'Light Day should skip 12 high-impact drills');
+const aljimLightDraft = createEmptyDraft(ALJIM_WORKOUT_TEMPLATE, '2027-01-05', {
+  partnerMode: 'partner',
+  skippedDrillIds: aljimLightSkipIds,
+});
+assert.equal(aljimLightDraft.partnerMode, 'partner');
+assert.equal(
+  computeSessionSummary(aljimLightDraft, ALJIM_WORKOUT_TEMPLATE).grandTotal.targetMakes,
+  185,
+  'Aljim Workout Light Day target must equal 185 makes',
+);
+const aljimSummaryText = buildTextSummary(aljimLightDraft, ALJIM_WORKOUT_TEMPLATE, null);
+assert.ok(
+  aljimSummaryText.includes('With Brother'),
+  'Text summary should include With Brother mode label',
+);
+assert.throws(
+  () =>
+    parseBackupJSON(
+      JSON.stringify({
+        version: 1,
+        templates: [ALJIM_WORKOUT_TEMPLATE],
+        sessions: [{ ...aljimLightDraft, partnerMode: 'invalid' }],
+      }),
+    ),
+  /invalid partnerMode/,
 );
 
 // Phase 1 regression checks: future-dated streak safety, mixed PR streaks, 2-device offline merge, malformed backups & custom handleTemplates

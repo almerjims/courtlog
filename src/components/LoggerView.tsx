@@ -13,6 +13,7 @@ import {
   X,
   Zap,
 } from './AppIcons.tsx';
+import { getTodayWeeklyPlanDay, templateSupportsPartnerMode } from '../data/defaultTemplate.ts';
 import {
   computeAllDrillRankings,
   computeSessionSummary,
@@ -226,6 +227,15 @@ export function LoggerView({
     }
   };
 
+  const todayPlan = useMemo(
+    () => getTodayWeeklyPlanDay(activeTemplate, draft.date),
+    [activeTemplate, draft.date],
+  );
+  const supportsPartner = useMemo(
+    () => templateSupportsPartnerMode(activeTemplate),
+    [activeTemplate],
+  );
+
   const showLiveScoreboard =
     hasActiveProgress || timer.status !== 'idle' || Boolean(editingSessionId);
 
@@ -402,9 +412,23 @@ export function LoggerView({
         </div>
 
         <div>
-          <div className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white leading-none">
-            {activeTemplate.name}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white leading-none">
+              {activeTemplate.name}
+            </div>
+            {supportsPartner && showLiveScoreboard && (
+              <span className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent-primary)]">
+                {draft.partnerMode === 'partner'
+                  ? (activeTemplate.partnerLabel ?? 'With Partner')
+                  : 'Solo'}
+              </span>
+            )}
           </div>
+          {todayPlan && !showLiveScoreboard && (
+            <p className="mt-1.5 text-xs sm:text-sm font-semibold text-[var(--accent-primary)]">
+              Today ({todayPlan.shortDay}): {todayPlan.label} · {todayPlan.duration}
+            </p>
+          )}
           <p className="mt-1.5 text-xs sm:text-sm text-[var(--text-muted)] tabular">
             {focusDrill && !showLiveScoreboard ? (
               <>

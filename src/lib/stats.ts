@@ -265,7 +265,13 @@ export function buildTextSummary(
       ? ` (${formatDelta(summary.grandTotal.pct - prevSummary.grandTotal.pct)} vs prev)`
       : '';
 
-  lines.push(`CourtLog — ${session.date} (${session.templateName})`);
+  const modeLabel =
+    session.partnerMode === 'partner'
+      ? ` · ${template.partnerLabel ?? 'With Partner'}`
+      : session.partnerMode === 'solo'
+        ? ' · Solo'
+        : '';
+  lines.push(`CourtLog — ${session.date} (${session.templateName}${modeLabel})`);
   lines.push(
     `Grand Total: ${summary.grandTotal.makes}${
       session.makesOnly ? ' makes' : `/${summary.grandTotal.attempts} (${formatPct(summary.grandTotal.pct)})${grandDelta}`

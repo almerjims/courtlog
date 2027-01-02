@@ -21,9 +21,16 @@ import {
   Timer,
   Trash2,
   Undo2,
+  User,
+  Users,
   X,
 } from './AppIcons.tsx';
-import { getDrillDescription } from '../data/defaultTemplate.ts';
+import {
+  getDrillDescription,
+  getLightDaySkipIds,
+  getTodayWeeklyPlanDay,
+  templateSupportsPartnerMode,
+} from '../data/defaultTemplate.ts';
 import {
   applySpotTally,
   calcPct,
@@ -42,6 +49,8 @@ import {
   type DrillLog,
   type MoodTag,
   type TemplateDrill,
+  type TrainingPartnerMode,
+  type WeeklyPlanDay,
   type WorkoutSession,
   type WorkoutTemplate,
   type WorkoutTimerState,
@@ -55,7 +64,11 @@ interface WorkoutsViewProps {
   editingSessionId: string | null;
   timer: WorkoutTimerState;
   showRoutinePicker: boolean;
-  onChooseRoutine: (templateId: string, withTimer: boolean) => void;
+  onChooseRoutine: (
+    templateId: string,
+    withTimer: boolean,
+    options?: { partnerMode?: TrainingPartnerMode; skippedDrillIds?: string[] },
+  ) => void;
   onBackToPicker: () => void;
   onEditRoutines?: () => void;
   onDiscardWorkout: () => void;
@@ -67,6 +80,7 @@ interface WorkoutsViewProps {
   onAddExtraDrill: (drill: TemplateDrill) => void;
   onDateChange: (date: string) => void;
   onMakesOnlyChange: (makesOnly: boolean) => void;
+  onPartnerModeChange: (mode: TrainingPartnerMode) => void;
   onToggleMood: (tag: MoodTag) => void;
   onNotesChange: (notes: string) => void;
   onSaveSession: () => {
@@ -99,6 +113,7 @@ export function WorkoutsView({
   onAddExtraDrill,
   onDateChange,
   onMakesOnlyChange,
+  onPartnerModeChange,
   onToggleMood,
   onNotesChange,
   onSaveSession,
@@ -111,6 +126,11 @@ export function WorkoutsView({
   const [restSecondsLeft, setRestSecondsLeft] = useState<number | null>(null);
   const [showRestPicker, setShowRestPicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [pickerPartnerModes, setPickerPartnerModes] = useState<
+    Record<string, TrainingPartnerMode>
+  >({});
+  const [expandedPlanIds, setExpandedPlanIds] = useState<Record<string, boolean>>({});
+  const [showActiveWeeklyPlan, setShowActiveWeeklyPlan] = useState(false);
   const [focusMode, setFocusMode] = useState(true);
   const [focusDrillId, setFocusDrillId] = useState<string | null>(null);
   const wakeLocked = useWakeLock(!showRoutinePicker && (timer.status === 'running' || focusMode));
@@ -508,6 +528,25 @@ export function WorkoutsView({
             );
             const drillCount = tpl.blocks.reduce((sum, b) => sum + b.drills.length, 0);
             const isCurrent = tpl.id === activeTemplate.id;
+            const supportsPartner = templateSupportsPartnerMode(tpl);
+            const partnerLabel = tpl.partnerLabel ?? 'With Partner';
+            const chosenMode: TrainingPartnerMode =
+              pickerPartnerModes[tpl.id] ??
+              (isCurrent && draft.partnerMode ? draft.partnerMode : 'solo');
+            const todayPlan = getTodayWeeklyPlanDay(tpl);
+            const planOpen = !!expandedPlanIds[tpl.id];
+            const lightDaySkipIds = getLightDaySkipIds(tpl);
+            const lightDayMakes =
+              lightDaySkipIds.length > 0
+                ? tpl.blocks.reduce(
+                    (sum, b) =>
+                      sum +
+                      b.drills
+                        .filter((d) => !d.highImpact)
+                        .reduce((ds, d) => ds + d.targetMakes, 0),
+                    0,
+                  )
+                : 0;
 
             return (
               <div
@@ -519,18 +558,136 @@ export function WorkoutsView({
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="font-display text-xl font-bold uppercase tracking-wide text-white">
                       {tpl.name}
                     </h3>
+                    {tpl.subtitle && (
+                      <p className="mt-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                        {tpl.subtitle}
+                      </p>
+                    )}
                     <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular">
                       {tpl.blocks.length} sections · {drillCount} drills · {totalMakes} makes goal
                     </p>
                   </div>
-                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-1 text-xs font-bold text-[var(--accent-primary)] tabular">
+                  <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3 py-1 text-xs font-bold text-[var(--accent-primary)] tabular">
                     {totalMakes} makes
                   </span>
                 </div>
+
+                {supportsPartner && (
+                  <div className="mt-3.5 space-y-1.5">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Training Mode
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label={`${tpl.name} training mode`}
+                      className="grid grid-cols-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={chosenMode === 'solo'}
+                        onClick={() =>
+                          setPickerPartnerModes((prev) => ({ ...prev, [tpl.id]: 'solo' }))
+                        }
+                        className={`btn-tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold ${
+                          chosenMode === 'solo'
+                            ? 'pill-active shadow-sm'
+                            : 'text-[var(--text-secondary)] hover:text-white'
+                        }`}
+                      >
+                        <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Solo</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={chosenMode === 'partner'}
+                        onClick={() =>
+                          setPickerPartnerModes((prev) => ({ ...prev, [tpl.id]: 'partner' }))
+                        }
+                        className={`btn-tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold ${
+                          chosenMode === 'partner'
+                            ? 'pill-active shadow-sm'
+                            : 'text-[var(--text-secondary)] hover:text-white'
+                        }`}
+                      >
+                        <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{partnerLabel}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {tpl.weeklyPlan && tpl.weeklyPlan.length > 0 && (
+                  <div className="mt-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)]/70">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedPlanIds((prev) => ({ ...prev, [tpl.id]: !prev[tpl.id] }))
+                      }
+                      aria-expanded={planOpen}
+                      className="flex w-full min-h-[44px] items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CalendarDays
+                          className="h-4 w-4 shrink-0 text-[var(--accent-primary)]"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-white truncate">
+                            {todayPlan
+                              ? `Today (${todayPlan.shortDay}): ${todayPlan.label}`
+                              : 'Weekly Training Schedule'}
+                          </div>
+                          {todayPlan && (
+                            <div className="text-[11px] text-[var(--text-muted)]">
+                              {todayPlan.duration} · Tap to view 7-day plan
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[var(--accent-primary)]">
+                        <span>{planOpen ? 'Hide' : 'Weekly Plan'}</span>
+                        {planOpen ? (
+                          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </span>
+                    </button>
+
+                    {planOpen && (
+                      <div className="border-t border-[var(--border-subtle)] px-3.5 pb-3.5 pt-3 space-y-3">
+                        <WeeklyPlanList
+                          weeklyPlan={tpl.weeklyPlan}
+                          weeklyRule={tpl.weeklyRule}
+                          todayDayIndex={todayPlan?.dayIndex ?? null}
+                        />
+                        {lightDaySkipIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onChooseRoutine(tpl.id, true, {
+                                ...(supportsPartner ? { partnerMode: chosenMode } : {}),
+                                skippedDrillIds: lightDaySkipIds,
+                              })
+                            }
+                            className="btn-tactile flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--accent-primary)]/45 bg-[var(--accent-primary)]/12 px-4 text-xs font-bold text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
+                            <span>
+                              Start Light Day ({lightDayMakes} makes · Skips heavy jumping)
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div
                   data-tour={tplIdx === 0 ? 'routine-first' : undefined}
@@ -538,7 +695,13 @@ export function WorkoutsView({
                 >
                   <button
                     type="button"
-                    onClick={() => onChooseRoutine(tpl.id, true)}
+                    onClick={() =>
+                      onChooseRoutine(
+                        tpl.id,
+                        true,
+                        supportsPartner ? { partnerMode: chosenMode } : undefined,
+                      )
+                    }
                     className="btn-tactile bball-surface flex-[3] min-h-[48px] flex items-center justify-center gap-2 rounded-full px-5 text-sm font-bold"
                   >
                     <Play className="h-4 w-4 fill-current shrink-0" aria-hidden="true" />
@@ -546,7 +709,13 @@ export function WorkoutsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onChooseRoutine(tpl.id, false)}
+                    onClick={() =>
+                      onChooseRoutine(
+                        tpl.id,
+                        false,
+                        supportsPartner ? { partnerMode: chosenMode } : undefined,
+                      )
+                    }
                     className="btn-tactile flex-1 min-h-[48px] min-w-[96px] flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-white whitespace-nowrap"
                   >
                     Manual log
@@ -781,6 +950,82 @@ export function WorkoutsView({
         </div>
       )}
 
+      {/* Partner Mode (Solo vs With Brother) + Weekly Plan Bar */}
+      {(templateSupportsPartnerMode(activeTemplate) ||
+        (activeTemplate.weeklyPlan && activeTemplate.weeklyPlan.length > 0)) && (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
+            {templateSupportsPartnerMode(activeTemplate) && (
+              <div
+                role="radiogroup"
+                aria-label="Training partner mode"
+                className="grid flex-1 min-w-[200px] grid-cols-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-1"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={(draft.partnerMode ?? 'solo') === 'solo'}
+                  onClick={() => onPartnerModeChange('solo')}
+                  className={`btn-tactile flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold ${
+                    (draft.partnerMode ?? 'solo') === 'solo'
+                      ? 'pill-active shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Solo</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.partnerMode === 'partner'}
+                  onClick={() => onPartnerModeChange('partner')}
+                  className={`btn-tactile flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold ${
+                    draft.partnerMode === 'partner'
+                      ? 'pill-active shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{activeTemplate.partnerLabel ?? 'With Partner'}</span>
+                </button>
+              </div>
+            )}
+
+            {activeTemplate.weeklyPlan && activeTemplate.weeklyPlan.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowActiveWeeklyPlan((v) => !v)}
+                aria-expanded={showActiveWeeklyPlan}
+                className={`btn-tactile flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold ${
+                  showActiveWeeklyPlan
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
+                }`}
+              >
+                <CalendarDays className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                <span>Weekly Plan</span>
+                {showActiveWeeklyPlan ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
+
+          {showActiveWeeklyPlan && activeTemplate.weeklyPlan && (
+            <div className="sheet-enter rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4">
+              <WeeklyPlanList
+                weeklyPlan={activeTemplate.weeklyPlan}
+                weeklyRule={activeTemplate.weeklyRule}
+                todayDayIndex={getTodayWeeklyPlanDay(activeTemplate, draft.date)?.dayIndex ?? null}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* COURTSIDE FOCUS MODE (One Drill at a Time — Giant Thumb-Zone Tap Pads) */}
       {focusMode && activeDrills[focusIndex] ? (
         (() => {
@@ -802,7 +1047,9 @@ export function WorkoutsView({
           const prevPct =
             prevLog && !prevMakesOnly ? calcPct(prevLog.makes, prevLog.attempts) : null;
           const canUndo = (undoCounts[drill.id] ?? 0) > 0;
-          const drillGuide = getDrillDescription(drill);
+          const activePartnerMode: TrainingPartnerMode = draft.partnerMode ?? 'solo';
+          const supportsPartner = templateSupportsPartnerMode(activeTemplate);
+          const drillGuide = getDrillDescription(drill, activePartnerMode);
 
           return (
             <section className="sheet-enter rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
@@ -849,7 +1096,16 @@ export function WorkoutsView({
                   >
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
                       <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>How to do it</span>
+                      <span>
+                        How to do it
+                        {supportsPartner
+                          ? ` · ${
+                              activePartnerMode === 'partner'
+                                ? (activeTemplate.partnerLabel ?? 'With Partner')
+                                : 'Solo'
+                            }`
+                          : ''}
+                      </span>
                     </span>
                     <span className="text-xs font-semibold text-[var(--text-muted)]">
                       {showDrillGuide ? 'Hide' : 'Show'}
@@ -1210,7 +1466,7 @@ export function WorkoutsView({
                       prevLog && !prevMakesOnly ? calcPct(prevLog.makes, prevLog.attempts) : null;
                     const delta = drillDelta(log, prevLog, draft.makesOnly, prevMakesOnly);
                     const hitTarget = log.makes >= log.targetMakes;
-                    const drillGuide = getDrillDescription(drill);
+                    const drillGuide = getDrillDescription(drill, draft.partnerMode ?? 'solo');
 
                     return (
                       <div key={drill.id} className="px-4 py-3.5 sm:px-5">
@@ -1723,6 +1979,84 @@ function MinimalNumericInputs({
         <p id={errId} role="alert" className="text-xs font-semibold text-[var(--miss-text)]">
           Total must be at least {makes}.
         </p>
+      )}
+    </div>
+  );
+}
+
+function WeeklyPlanList({
+  weeklyPlan,
+  weeklyRule,
+  todayDayIndex,
+}: {
+  weeklyPlan: WeeklyPlanDay[];
+  weeklyRule?: string;
+  todayDayIndex: number | null;
+}) {
+  const badgeStyle = (intensity: WeeklyPlanDay['intensity']) => {
+    if (intensity === 'full') {
+      return 'border-[var(--accent-primary)]/45 bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]';
+    }
+    if (intensity === 'light') {
+      return 'border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)]';
+    }
+    if (intensity === 'recovery') {
+      return 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)]';
+    }
+    return 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)]';
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <div className="space-y-1.5">
+        {weeklyPlan.map((day) => {
+          const isToday = todayDayIndex === day.dayIndex;
+          return (
+            <div
+              key={day.dayIndex}
+              className={`rounded-xl border px-3 py-2.5 text-xs ${
+                isToday
+                  ? 'border-[var(--accent-primary)]/60 bg-[var(--accent-primary)]/10'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`inline-flex min-w-[38px] justify-center rounded-md px-1.5 py-0.5 text-[11px] font-extrabold uppercase ${
+                      isToday
+                        ? 'bball-surface'
+                        : 'bg-[var(--bg-well)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {day.shortDay}
+                  </span>
+                  <span className="font-bold text-white">{day.label}</span>
+                  {isToday && (
+                    <span className="rounded-full bg-[var(--accent-primary)]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--accent-primary)]">
+                      Today
+                    </span>
+                  )}
+                </div>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular ${badgeStyle(
+                    day.intensity,
+                  )}`}
+                >
+                  {day.duration}
+                </span>
+              </div>
+              <p className="mt-1.5 leading-relaxed text-[var(--text-secondary)]">{day.focus}</p>
+            </div>
+          );
+        })}
+      </div>
+
+      {weeklyRule && (
+        <div className="rounded-xl border border-[var(--make-border)] bg-[var(--make-bg)] px-3 py-2.5 text-xs leading-relaxed text-[var(--make-text)]">
+          <strong className="font-extrabold">Game Constraint: </strong>
+          {weeklyRule}
+        </div>
       )}
     </div>
   );

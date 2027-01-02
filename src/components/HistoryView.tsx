@@ -580,13 +580,20 @@ export function HistoryView({
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-base font-bold text-white tabular">
                           {session.date}
                         </span>
                         <span className="truncate text-xs font-medium text-[var(--text-muted)]">
                           {session.templateName}
                         </span>
+                        {session.partnerMode && (
+                          <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-primary)]">
+                            {session.partnerMode === 'partner'
+                              ? (meta?.tpl.partnerLabel ?? 'With Partner')
+                              : 'Solo'}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--text-secondary)] tabular">
                         <span>

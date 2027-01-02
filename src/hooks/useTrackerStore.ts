@@ -37,6 +37,7 @@ import type {
   DrillLog,
   MoodTag,
   TemplateDrill,
+  TrainingPartnerMode,
   UserProfile,
   WorkoutSession,
   WorkoutTemplate,
@@ -387,13 +388,20 @@ export function useTrackerStore() {
     setDraft((prev) => ({ ...prev, notes, updatedAt: Date.now() }));
   }, []);
 
+  const setDraftPartnerMode = useCallback((partnerMode: TrainingPartnerMode) => {
+    setDraft((prev) => ({ ...prev, partnerMode, updatedAt: Date.now() }));
+  }, []);
+
   const switchDraftTemplate = useCallback(
-    (templateId: string) => {
+    (
+      templateId: string,
+      options?: { partnerMode?: TrainingPartnerMode; skippedDrillIds?: string[] },
+    ) => {
       const target = templates.find((t) => t.id === templateId);
       if (!target) return;
       setEditingSessionId(null);
       setTimer(IDLE_TIMER);
-      setDraft(createEmptyDraft(target, draft.date));
+      setDraft(createEmptyDraft(target, draft.date, options));
     },
     [templates, draft.date],
   );
@@ -804,6 +812,7 @@ export function useTrackerStore() {
     setDraftMakesOnly,
     toggleMoodTag,
     setDraftNotes,
+    setDraftPartnerMode,
     toggleSkipDrill,
     addExtraDrillToDraft,
     switchDraftTemplate,
