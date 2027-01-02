@@ -254,7 +254,7 @@ export function LoggerView({
               value={draft.date}
               onChange={(e) => onDateChange(e.target.value)}
               aria-label="Workout date"
-              className="bg-transparent text-xs font-semibold text-white tabular [color-scheme:dark]"
+              className="bg-transparent text-base sm:text-xs font-semibold text-white tabular"
             />
           </label>
         </div>

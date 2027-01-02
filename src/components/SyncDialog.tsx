@@ -213,7 +213,7 @@ export function SyncDialog({
                   aria-pressed={isActive}
                   className={`btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-xs font-bold ${
                     isActive
-                      ? 'border-white bg-white text-[var(--bg-canvas)]'
+                      ? 'pill-active'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >

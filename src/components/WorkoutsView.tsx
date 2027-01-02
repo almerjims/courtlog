@@ -711,7 +711,7 @@ export function WorkoutsView({
                 aria-label="Workout date"
                 value={draft.date}
                 onChange={(e) => e.target.value && onDateChange(e.target.value)}
-                className="bg-transparent text-base sm:text-xs font-semibold text-white [color-scheme:dark]"
+                className="bg-transparent text-base sm:text-xs font-semibold text-white"
               />
             </label>
 
@@ -943,7 +943,7 @@ export function WorkoutsView({
                   onClick={() => setFocusInputMode('bench')}
                   className={`btn-tactile min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
                     focusInputMode === 'bench'
-                      ? 'bg-white text-[var(--accent-on-primary)] shadow-sm'
+                      ? 'pill-active shadow-sm'
                       : 'text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
@@ -956,7 +956,7 @@ export function WorkoutsView({
                   onClick={() => setFocusInputMode('live')}
                   className={`btn-tactile min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
                     focusInputMode === 'live'
-                      ? 'bg-white text-[var(--accent-on-primary)] shadow-sm'
+                      ? 'pill-active shadow-sm'
                       : 'text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
@@ -1073,7 +1073,7 @@ export function WorkoutsView({
                   <button
                     type="button"
                     onClick={() => handleQuickShot(drill.id, 'make')}
-                    className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--make-solid-btn)] px-4 text-white shadow-lg"
+                    className="btn-tactile keep-white flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--make-solid-btn)] px-4 text-white shadow-lg"
                   >
                     <span className="font-display text-3xl font-bold uppercase tracking-wider">
                       + Made
@@ -1087,7 +1087,7 @@ export function WorkoutsView({
                     <button
                       type="button"
                       onClick={() => handleQuickShot(drill.id, 'miss')}
-                      className="btn-tactile flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--miss-solid-btn)] px-4 text-white shadow-lg"
+                      className="btn-tactile keep-white flex min-h-[92px] sm:min-h-[104px] flex-col items-center justify-center rounded-3xl bg-[var(--miss-solid-btn)] px-4 text-white shadow-lg"
                     >
                       <span className="font-display text-3xl font-bold uppercase tracking-wider">
                         + Miss

@@ -336,7 +336,7 @@ export function HandleView({
             />
             <button
               type="submit"
-              className="btn-tactile rounded-xl bg-white px-3 py-2 text-xs font-bold text-[#0E0F13]"
+              className="btn-tactile pill-active min-h-[44px] rounded-xl px-3.5 text-xs font-bold"
             >
               Save
             </button>
@@ -472,16 +472,16 @@ export function HandleView({
                   onClick={() => setWorkoutKey(k)}
                   className={`btn-tactile flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-bold ${
                     active
-                      ? 'border-white bg-white text-[#0E0F13]'
+                      ? 'pill-active'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
                   <span>Day {k}</span>
                   {isSuggested && (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-extrabold uppercase ${
                         active
-                          ? 'bg-[#FF6B2B] text-white'
+                          ? 'bball-surface'
                           : 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                       }`}
                     >
@@ -556,7 +556,7 @@ export function HandleView({
                     aria-pressed={!fullDylanMode}
                     className={`btn-tactile rounded-full px-2.5 py-1 text-[11px] font-bold ${
                       !fullDylanMode
-                        ? 'bg-white text-[#0E0F13]'
+                        ? 'pill-active'
                         : 'text-[var(--text-muted)] hover:text-white'
                     }`}
                   >
@@ -735,7 +735,7 @@ export function HandleView({
                         onDeleteSession(s.id);
                         setConfirmDeleteId(null);
                       }}
-                      className="btn-tactile min-h-[34px] rounded-xl bg-[var(--miss-solid)] px-2.5 text-[11px] font-bold text-white"
+                      className="btn-tactile keep-white min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3 text-xs font-bold text-white"
                     >
                       Delete?
                     </button>
@@ -808,7 +808,7 @@ export function HandleView({
                     type="date"
                     value={manualDate}
                     onChange={(e) => e.target.value && setManualDate(e.target.value)}
-                    className="w-full bg-transparent text-sm font-bold text-white outline-none [color-scheme:dark] tabular"
+                    className="w-full bg-transparent text-base sm:text-sm font-bold text-white tabular"
                   />
                 </div>
               </label>
@@ -826,7 +826,7 @@ export function HandleView({
                       onClick={() => setManualWorkout(k)}
                       className={`btn-tactile min-h-[44px] rounded-2xl border text-sm font-bold ${
                         manualWorkout === k
-                          ? 'border-white bg-white text-[#0E0F13]'
+                          ? 'pill-active'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
                       }`}
                     >
@@ -889,7 +889,7 @@ export function HandleView({
                       onClick={() => setManualBlocks(b)}
                       className={`btn-tactile min-h-[42px] rounded-xl border text-xs font-bold tabular ${
                         manualBlocks === b
-                          ? 'border-white bg-white text-[#0E0F13]'
+                          ? 'pill-active'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]'
                       }`}
                     >

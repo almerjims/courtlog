@@ -172,7 +172,7 @@ export function HandleTemplateEditor({
                 }}
                 className={`btn-tactile min-h-[36px] rounded-full px-4 text-xs font-bold ${
                   workoutKey === k
-                    ? 'bg-white text-[#0E0F13]'
+                    ? 'pill-active'
                     : 'text-[var(--text-muted)] hover:text-white'
                 }`}
               >
@@ -186,7 +186,7 @@ export function HandleTemplateEditor({
               <button
                 type="button"
                 onClick={handleResetDefault}
-                className="btn-tactile min-h-[36px] rounded-full bg-[var(--miss-solid)] px-3.5 text-xs font-bold text-white"
+                className="btn-tactile keep-white min-h-[44px] rounded-full bg-[var(--miss-solid-btn)] px-4 text-xs font-bold text-white"
               >
                 Tap to Reset Defaults
               </button>

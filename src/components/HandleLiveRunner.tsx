@@ -516,7 +516,7 @@ export function HandleLiveRunner({
         <div className="flex items-center gap-2.5 tabular">
           <span
             className={`h-2.5 w-2.5 rounded-full ${
-              running ? 'bg-[var(--make-solid)] animate-pulse' : 'bg-[#F59E0B]'
+              running ? 'bg-[var(--make-solid)] animate-pulse' : 'bg-[var(--warn-solid)]'
             }`}
             aria-hidden="true"
           />
@@ -674,7 +674,7 @@ export function HandleLiveRunner({
             <button
               type="button"
               onClick={handleSaveChipToTemplate}
-              className="btn-tactile inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)] px-3 py-1 text-[11px] font-extrabold text-white"
+              className="btn-tactile bball-surface inline-flex min-h-[44px] items-center gap-1 rounded-full px-3.5 text-xs font-extrabold"
             >
               {savedChipFeedback ? (
                 <>
@@ -780,7 +780,7 @@ export function HandleLiveRunner({
                 className={`rounded-full px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider ${
                   phase === 'work'
                     ? 'bg-[var(--make-bg)] text-[var(--make-text)] border border-[var(--make-border)]'
-                    : 'bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/40'
+                    : 'bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]'
                 }`}
               >
                 {phase === 'work'
@@ -881,7 +881,7 @@ export function HandleLiveRunner({
                   aria-pressed={!fullDylanMode}
                   className={`btn-tactile rounded-full px-3 py-1.5 text-xs font-bold ${
                     !fullDylanMode
-                      ? 'bg-white text-[#0E0F13]'
+                      ? 'pill-active'
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
@@ -1071,7 +1071,7 @@ export function HandleLiveRunner({
             }}
             className={`btn-tactile flex min-h-[54px] items-center justify-center gap-2 rounded-2xl border text-sm font-bold ${
               running
-                ? 'border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]'
+                ? 'border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]'
                 : 'border-[var(--make-border)] bg-[var(--make-bg)] text-[var(--make-text)]'
             }`}
           >

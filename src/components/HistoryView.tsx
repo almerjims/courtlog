@@ -356,7 +356,7 @@ export function HistoryView({
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
             <span>Rest</span>
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--bg-well)] border border-[var(--border-subtle)]" />
-            <span className="h-3.5 w-3.5 rounded-md bg-[#F59E0B]/55 border border-[#F59E0B]/75" />
+            <span className="h-3.5 w-3.5 rounded-md bg-[var(--warn-solid)]/55 border border-[var(--warn-solid)]/75" />
             <span>Handle</span>
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--accent-primary)]/35" />
             <span className="h-3.5 w-3.5 rounded-md bg-[var(--accent-primary)]/70" />
@@ -373,7 +373,7 @@ export function HistoryView({
                 day.makes === 0 && day.handleMins === 0
                   ? 'bg-[var(--bg-well)] border-[var(--border-subtle)]'
                   : day.makes === 0 && day.handleMins > 0
-                    ? 'bg-[#F59E0B]/55 border-[#F59E0B]/75'
+                    ? 'bg-[var(--warn-solid)]/55 border-[var(--warn-solid)]/75'
                     : ratio < 0.5
                       ? 'bg-[var(--accent-primary)]/35 border-[var(--accent-primary)]/40'
                       : ratio < 1
@@ -422,9 +422,9 @@ export function HistoryView({
                 type="button"
                 onClick={() => setRoutineFilter('all')}
                 aria-pressed={routineFilter === 'all'}
-                className={`btn-tactile min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
+                className={`btn-tactile min-h-[44px] rounded-full px-3.5 text-xs font-bold ${
                   routineFilter === 'all'
-                    ? 'bg-white text-[var(--bg-canvas)]'
+                    ? 'pill-active'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                 }`}
               >
@@ -435,7 +435,7 @@ export function HistoryView({
                   type="button"
                   onClick={() => setRoutineFilter('handle')}
                   aria-pressed={routineFilter === 'handle'}
-                  className={`btn-tactile inline-flex items-center gap-1.5 min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
+                  className={`btn-tactile inline-flex items-center gap-1.5 min-h-[44px] rounded-full px-3.5 text-xs font-bold ${
                     routineFilter === 'handle'
                       ? 'bball-surface'
                       : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
@@ -453,9 +453,9 @@ export function HistoryView({
                     type="button"
                     onClick={() => setRoutineFilter(tid)}
                     aria-pressed={routineFilter === tid}
-                    className={`btn-tactile min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
+                    className={`btn-tactile min-h-[44px] rounded-full px-3.5 text-xs font-bold ${
                       routineFilter === tid
-                        ? 'bg-white text-[var(--bg-canvas)]'
+                        ? 'pill-active'
                         : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                     }`}
                   >
@@ -535,7 +535,7 @@ export function HistoryView({
                             aria-label={`Change date for Handle Workout ${hs.workoutKey}`}
                             value={hs.date}
                             onChange={(e) => e.target.value && onUpdateHandleDate(hs.id, e.target.value)}
-                            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 py-0.5 text-sm font-bold text-white outline-none focus:border-[var(--accent-primary)] [color-scheme:dark] tabular"
+                            className="min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-well)] px-2 py-0.5 text-base sm:text-sm font-bold text-white focus:border-[var(--accent-primary)] tabular"
                           />
                           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/15 px-2.5 py-0.5 text-xs font-bold text-[var(--accent-primary)]">
                             <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
@@ -569,7 +569,7 @@ export function HistoryView({
                                 onDeleteHandleSession(hs.id);
                                 setConfirmDeleteId(null);
                               }}
-                              className="btn-tactile min-h-[36px] rounded-xl bg-[var(--miss-solid)] px-2.5 text-xs font-bold text-white"
+                              className="btn-tactile keep-white min-h-[44px] rounded-xl bg-[var(--miss-solid-btn)] px-3 text-xs font-bold text-white"
                             >
                               Delete?
                             </button>
@@ -577,7 +577,7 @@ export function HistoryView({
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
                               aria-label="Cancel delete"
-                              className="btn-tactile flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
+                              className="btn-tactile flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)]"
                             >
                               <X className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -711,7 +711,7 @@ export function HistoryView({
                           setTimeout(() => setDateSavedId(null), 1800);
                         }
                       }}
-                      className="bg-transparent text-base font-extrabold text-white [color-scheme:dark]"
+                      className="bg-transparent text-base font-extrabold text-white"
                     />
                   </label>
                   {dateSavedId === selectedSession.id && (

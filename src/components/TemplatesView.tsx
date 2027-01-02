@@ -473,7 +473,7 @@ export function TemplatesView({
                 aria-pressed={isSelected}
                 className={`btn-tactile flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-bold ${
                   isSelected
-                    ? 'border-white bg-white text-[var(--bg-canvas)]'
+                    ? 'pill-active'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-white'
                 }`}
               >
@@ -482,7 +482,7 @@ export function TemplatesView({
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                       isSelected
-                        ? 'bg-[var(--bg-canvas)]/15 text-[var(--bg-canvas)]'
+                        ? 'bg-[var(--pill-active-text)]/15'
                         : 'bg-[var(--make-bg)] text-[var(--make-text)]'
                     }`}
                   >

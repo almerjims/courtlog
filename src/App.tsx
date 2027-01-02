@@ -389,7 +389,7 @@ export default function App() {
             className="btn-tactile bball-surface mb-4 flex w-full min-h-[46px] items-center justify-between gap-2 rounded-2xl px-4 text-xs sm:text-sm font-extrabold uppercase tracking-wide"
           >
             <span className="inline-flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-full bg-current animate-pulse" aria-hidden="true" />
               Handle Drills Running
             </span>
             <span>Tap to Return →</span>
@@ -456,7 +456,7 @@ export default function App() {
                   onClick={() => setWorkoutMode('shooting')}
                   className={`btn-tactile flex min-h-[42px] items-center justify-center gap-2 rounded-full text-xs sm:text-sm font-bold ${
                     workoutMode === 'shooting'
-                      ? 'bg-white text-[#0E0F13]'
+                      ? 'pill-active'
                       : 'text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >

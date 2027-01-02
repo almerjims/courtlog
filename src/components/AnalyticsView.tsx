@@ -247,7 +247,7 @@ export function AnalyticsView({
           onClick={() => onSubTabChange('stats')}
           className={`btn-tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-xs sm:text-sm font-bold ${
             subTab === 'stats'
-              ? 'bg-white text-[var(--bg-canvas)]'
+              ? 'pill-active'
               : 'text-[var(--text-secondary)] hover:text-white'
           }`}
         >
@@ -341,7 +341,7 @@ export function AnalyticsView({
                         </span>
                         <span className="text-sm font-bold text-white truncate">{t.name}</span>
                         {isCurrent && (
-                          <span className="rounded-full bg-[var(--accent-primary)] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                          <span className="bball-surface rounded-full px-2.5 py-0.5 text-xs font-extrabold">
                             Current
                           </span>
                         )}
@@ -416,7 +416,13 @@ export function AnalyticsView({
                       }}
                       formatter={(value: number | string) => [`${value} mins`, 'Active']}
                     />
-                    <Bar dataKey="minutes" fill="#FF6B2B" radius={[8, 8, 2, 2]} maxBarSize={36} />
+                    <Bar
+                      dataKey="minutes"
+                      fill="var(--chart-grand)"
+                      radius={[8, 8, 2, 2]}
+                      maxBarSize={36}
+                      isAnimationActive={!reducedMotion}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -503,9 +509,9 @@ export function AnalyticsView({
                 type="button"
                 onClick={() => setRange(key)}
                 aria-pressed={range === key}
-                className={`btn-tactile min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
+                className={`btn-tactile min-h-[44px] rounded-full px-3.5 text-xs font-bold ${
                   range === key
-                    ? 'bg-white text-[var(--bg-canvas)]'
+                    ? 'pill-active'
                     : 'text-[var(--text-muted)] hover:text-white'
                 }`}
               >
