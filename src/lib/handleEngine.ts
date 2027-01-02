@@ -8,8 +8,6 @@ import type {
   HandleWorkoutKey,
 } from '../types/handle.ts';
 
-export const HANDLE_SESSIONS_KEY = 'courtlog_handle_sessions_v1';
-export const HANDLE_TEMPLATE_KEY = 'courtlog_handle_template_v1';
 export const HANDLE_MUTED_KEY = 'courtlog_handle_muted_v1';
 export const DEFAULT_HANDLE_ROUTINE_ID = 'pro-game-speed-handle';
 
@@ -603,47 +601,6 @@ export function cloneBlocks(blocks: HandleBlock[]): HandleBlock[] {
     ...b,
     drills: b.drills.map((d) => ({ ...d })),
   }));
-}
-
-export function loadHandleSessions(): HandleSessionLog[] {
-  try {
-    const raw = window.localStorage.getItem(HANDLE_SESSIONS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as HandleSessionLog[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveHandleSessions(sessions: HandleSessionLog[]): void {
-  try {
-    window.localStorage.setItem(HANDLE_SESSIONS_KEY, JSON.stringify(sessions));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-export function loadHandleTemplate(): HandleRoutineTemplate {
-  try {
-    const raw = window.localStorage.getItem(HANDLE_TEMPLATE_KEY);
-    if (!raw) return createDefaultHandleTemplate();
-    const parsed = JSON.parse(raw) as Partial<HandleRoutineTemplate>;
-    if (Array.isArray(parsed.A) && Array.isArray(parsed.B) && parsed.A.length > 0 && parsed.B.length > 0) {
-      return migrateLegacyHandleTemplate({ A: parsed.A, B: parsed.B });
-    }
-    return createDefaultHandleTemplate();
-  } catch {
-    return createDefaultHandleTemplate();
-  }
-}
-
-export function saveHandleTemplate(template: HandleRoutineTemplate): void {
-  try {
-    window.localStorage.setItem(HANDLE_TEMPLATE_KEY, JSON.stringify(template));
-  } catch {
-    // ignore storage quota errors
-  }
 }
 
 export function loadHandleMuted(): boolean {

@@ -121,6 +121,7 @@ export function AnalyticsView({
       const sum = computeSessionSummary(s, tpl);
       const blockStat = selectedBlockId !== 'none' ? sum.byBlock[selectedBlockId] : null;
       return {
+        id: s.id,
         date: s.date.slice(5),
         fullDate: s.date,
         grandTotal: sum.grandTotal.pct !== null ? Number(sum.grandTotal.pct.toFixed(1)) : null,
@@ -568,7 +569,7 @@ export function AnalyticsView({
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white">Where You Shoot Best</h2>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                Tap any spot · Green = Hot (55%+) · Orange = Solid (40–54%) · Red = Practice (&lt;40%)
+                Tap any spot · Green = Hot (55%+) · Accent = Solid (40–54%) · Red = Practice (&lt;40%)
               </p>
             </div>
           </div>
@@ -901,7 +902,7 @@ export function AnalyticsView({
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)] text-[var(--text-secondary)]">
                   {chartData.map((row) => (
-                    <tr key={row.fullDate}>
+                    <tr key={row.id}>
                       <td className="px-3 py-2 text-white font-semibold">{row.fullDate}</td>
                       <td className="px-3 py-2 text-right">{row.grandTotal !== null ? `${row.grandTotal}%` : '—'}</td>
                       <td className="px-3 py-2 text-right">{row.jumpShots !== null ? `${row.jumpShots}%` : '—'}</td>
@@ -1065,7 +1066,7 @@ function CourtNode({
       : pct >= 55
         ? 'rgba(34, 197, 94, 0.24)'
         : pct >= 40
-          ? 'rgba(255, 107, 43, 0.24)'
+          ? 'color-mix(in srgb, var(--accent-primary) 22%, transparent)'
           : 'rgba(244, 63, 94, 0.24)';
   const stroke = selected
     ? 'var(--text-primary)'

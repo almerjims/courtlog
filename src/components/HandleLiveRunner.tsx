@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useWakeLock } from '../hooks/useWakeLock.ts';
 import {
   Check,
   ChevronDown,
@@ -112,7 +113,7 @@ export function HandleLiveRunner({
   const completedBlockIdsRef = useRef<Set<string>>(new Set());
   const lastTickAtRef = useRef<number>(Date.now());
   const burstTimerRef = useRef<number | null>(null);
-  const [wakeLocked, setWakeLocked] = useState(false);
+  const wakeLocked = useWakeLock(running);
 
   const setSecondsSync = (val: number) => {
     secondsLeftRef.current = val;
@@ -132,42 +133,6 @@ export function HandleLiveRunner({
       if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
     };
   }, []);
-
-  // Keep phone screen awake while Handle Sprint live runner is running
-  useEffect(() => {
-    if (!running) {
-      setWakeLocked(false);
-      return;
-    }
-    const nav = navigator as Navigator & {
-      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
-    };
-    if (!nav.wakeLock) return;
-
-    let sentinel: { release: () => Promise<void> } | null = null;
-    let cancelled = false;
-
-    const acquire = async () => {
-      try {
-        sentinel = await nav.wakeLock!.request('screen');
-        if (!cancelled) setWakeLocked(true);
-      } catch {
-        if (!cancelled) setWakeLocked(false);
-      }
-    };
-
-    void acquire();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void acquire();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', onVisible);
-      setWakeLocked(false);
-      void sentinel?.release().catch(() => {});
-    };
-  }, [running]);
 
   const currentBlock = blocks[blockIdx] ?? null;
   const currentDrill = currentBlock?.drills[drillIdx] ?? null;
@@ -521,7 +486,7 @@ export function HandleLiveRunner({
             aria-hidden="true"
           />
           <span className="text-xs font-bold uppercase tracking-wider text-white">
-            Workout {workoutKey} · Tier {tier.level}
+            Day {workoutKey} · Tier {tier.level}
           </span>
           <span className="rounded-full bg-[var(--bg-well)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent-primary)]">
             {formatMmSs(activeSeconds)} active{wakeLocked ? ' · Awake' : ''}
@@ -882,7 +847,7 @@ export function HandleLiveRunner({
                   type="button"
                   onClick={() => onToggleFullDylanMode(false)}
                   aria-pressed={!fullDylanMode}
-                  className={`btn-tactile rounded-full px-3 py-1.5 text-xs font-bold ${
+                  className={`btn-tactile min-h-[44px] rounded-full px-3.5 text-xs font-bold ${
                     !fullDylanMode
                       ? 'pill-active'
                       : 'text-[var(--text-muted)] hover:text-white'
@@ -894,13 +859,13 @@ export function HandleLiveRunner({
                   type="button"
                   onClick={() => onToggleFullDylanMode(true)}
                   aria-pressed={fullDylanMode}
-                  className={`btn-tactile rounded-full px-3 py-1.5 text-xs font-bold ${
+                  className={`btn-tactile min-h-[44px] rounded-full px-3.5 text-xs font-bold ${
                     fullDylanMode
                       ? 'bball-surface'
                       : 'text-[var(--text-muted)] hover:text-white'
                   }`}
                 >
-                  Full Dylan · 3 Moves (15m)
+                  All 3 Moves (15m)
                 </button>
               </div>
             </div>

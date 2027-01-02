@@ -414,7 +414,6 @@ export default function App() {
             onPauseTimer={store.pauseTimer}
             onResumeTimer={store.resumeTimer}
             onDateChange={store.setDraftDate}
-            onMakesOnlyChange={store.setDraftMakesOnly}
             onSwitchTemplate={store.switchDraftTemplate}
             onResetDraft={store.resetDraft}
             onSaveSession={handleSaveSession}
@@ -438,14 +437,6 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'auto' });
             }}
             onOpenSync={() => setSyncOpen(true)}
-            onPickRoutine={(templateId) => {
-              if (templateId !== store.activeTemplate.id) {
-                store.switchDraftTemplate(templateId);
-              }
-              setWorkoutMode('shooting');
-              setRoutinePicked(true);
-              setTab('workouts');
-            }}
           />
         )}
 
@@ -511,6 +502,10 @@ export default function App() {
                   setRoutinePicked(true);
                 }}
                 onBackToPicker={() => setRoutinePicked(false)}
+                onEditRoutines={() => {
+                  setTab('templates');
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                }}
                 onDiscardWorkout={() => {
                   store.resetDraft();
                   setRoutinePicked(false);

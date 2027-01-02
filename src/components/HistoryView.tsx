@@ -319,7 +319,7 @@ export function HistoryView({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">Practice Calendar</h2>
-            <p className="text-xs text-[var(--text-muted)]">Brighter orange = more shots made</p>
+            <p className="text-xs text-[var(--text-muted)]">Brighter highlight = more shots made</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
             <span>Rest</span>

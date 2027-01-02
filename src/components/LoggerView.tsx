@@ -48,7 +48,6 @@ interface LoggerViewProps {
   onPauseTimer: () => void;
   onResumeTimer: () => void;
   onDateChange: (date: string) => void;
-  onMakesOnlyChange: (makesOnly: boolean) => void;
   onSwitchTemplate: (templateId: string) => void;
   onResetDraft: () => void;
   onSaveSession: () => {
@@ -62,12 +61,11 @@ interface LoggerViewProps {
   onOpenWorkouts: (pickFirst?: boolean) => void;
   onOpenHandle: (action?: 'manual' | 'start' | null) => void;
   onOpenHistory: () => void;
-  onPickRoutine: (templateId: string) => void;
   onOpenSync: () => void;
 }
 
 function getGoalMessage(pct: number, makes: number): string {
-  if (makes === 0) return 'Open Workouts to enter your shots';
+  if (makes === 0) return 'Open Workout to enter your shots';
   if (pct >= 100) return 'Goal complete!';
   if (pct >= 75) return 'Almost there — finish strong';
   if (pct >= 50) return 'Halfway there';
@@ -88,14 +86,12 @@ export function LoggerView({
   onPauseTimer,
   onResumeTimer,
   onDateChange,
-  onMakesOnlyChange: _onMakesOnlyChange,
   onSwitchTemplate,
   onResetDraft,
   onSaveSession,
   onOpenWorkouts,
   onOpenHandle,
   onOpenHistory,
-  onPickRoutine: _onPickRoutine,
   onOpenSync,
 }: LoggerViewProps) {
   const elapsedSeconds = useElapsedSeconds(timer);

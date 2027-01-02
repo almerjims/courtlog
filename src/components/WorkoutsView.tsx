@@ -35,6 +35,7 @@ import {
   formatPct,
 } from '../lib/stats.ts';
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
+import { useWakeLock } from '../hooks/useWakeLock.ts';
 import { AddDrillForm } from './AddDrillForm.tsx';
 import {
   MOOD_TAGS,
@@ -56,6 +57,7 @@ interface WorkoutsViewProps {
   showRoutinePicker: boolean;
   onChooseRoutine: (templateId: string, withTimer: boolean) => void;
   onBackToPicker: () => void;
+  onEditRoutines?: () => void;
   onDiscardWorkout: () => void;
   onStartTimer: () => void;
   onPauseTimer: () => void;
@@ -87,6 +89,7 @@ export function WorkoutsView({
   showRoutinePicker,
   onChooseRoutine,
   onBackToPicker,
+  onEditRoutines,
   onDiscardWorkout,
   onStartTimer,
   onPauseTimer,
@@ -110,7 +113,7 @@ export function WorkoutsView({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [focusMode, setFocusMode] = useState(true);
   const [focusDrillId, setFocusDrillId] = useState<string | null>(null);
-  const [wakeLocked, setWakeLocked] = useState(false);
+  const wakeLocked = useWakeLock(!showRoutinePicker && (timer.status === 'running' || focusMode));
   const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
   const [focusInputMode, setFocusInputMode] = useState<'bench' | 'live'>('bench');
   const [showDrillGuide, setShowDrillGuide] = useState<boolean>(() => {
@@ -170,43 +173,6 @@ export function WorkoutsView({
       setLastTallyUndo(null);
     }, ms);
   }, []);
-
-  // Keep phone screen awake while timer is running or Courtside Focus Mode is open
-  useEffect(() => {
-    const shouldKeepAwake = !showRoutinePicker && (timer.status === 'running' || focusMode);
-    if (!shouldKeepAwake) {
-      setWakeLocked(false);
-      return;
-    }
-    const nav = navigator as Navigator & {
-      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
-    };
-    if (!nav.wakeLock) return;
-
-    let sentinel: { release: () => Promise<void> } | null = null;
-    let cancelled = false;
-
-    const acquire = async () => {
-      try {
-        sentinel = await nav.wakeLock!.request('screen');
-        if (!cancelled) setWakeLocked(true);
-      } catch {
-        if (!cancelled) setWakeLocked(false);
-      }
-    };
-
-    void acquire();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void acquire();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', onVisible);
-      setWakeLocked(false);
-      void sentinel?.release().catch(() => {});
-    };
-  }, [showRoutinePicker, timer.status, focusMode]);
 
   // Subtle Web Audio chime helper (closes context cleanly to prevent browser cap leak)
   const playTone = useCallback((freqs: number[]) => {
@@ -514,13 +480,24 @@ export function WorkoutsView({
   if (showRoutinePicker) {
     return (
       <div className="space-y-4 pb-36 lg:pb-12">
-        <div className="px-1">
-          <h2 className="text-2xl font-bold uppercase tracking-wide text-white">
-            Choose Routine
-          </h2>
-          <p className="text-xs text-[var(--text-muted)]">
-            Pick a shooting routine to start with a timer or log manually
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+          <div>
+            <h2 className="text-2xl font-bold uppercase tracking-wide text-white">
+              Choose Routine
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Pick a shooting routine to start with a timer or log manually
+            </p>
+          </div>
+          {onEditRoutines && (
+            <button
+              type="button"
+              onClick={onEditRoutines}
+              className="btn-tactile min-h-[44px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-xs font-bold text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+            >
+              Edit / New Routine →
+            </button>
+          )}
         </div>
 
         <div className="space-y-3">

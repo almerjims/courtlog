@@ -63,6 +63,7 @@ export function SyncDialog({
   onClose,
 }: SyncDialogProps) {
   const [token, setToken] = useState(sync.config.token);
+  const [showToken, setShowToken] = useState(false);
   const [gistId, setGistId] = useState(sync.config.gistId);
   const [copied, setCopied] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -165,7 +166,7 @@ export function SyncDialog({
           </div>
 
           <p className="text-xs text-[var(--text-muted)]">
-            Each player keeps their own workouts, routines, form checks, and sync link. Existing data on this device stays safely in{' '}
+            Each player keeps their own shooting workouts, routines, Handle Drills, and sync link. Existing data on this device stays safely in{' '}
             <strong className="text-white">{profiles.find((p) => p.id === DEFAULT_PROFILE_ID)?.name ?? 'Player 1'}</strong>.
           </p>
 
@@ -314,7 +315,7 @@ export function SyncDialog({
           </div>
 
           <p className="text-xs text-[var(--text-muted)]">
-            Syncs <strong className="text-white">{activeProfile.name}&apos;s</strong> workouts, routines, weekly goal, and form checks between PC and phone using a{' '}
+            Syncs <strong className="text-white">{activeProfile.name}&apos;s</strong> shooting workouts, routines, Handle Drills, and weekly goal between PC and phone using a{' '}
             <strong className="text-white">private</strong> GitHub Gist. Your token stays on this device only.
           </p>
 
@@ -466,17 +467,27 @@ export function SyncDialog({
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                 </div>
-                <input
-                  id="gist-token-input"
-                  type="password"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="ghp_… or github_pat_…"
-                  autoComplete="off"
-                  spellCheck={false}
-                  required
-                  className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-base sm:text-sm text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    id="gist-token-input"
+                    type={showToken ? 'text' : 'password'}
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    placeholder="ghp_… or github_pat_…"
+                    autoComplete="off"
+                    spellCheck={false}
+                    required
+                    className="min-w-0 flex-1 min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-base sm:text-sm text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowToken((v) => !v)}
+                    aria-pressed={showToken}
+                    className="btn-tactile min-h-[44px] shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-bold text-[var(--text-secondary)] hover:text-white"
+                  >
+                    {showToken ? 'Hide' : 'Show'}
+                  </button>
+                </div>
                 <span className="block text-xs text-[var(--text-muted)]">
                   Stored locally for {activeProfile.name} only. Never uploaded to the Gist.
                 </span>
