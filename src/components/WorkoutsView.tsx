@@ -136,6 +136,18 @@ export function WorkoutsView({
   const [showActiveWeeklyPlan, setShowActiveWeeklyPlan] = useState(false);
   const [demoModalDrill, setDemoModalDrill] = useState<TemplateDrill | null>(null);
   const [focusMode, setFocusMode] = useState(true);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(min-width: 1024px)').matches;
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => setIsDesktop(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const isAljimTemplate =
     activeTemplate.id === ALJIM_WORKOUT_ID ||
     activeTemplate.name.toLowerCase().includes('aljim');
@@ -145,16 +157,20 @@ export function WorkoutsView({
   const [focusInputMode, setFocusInputMode] = useState<'bench' | 'live'>('bench');
   const [showDrillGuide, setShowDrillGuide] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem('courtlog_drill_guide_v1') !== '0';
+      const saved = window.localStorage.getItem('courtlog_drill_guide_v2');
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+      // Default collapsed on phones so Scoreboard + Tally stay above the fold with zero scroll
+      return typeof window !== 'undefined' && window.innerWidth >= 1024;
     } catch {
-      return true;
+      return false;
     }
   });
   const toggleDrillGuide = useCallback(() => {
     setShowDrillGuide((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem('courtlog_drill_guide_v1', next ? '1' : '0');
+        window.localStorage.setItem('courtlog_drill_guide_v2', next ? '1' : '0');
       } catch {
         // ignore storage errors
       }
@@ -960,8 +976,8 @@ export function WorkoutsView({
       {/* Partner Mode (Solo vs With Brother) + Weekly Plan Bar */}
       {(templateSupportsPartnerMode(activeTemplate) ||
         (activeTemplate.weeklyPlan && activeTemplate.weeklyPlan.length > 0)) && (
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2">
             {templateSupportsPartnerMode(activeTemplate) && (
               <div
                 role="radiogroup"
@@ -1057,9 +1073,11 @@ export function WorkoutsView({
           const activePartnerMode: TrainingPartnerMode = draft.partnerMode ?? 'solo';
           const supportsPartner = templateSupportsPartnerMode(activeTemplate);
           const drillGuide = getDrillDescription(drill, activePartnerMode);
+          const has3DDemo = isAljimTemplate && hasAljimAnimation(drill);
+          const showDesktopSplit = isDesktop && has3DDemo;
 
           return (
-            <section className="sheet-enter rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+            <section className="sheet-enter rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 sm:p-6 space-y-2.5 sm:space-y-4">
               {/* Drill Stepper Bar (full unwrapped exercise name so mobile never cuts it off) */}
               <div className="flex items-start justify-between gap-2">
                 <button
@@ -1073,10 +1091,10 @@ export function WorkoutsView({
                 </button>
 
                 <div className="min-w-0 flex-1 text-center px-1">
-                  <div className="text-xs font-semibold uppercase tracking-wider leading-snug text-[var(--accent-primary)]">
+                  <div className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-snug text-[var(--accent-primary)]">
                     {blockName} · {focusIndex + 1} / {activeDrills.length}
                   </div>
-                  <h3 className="mt-1 font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide leading-tight text-white break-words">
+                  <h3 className="mt-0.5 font-display text-xl sm:text-3xl font-bold uppercase tracking-wide leading-tight text-white break-words">
                     {drill.name}
                   </h3>
                 </div>
@@ -1092,69 +1110,124 @@ export function WorkoutsView({
                 </button>
               </div>
 
-              {/* Plain-English "How to do this drill" Guide + Aljim 3D Court Demo */}
-              {(drillGuide || (isAljimTemplate && hasAljimAnimation(drill))) && (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)]/80 px-3.5 py-2.5">
-                  <button
-                    type="button"
-                    onClick={toggleDrillGuide}
-                    aria-expanded={showDrillGuide}
-                    className="flex w-full min-h-[44px] -my-1.5 items-center justify-between gap-2 text-left"
-                  >
-                    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-                      <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>
-                        How to do it
-                        {supportsPartner
-                          ? ` · ${
-                              activePartnerMode === 'partner'
-                                ? (activeTemplate.partnerLabel ?? 'With Partner')
-                                : 'Solo'
-                            }`
-                          : ''}
-                      </span>
-                      {isAljimTemplate && hasAljimAnimation(drill) && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-primary)]/40 bg-[var(--accent-subtle)] px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-[var(--accent-primary)]">
-                          <Video className="h-2.5 w-2.5" aria-hidden="true" />
-                          <span>3D Court</span>
+              {/* Mobile / Non-Split Compact Bar: collapsible 1-line guide + crisp 3D Demo sheet CTA */}
+              {!showDesktopSplit && (drillGuide || has3DDemo) && (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)]/80 px-3 py-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    {drillGuide ? (
+                      <button
+                        type="button"
+                        onClick={toggleDrillGuide}
+                        aria-expanded={showDrillGuide}
+                        className="flex min-h-[44px] flex-1 items-center justify-between gap-2 text-left"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+                          <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            How to do it
+                            {supportsPartner
+                              ? ` · ${
+                                  activePartnerMode === 'partner'
+                                    ? (activeTemplate.partnerLabel ?? 'With Partner')
+                                    : 'Solo'
+                                }`
+                              : ''}
+                          </span>
                         </span>
-                      )}
-                    </span>
-                    <span className="text-xs font-semibold text-[var(--text-muted)]">
-                      {showDrillGuide ? 'Hide' : 'Show'}
-                    </span>
-                  </button>
-                  {showDrillGuide && (
-                    <div className="mt-1.5 space-y-2.5">
-                      {drillGuide && (
-                        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                          {drillGuide}
-                        </p>
-                      )}
-                      {isAljimTemplate && hasAljimAnimation(drill) && !demoModalDrill && (
-                        <AljimInlineDemo
-                          drill={drill}
-                          partnerMode={activePartnerMode}
-                          partnerLabel={activeTemplate.partnerLabel}
-                          onExpand={() => setDemoModalDrill(drill)}
-                        />
-                      )}
-                    </div>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)]">
+                          <span>{showDrillGuide ? 'Hide' : 'Read'}</span>
+                          {showDrillGuide ? (
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </span>
+                      </button>
+                    ) : (
+                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                        Drill Demo
+                      </span>
+                    )}
+
+                    {has3DDemo && (
+                      <button
+                        type="button"
+                        onClick={() => setDemoModalDrill(drill)}
+                        className="btn-tactile bball-surface inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold tracking-wide shadow-sm"
+                      >
+                        <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>3D Demo</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {drillGuide && showDrillGuide && (
+                    <p className="mt-1 pb-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+                      {drillGuide}
+                    </p>
                   )}
                 </div>
               )}
 
+              {/* Desktop Side-by-Side Split (3D Court Demo on left, Scoreboard & Tally on right) */}
+              <div className={showDesktopSplit ? 'grid grid-cols-[1.12fr_0.88fr] items-start gap-5' : 'space-y-3.5 sm:space-y-4'}>
+                {showDesktopSplit && (
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)]/80 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+                        <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          3D Court Demo
+                          {supportsPartner
+                            ? ` · ${
+                                activePartnerMode === 'partner'
+                                  ? (activeTemplate.partnerLabel ?? 'With Partner')
+                                  : 'Solo'
+                              }`
+                            : ''}
+                        </span>
+                      </span>
+                      {drillGuide && (
+                        <button
+                          type="button"
+                          onClick={toggleDrillGuide}
+                          aria-expanded={showDrillGuide}
+                          className="text-xs font-semibold text-[var(--text-muted)] hover:text-white"
+                        >
+                          {showDrillGuide ? 'Hide notes' : 'Show notes'}
+                        </button>
+                      )}
+                    </div>
+
+                    {!demoModalDrill && (
+                      <AljimInlineDemo
+                        drill={drill}
+                        partnerMode={activePartnerMode}
+                        partnerLabel={activeTemplate.partnerLabel}
+                        onExpand={() => setDemoModalDrill(drill)}
+                      />
+                    )}
+
+                    {drillGuide && showDrillGuide && (
+                      <p className="pt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {drillGuide}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2.5 sm:space-y-4">
               {/* Compact Courtside Scoreboard */}
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] p-4 text-center tabular">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)] px-3.5 py-2.5 sm:p-4 text-center tabular">
                 <div className="flex items-baseline justify-center gap-2">
-                  <span className="font-display text-6xl sm:text-7xl font-bold leading-none text-white">
+                  <span className="font-display text-5xl sm:text-7xl font-bold leading-none text-white">
                     {log.makes}
                   </span>
-                  <span className="text-xl font-semibold text-[var(--text-muted)]">
+                  <span className="text-lg sm:text-xl font-semibold text-[var(--text-muted)]">
                     / {log.targetMakes}
                   </span>
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-3 text-sm">
+                <div className="mt-1 sm:mt-1.5 flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm">
                   {!draft.makesOnly && (
                     <span className="font-bold text-[var(--accent-primary)]">
                       {log.makes}/{log.attempts ?? 0} ({formatPct(pct, 0)})
@@ -1404,6 +1477,8 @@ export function WorkoutsView({
                     );
                   })}
                 </select>
+              </div>
+                </div>
               </div>
             </section>
           );

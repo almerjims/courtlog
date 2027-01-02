@@ -69,7 +69,7 @@ export function AljimDemoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -80,8 +80,11 @@ export function AljimDemoModal({
         aria-modal="true"
         aria-label={`3D demo for ${drill.name}`}
         tabIndex={-1}
-        className="sheet-enter w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 sm:p-6 shadow-2xl space-y-4"
+        className="sheet-enter w-full max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl space-y-3.5"
       >
+        {/* Mobile sheet grab handle */}
+        <div className="mx-auto h-1 w-10 rounded-full bg-[var(--border-strong)] sm:hidden" aria-hidden="true" />
+
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
