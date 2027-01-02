@@ -89,7 +89,14 @@ export function AljimDrillDemo3D({
     setOrbitActive(false);
     clockRef.current = { readIndex: 0, localTime: 0, prevLocalTime: 0, wallTime: 0 };
     stageRef.current?.resetCamera(true);
-  }, [drill.id, partnerMode]);
+  }, [drill.id]);
+
+  // Preserve the user's selected part/tab when toggling Solo <-> With Brother
+  useEffect(() => {
+    clockRef.current.localTime = 0;
+    clockRef.current.prevLocalTime = 0;
+    stageRef.current?.resetCamera(true);
+  }, [partnerMode]);
 
   // Refs synced for the requestAnimationFrame render loop
   const stateRef = useRef({
@@ -539,10 +546,14 @@ export function AljimDrillDemo3D({
             })}
           </div>
 
-          {/* Phase Jump Chips (expanded mode for step-by-step study) */}
-          {expanded && activeRead.phases.length > 1 && (
-            <div className="flex flex-wrap gap-1.5 pt-0.5" role="group" aria-label="Jump to drill phase">
-              {activeRead.phases.slice(0, 6).map((phase, i) => {
+          {/* Phase Jump Chips (always visible so every key step of the move is crystal clear & tappable!) */}
+          {activeRead.phases.length > 1 && (
+            <div
+              className="flex flex-wrap gap-1.5 pt-0.5"
+              role="group"
+              aria-label="Step-by-step drill phases"
+            >
+              {activeRead.phases.map((phase, i) => {
                 const nextT = activeRead.phases[i + 1]?.t ?? activeRead.spec.duration;
                 const isCurrent = hud.localTime >= phase.t - 0.05 && hud.localTime < nextT;
                 return (
@@ -550,7 +561,7 @@ export function AljimDrillDemo3D({
                     key={`${phase.t}-${phase.label}`}
                     type="button"
                     onClick={() => jumpToPhase(phase.t)}
-                    className={`btn-tactile min-h-[32px] rounded-lg border px-2.5 text-[11px] font-semibold ${
+                    className={`btn-tactile min-h-[30px] rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
                       isCurrent
                         ? 'border-[var(--accent-primary)] bg-[var(--accent-subtle)] text-[var(--accent-primary)]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-well)] text-[var(--text-muted)] hover:text-white'

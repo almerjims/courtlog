@@ -19,6 +19,8 @@ export type HandAnchor = 'lh' | 'rh' | 'both' | 'lhPalm' | 'rhPalm';
 
 export interface BallState {
   p: V3;
+  /** False for bodyweight-only prep steps (e.g., 2-foot snap-down landings). */
+  visible: boolean;
   /** Cumulative rotation (radians) around local [backspinX, yawY, rollZ]. */
   rot: V3;
   /** Non-uniform squash-and-stretch scale (1,1,1 in air; squashed at floor impact). */
@@ -92,11 +94,18 @@ export interface BallPassSegment {
   arcLift?: number;
 }
 
+export interface BallHiddenSegment {
+  kind: 'hidden';
+  from: number;
+  to: number;
+}
+
 export type BallSegment =
   | BallHoldSegment
   | BallDribbleSegment
   | BallShotSegment
-  | BallPassSegment;
+  | BallPassSegment
+  | BallHiddenSegment;
 
 export interface BallEvalContext {
   playerAt: (t: number) => Solved;
@@ -144,8 +153,9 @@ function parabolicY(y0: number, y1: number, u: number, apexY: number): number {
   return peak - h1 * k * k;
 }
 
-const defaultState = (p: V3): BallState => ({
+const defaultState = (p: V3, visible = true): BallState => ({
   p,
+  visible,
   rot: [0, 0, 0],
   scale: [1, 1, 1],
   bouncePulse: 0,
@@ -187,6 +197,10 @@ export function evaluateBall(
 
   const dur = Math.max(0.001, seg.to - seg.from);
   const u = clamp((t - seg.from) / dur, 0, 1);
+
+  if (seg.kind === 'hidden') {
+    return defaultState([0, BALL_RADIUS, 0], false);
+  }
 
   if (seg.kind === 'hold') {
     const s = getSolved(ctx, seg.actor, t);
@@ -242,6 +256,7 @@ export function evaluateBall(
 
     return {
       p,
+      visible: true,
       rot: [u * Math.PI * 2.2, 0, u * 0.6],
       scale,
       bouncePulse,
@@ -287,6 +302,7 @@ export function evaluateBall(
       }
       return {
         p,
+        visible: true,
         rot: [-u * Math.PI * 5, 0, 0], // Crisp backspin!
         scale,
         bouncePulse,
@@ -435,6 +451,7 @@ export function evaluateBall(
   const spinRate = GRAVITY * (seg.bankPoint ? 0.65 : 1.15);
   return {
     p,
+    visible: true,
     rot: [-u * dur * spinRate, Math.atan2(swishDir[0], swishDir[1]), 0],
     scale,
     bouncePulse,

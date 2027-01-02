@@ -432,92 +432,140 @@ export function athleticPose(
   };
 }
 
-/** Left-handed shooting pocket (hips loaded, ball on left hip/chest, right guide hand on side). */
-export function leftyPocketPose(x: number, z: number, yaw?: number, deep = false): Pose {
+/**
+ * Left-handed shooting pocket: ball centered cleanly on left shooting line
+ * (torso-local [fwd=0.31, y=-0.06, right=-0.08]) with BOTH hands hugging the
+ * exact 24 cm sphere so the ball never hops sideways when rising to release.
+ * `oneHand = true` drops the right guide hand to the side for 1-hand form shooting.
+ */
+export function leftyPocketPose(
+  x: number,
+  z: number,
+  yaw?: number,
+  deep = false,
+  oneHand = false,
+): Pose {
   const y = yaw ?? faceYaw(x, z, 0, 0);
   return athleticPose(
     {
       x,
       z,
       yaw: y,
-      y: deep ? 0.78 : 0.84,
+      y: deep ? 0.77 : 0.85,
       w: 0.21,
-      lf: 0.11, // Left foot slightly ahead for natural lefty alignment
+      lf: 0.12, // Left foot slightly ahead for natural lefty hip/shoulder alignment
       rf: -0.05,
-      lean: deep ? 18 : 13,
-      twist: 8, // Slight left-shoulder alignment toward rim
-      nod: -12,
+      lean: deep ? 17 : 12,
+      twist: 10, // Slight left-shoulder alignment toward rim
+      nod: -13,
     },
     {
-      lh: { r: [0.30, -0.15, -0.04] },
-      rh: { r: [0.28, -0.12, -0.18] },
-      lhPole: [-0.4, -1.0, -0.15],
-      rhPole: [-0.6, -0.6, 0.55],
+      // ls is at torso right = -0.19; +0.11 puts lh at torso right = -0.08 (directly under ball!)
+      lh: { r: [0.30, -0.17, 0.11] },
+      // rs is at torso right = +0.19; -0.16 puts rh at torso right = +0.03 (flat on right side of ball!)
+      rh: oneHand
+        ? { r: [-0.06, -0.38, 0.05] }
+        : { r: [0.32, -0.07, -0.16] },
+      lhPole: [0.25, -1.0, -0.08], // Shooting elbow tucked in underneath ball!
+      rhPole: [-0.4, -0.6, 0.75],
     },
   );
 }
 
-/** Left-handed set point (rising into jumper, elbow aligned under ball toward rim). */
-export function leftySetPointPose(x: number, z: number, yaw?: number, airLift = 0.14): Pose {
+/**
+ * Left-handed set point: ball directly above left eyebrow on the exact same
+ * vertical shooting line (`right = -0.08`), 90° elbow tucked straight to the rim,
+ * right guide hand flat on the right side of the ball.
+ */
+export function leftySetPointPose(
+  x: number,
+  z: number,
+  yaw?: number,
+  airLift = 0.12,
+  oneHand = false,
+): Pose {
   const y = yaw ?? faceYaw(x, z, 0, 0);
+  const legLift = Math.max(0, airLift - 0.02);
   return {
     p: [x, PH + airLift, z],
     yaw: y,
     lean: 4,
-    twist: 8,
+    twist: 10,
     nod: -16,
-    la: footAt(x, z, y, 0.10, -0.18, B.ankle + Math.max(0, airLift - 0.02)),
-    ra: footAt(x, z, y, -0.04, 0.18, B.ankle + Math.max(0, airLift - 0.04)),
-    lft: airLift > 0.05 ? 28 : 0,
-    rft: airLift > 0.05 ? 28 : 0,
-    lh: { r: [0.26, 0.26, -0.02] },
-    rh: { r: [0.24, 0.24, -0.17] },
-    lhPole: [0.85, -0.65, -0.08], // Elbow tucked cleanly under the ball!
-    rhPole: [-0.2, -0.5, 0.8],
+    la: footAt(x, z, y, 0.11, -0.18, B.ankle + legLift),
+    ra: footAt(x, z, y, -0.04, 0.18, B.ankle + Math.max(0, legLift - 0.02)),
+    lft: airLift > 0.04 ? 26 : 0,
+    rft: airLift > 0.04 ? 26 : 0,
+    lh: { r: [0.22, 0.17, 0.11] },
+    rh: oneHand
+      ? { r: [-0.06, -0.36, 0.05] }
+      : { r: [0.24, 0.25, -0.16] },
+    lhPole: [0.95, -0.65, -0.04], // Crisp 90° left elbow aligned straight at the basket!
+    rhPole: [-0.15, -0.45, 0.85],
   };
 }
 
-/** Left-handed jump-shot release & gooseneck follow-through (left arm high, right guide hand opens). */
-export function leftyReleasePose(x: number, z: number, yaw?: number, airLift = 0.26): Pose {
+/**
+ * Left-handed jump-shot release: peak of jump, full left-arm extension high
+ * along the shooting line, gooseneck wrist snap, right guide hand peeling off
+ * cleanly with zero thumb push.
+ */
+export function leftyReleasePose(
+  x: number,
+  z: number,
+  yaw?: number,
+  airLift = 0.28,
+  oneHand = false,
+): Pose {
   const y = yaw ?? faceYaw(x, z, 0, 0);
+  const legLift = Math.max(0, airLift - 0.02);
   return {
     p: [x, PH + airLift, z],
     yaw: y,
     lean: 2,
-    twist: 6,
+    twist: 8,
     nod: -18,
-    la: footAt(x, z, y, 0.12, -0.16, B.ankle + Math.max(0, airLift - 0.02)),
-    ra: footAt(x, z, y, -0.03, 0.16, B.ankle + Math.max(0, airLift - 0.04)),
-    lft: airLift > 0.05 ? 36 : 0,
-    rft: airLift > 0.05 ? 36 : 0,
-    lh: { r: [0.28, 0.50, -0.01] },
-    rh: { r: [0.25, 0.22, 0.10] },
-    lhPole: [0.55, -0.25, -0.05],
-    rhPole: [-0.3, -0.5, 0.8],
+    la: footAt(x, z, y, 0.15, -0.16, B.ankle + legLift),
+    ra: footAt(x, z, y, -0.01, 0.16, B.ankle + Math.max(0, legLift - 0.02)),
+    lft: airLift > 0.04 ? 38 : 0,
+    rft: airLift > 0.04 ? 38 : 0,
+    lh: { r: [0.24, 0.49, 0.10] },
+    rh: oneHand
+      ? { r: [-0.06, -0.36, 0.05] }
+      : { r: [0.21, 0.22, -0.09] },
+    lhPole: [0.65, -0.25, -0.03],
+    rhPole: [-0.25, -0.5, 0.85],
   };
 }
 
-/** Left-handed landed follow-through (soft 2-foot landing holding gooseneck until ball hits rim). */
-export function leftyHoldFollowPose(x: number, z: number, yaw?: number): Pose {
+/** Left-handed soft balanced landing holding gooseneck follow-through until swish. */
+export function leftyHoldFollowPose(
+  x: number,
+  z: number,
+  yaw?: number,
+  oneHand = false,
+): Pose {
   const y = yaw ?? faceYaw(x, z, 0, 0);
   return athleticPose(
     {
       x,
       z,
       yaw: y,
-      y: 0.89,
+      y: 0.88,
       w: 0.20,
-      lf: 0.10,
+      lf: 0.12,
       rf: -0.04,
       lean: 6,
-      twist: 6,
+      twist: 8,
       nod: -16,
     },
     {
-      lh: { r: [0.29, 0.48, -0.01] },
-      rh: { r: [0.22, 0.10, 0.16] },
-      lhPole: [0.55, -0.25, -0.05],
-      rhPole: [-0.4, -0.6, 0.7],
+      lh: { r: [0.26, 0.46, 0.10] },
+      rh: oneHand
+        ? { r: [-0.06, -0.36, 0.05] }
+        : { r: [0.18, 0.08, -0.02] },
+      lhPole: [0.65, -0.25, -0.03],
+      rhPole: [-0.35, -0.6, 0.8],
     },
   );
 }
@@ -529,17 +577,27 @@ export function dribblePose(
   yaw: number,
   hand: 'lh' | 'rh',
   phase: 'push' | 'receive' | 'float',
-  opts: { low?: boolean; stride?: number; lean?: number; bend?: number; twist?: number } = {},
+  opts: {
+    low?: boolean;
+    stride?: number;
+    lean?: number;
+    bend?: number;
+    twist?: number;
+    /** Optional lateral hand shift in torso-right units (used for wide inside-out fake!). */
+    handCross?: number;
+  } = {},
 ): Pose {
   const low = opts.low ?? false;
   const stride = opts.stride ?? 0; // +1 left foot forward, -1 right foot forward
   const pelvisY = low ? 0.74 : phase === 'float' ? 0.86 : 0.81;
-  const lean = opts.lean ?? (low ? 30 : phase === 'float' ? 14 : 22);
-  const handY = phase === 'push' ? -0.35 : phase === 'float' ? -0.06 : -0.18;
+  const lean = opts.lean ?? (low ? 28 : phase === 'float' ? 12 : 20);
+  const handY = phase === 'push' ? -0.38 : phase === 'float' ? -0.08 : -0.21;
   const handFwd = phase === 'float' ? 0.34 : 0.32;
   const sideSign = hand === 'lh' ? -1 : 1;
-  const dribbleHand: Target = { r: [handFwd, handY, sideSign * 0.20] };
-  const guardHand: Target = { r: [0.24, -0.20, -sideSign * 0.16] };
+  const cross = opts.handCross ?? 0;
+  // Relative to shoulder: +sideSign*0.14 keeps ball cleanly outside hip; cross swings inside for inside-out fake
+  const dribbleHand: Target = { r: [handFwd, handY, sideSign * 0.14 + cross] };
+  const guardHand: Target = { r: [0.24, -0.18, -sideSign * 0.08] };
 
   return athleticPose(
     {
@@ -547,33 +605,33 @@ export function dribblePose(
       z,
       yaw,
       y: pelvisY,
-      w: 0.24,
-      lf: stride * 0.22,
-      rf: -stride * 0.22,
-      ly: stride < -0.5 ? B.ankle + 0.08 : B.ankle,
-      ry: stride > 0.5 ? B.ankle + 0.08 : B.ankle,
+      w: 0.23,
+      lf: stride * 0.26,
+      rf: -stride * 0.26,
+      ly: stride < -0.45 ? B.ankle + 0.12 : B.ankle,
+      ry: stride > 0.45 ? B.ankle + 0.12 : B.ankle,
       lean,
       bend: opts.bend ?? 0,
       twist: opts.twist ?? 0,
-      nod: phase === 'float' ? -14 : -8,
+      nod: phase === 'float' ? -15 : -8,
     },
     hand === 'lh'
       ? {
           lh: dribbleHand,
           rh: guardHand,
-          lhPole: [-0.7, 0.25, -0.65],
-          rhPole: [-0.6, -0.5, 0.6],
+          lhPole: [-0.65, 0.25, -0.65],
+          rhPole: [-0.55, -0.5, 0.65],
         }
       : {
           lh: guardHand,
           rh: dribbleHand,
-          lhPole: [-0.6, -0.5, -0.6],
-          rhPole: [-0.7, 0.25, 0.65],
+          lhPole: [-0.55, -0.5, -0.65],
+          rhPole: [-0.65, 0.25, 0.65],
         },
   );
 }
 
-/** Balanced two-foot jump stop / chin-ball gather (wide base, knees loaded, ball chinned). */
+/** Balanced two-foot jump stop / chin-ball gather (wide base, knees loaded, both hands gripping exact ball center). */
 export function twoFootGatherPose(
   x: number,
   z: number,
@@ -588,8 +646,8 @@ export function twoFootGatherPose(
       x,
       z,
       yaw: y,
-      y: deep ? 0.74 : 0.83,
-      w: 0.28,
+      y: deep ? 0.72 : 0.84,
+      w: 0.27,
       lf: 0.06,
       rf: 0.06,
       lean: deep ? 22 : 12,
@@ -598,47 +656,52 @@ export function twoFootGatherPose(
       nod: -14,
     },
     {
-      lh: { r: [0.27, high ? 0.12 : -0.06, -0.10] },
-      rh: { r: [0.27, high ? 0.12 : -0.06, 0.10] },
-      lhPole: [-0.4, -0.6, -0.75],
-      rhPole: [-0.4, -0.6, 0.75],
+      // ls at -0.19 -> +0.08 = -0.11; rs at +0.19 -> -0.08 = +0.11 (exact 22cm ball diameter!)
+      lh: { r: [0.28, high ? 0.14 : -0.07, 0.08] },
+      rh: { r: [0.28, high ? 0.14 : -0.07, -0.08] },
+      lhPole: [-0.35, -0.6, -0.75],
+      rhPole: [-0.35, -0.6, 0.75],
     },
   );
 }
 
-/** Two-foot airborne layup / power finish (exact left or right finishing hand high off glass). */
+/**
+ * Two-foot airborne layup / power finish (exact left or right finishing hand extending high to glass,
+ * realistic athletic knee drive, off-arm protecting).
+ */
 export function twoFootFinishPose(
   x: number,
   z: number,
   yaw: number,
   finishHand: 'lh' | 'rh',
-  airLift = 0.44,
+  airLift = 0.46,
   reverse = false,
 ): Pose {
   const isLeft = finishHand === 'lh';
   return {
     p: [x, PH + airLift, z],
     yaw,
-    lean: reverse ? -6 : 6,
-    bend: isLeft ? 8 : -8,
-    twist: isLeft ? 16 : -16,
-    nod: -24,
-    la: footAt(x, z, yaw, 0.06, -0.20, B.ankle + Math.max(0.08, airLift - 0.04)),
-    ra: footAt(x, z, yaw, 0.04, 0.20, B.ankle + Math.max(0.08, airLift - 0.04)),
-    lft: 38,
-    rft: 38,
+    lean: reverse ? -8 : 7,
+    bend: isLeft ? 7 : -7,
+    twist: isLeft ? 18 : -18,
+    nod: -26,
+    // Athletic airborne tuck: knees slightly bent, finishing-side knee driving subtly upward
+    la: footAt(x, z, yaw, isLeft ? 0.14 : -0.06, -0.19, B.ankle + Math.max(0.10, airLift + (isLeft ? 0.06 : -0.05))),
+    ra: footAt(x, z, yaw, !isLeft ? 0.14 : -0.06, 0.19, B.ankle + Math.max(0.10, airLift + (!isLeft ? 0.06 : -0.05))),
+    lft: 40,
+    rft: 40,
     lh: isLeft
-      ? { r: [reverse ? 0.14 : 0.22, 0.54, -0.04] }
-      : { r: [0.16, 0.05, -0.20] },
+      ? { r: [reverse ? 0.14 : 0.22, 0.53, 0.05] }
+      : { r: [0.20, 0.04, 0.06] },
     rh: !isLeft
-      ? { r: [reverse ? 0.14 : 0.22, 0.54, 0.04] }
-      : { r: [0.16, 0.05, 0.20] },
-    lhPole: isLeft ? [0.4, -0.2, -0.3] : [-0.4, -0.6, -0.6],
-    rhPole: !isLeft ? [0.4, -0.2, 0.3] : [-0.4, -0.6, 0.6],
+      ? { r: [reverse ? 0.14 : 0.22, 0.53, -0.05] }
+      : { r: [0.20, 0.04, -0.06] },
+    lhPole: isLeft ? [0.45, -0.15, -0.25] : [-0.4, -0.6, -0.65],
+    rhPole: !isLeft ? [0.45, -0.15, 0.25] : [-0.4, -0.6, 0.65],
   };
 }
 
-/** Pump fake pose (ball + eyes lifted to brow, wide grounded two-foot base). */
+/** Pump fake pose (ball + eyes lifted to brow, both hands gripping exact ball width, wide grounded base). */
 export function pumpFakePose(x: number, z: number, yaw?: number): Pose {
   const y = yaw ?? faceYaw(x, z, 0, 0);
   return athleticPose(
@@ -647,17 +710,17 @@ export function pumpFakePose(x: number, z: number, yaw?: number): Pose {
       z,
       yaw: y,
       y: 0.85,
-      w: 0.27,
-      lf: 0.05,
-      rf: 0.05,
-      lean: 10,
-      nod: -20,
+      w: 0.26,
+      lf: 0.06,
+      rf: 0.04,
+      lean: 9,
+      nod: -22,
     },
     {
-      lh: { r: [0.28, 0.20, -0.09] },
-      rh: { r: [0.28, 0.20, 0.09] },
-      lhPole: [0.3, -0.7, -0.5],
-      rhPole: [0.3, -0.7, 0.5],
+      lh: { r: [0.28, 0.21, 0.08] },
+      rh: { r: [0.28, 0.21, -0.08] },
+      lhPole: [0.35, -0.7, -0.45],
+      rhPole: [0.35, -0.7, 0.45],
     },
   );
 }

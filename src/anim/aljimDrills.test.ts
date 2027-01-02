@@ -82,24 +82,59 @@ test('all 24 Aljim drills solve valid IK bone lengths, camera angles & ball phys
   }
 });
 
-test('Aljim shoots left-handed on shooting drills (left shooting hand higher than right guide hand at release)', () => {
-  for (const id of ['aljim-form-shooting', 'aljim-3pt-top', 'aljim-free-throws']) {
+test('Aljim shoots left-handed on all jump shots and matches left/right hand on layup drills', () => {
+  for (const id of [
+    'aljim-form-shooting',
+    'aljim-range-ladder',
+    'aljim-elbow-faceup',
+    'aljim-3pt-lc',
+    'aljim-3pt-lw',
+    'aljim-3pt-top',
+    'aljim-3pt-rw',
+    'aljim-3pt-rc',
+    'aljim-free-throws',
+  ]) {
     const drill = ALJIM_DRILLS.find((d) => d.id === id)!;
     const reads = getAljimDrillReads(drill, 'solo')!;
-    const compiled = compileRead(reads[0]);
-    const shotSeg = reads[0].ballSegments.find((s) => s.kind === 'shot')!;
-    assert.equal(shotSeg.fromHand, 'lh', `${id} should release from Aljim's left hand`);
-    const atRelease = sampleCompiledRead(compiled, shotSeg.from, shotSeg.from, 'auto', 0);
-    assert.ok(
-      atRelease.player.lh[1] > atRelease.player.rh[1] + 0.15,
-      `${id} left shooting hand (${atRelease.player.lh[1]}) should be well above right guide hand (${atRelease.player.rh[1]}) at release`,
-    );
+    for (const read of reads) {
+      const shotSeg = read.ballSegments.find((s) => s.kind === 'shot')!;
+      assert.equal(shotSeg.fromHand, 'lh', `${id}:${read.id} jump shot should release from Aljim's left hand`);
+      const compiled = compileRead(read);
+      const atRelease = sampleCompiledRead(compiled, shotSeg.from, shotSeg.from, 'auto', 0);
+      assert.ok(
+        atRelease.player.lh[1] > atRelease.player.rh[1] + 0.15,
+        `${id}:${read.id} left shooting hand should be well above right guide hand at release`,
+      );
+    }
+  }
+
+  // Right-side finishing drills finish with right hand; left-side with left hand
+  for (const id of ['aljim-pace-stop-r', 'aljim-stride-stop-r', 'aljim-jumpstop-fake-r', 'aljim-prohop-bump-r']) {
+    const drill = ALJIM_DRILLS.find((d) => d.id === id)!;
+    const reads = getAljimDrillReads(drill, 'solo')!;
+    const finishRead = reads.find((r) => r.ballSegments.some((s) => s.kind === 'shot'))!;
+    const shotSeg = finishRead.ballSegments.find((s) => s.kind === 'shot')!;
+    assert.equal(shotSeg.fromHand, 'rh', `${id} should finish with right hand`);
+  }
+  for (const id of ['aljim-pace-stop-l', 'aljim-stride-stop-l', 'aljim-jumpstop-fake-l', 'aljim-prohop-bump-l']) {
+    const drill = ALJIM_DRILLS.find((d) => d.id === id)!;
+    const reads = getAljimDrillReads(drill, 'solo')!;
+    const finishRead = reads.find((r) => r.ballSegments.some((s) => s.kind === 'shot'))!;
+    const shotSeg = finishRead.ballSegments.find((s) => s.kind === 'shot')!;
+    assert.equal(shotSeg.fromHand, 'lh', `${id} should finish with left hand`);
   }
 });
 
-test('multi-option Aljim drills expose multiple cycleable reads', () => {
+test('multi-part and warmup drills include every move mentioned in the written instructions', () => {
   const multiIds = [
+    'aljim-mikan-2ft',
+    'aljim-form-shooting',
     'aljim-range-ladder',
+    'aljim-pace-stop-r',
+    'aljim-hesi-burst-r',
+    'aljim-hesi-burst-l',
+    'aljim-prohop-bump-r',
+    'aljim-prohop-bump-l',
     'aljim-elbow-faceup',
     'aljim-3pt-pop-drift',
     'aljim-live-wing-read',
@@ -108,8 +143,15 @@ test('multi-option Aljim drills expose multiple cycleable reads', () => {
   for (const id of multiIds) {
     const drill = ALJIM_DRILLS.find((d) => d.id === id)!;
     const reads = getAljimDrillReads(drill, 'solo')!;
-    assert.ok(reads.length >= 2, `${id} should have >= 2 reads, got ${reads.length}`);
+    assert.ok(reads.length >= 2, `${id} should have >= 2 parts/reads, got ${reads.length}`);
   }
+
+  // Explicitly verify stationary heavy pounds & float dribbles prep on Drill 5 (aljim-pace-stop-r)
+  const paceR = getAljimDrillReads(ALJIM_DRILLS.find((d) => d.id === 'aljim-pace-stop-r')!, 'solo')!;
+  assert.ok(
+    paceR.some((r) => r.id === 'stationary-pounds-floats'),
+    'Drill 5 must include stationary heavy pounds & float dribbles prep',
+  );
 });
 
 test('With Brother mode never allows Brother to phase through Aljim at any frame', () => {

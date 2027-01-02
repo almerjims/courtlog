@@ -587,9 +587,9 @@ const tmpQuat = new THREE.Quaternion();
 const tmpMat4 = new THREE.Matrix4();
 const tmpRight = new THREE.Vector3();
 const tmpUp = new THREE.Vector3();
-const tmpFwd = new THREE.Vector3();
+const tmpBack = new THREE.Vector3();
 
-function orientLimb(mesh: THREE.Mesh, a: V3, b: V3, radius: number) {
+function orientLimb(mesh: THREE.Mesh, a: V3, b: V3, radiusTop: number, radiusBot = radiusTop) {
   tmpA.set(a[0], a[1], a[2]);
   tmpB.set(b[0], b[1], b[2]);
   tmpDir.subVectors(tmpB, tmpA);
@@ -600,7 +600,9 @@ function orientLimb(mesh: THREE.Mesh, a: V3, b: V3, radius: number) {
   tmpDir.divideScalar(length);
   tmpQuat.setFromUnitVectors(UP_VEC, tmpDir);
   mesh.quaternion.copy(tmpQuat);
-  mesh.scale.set(radius, length, radius);
+  // Note: tapered geometry uses average radius scaling while preserving exact bone length
+  const r = (radiusTop + radiusBot) * 0.5;
+  mesh.scale.set(r, length, r);
 }
 
 function buildPlayerFigure(role: 'aljim' | 'brother'): PlayerMesh {
@@ -608,45 +610,54 @@ function buildPlayerFigure(role: 'aljim' | 'brother'): PlayerMesh {
 
   const isAljim = role === 'aljim';
   const skinMat = new THREE.MeshStandardMaterial({
-    color: isAljim ? 0xe5ebf5 : 0x7b96b8,
-    roughness: 0.45,
-    metalness: 0.08,
-  });
-  const jerseyMat = new THREE.MeshStandardMaterial({
-    color: isAljim ? 0xf4f6fa : 0x3b6cb5,
-    roughness: 0.55,
-    metalness: 0.05,
-  });
-  const shortsMat = new THREE.MeshStandardMaterial({
-    color: isAljim ? 0x262b36 : 0x23385c,
-    roughness: 0.65,
+    color: isAljim ? 0xd9b391 : 0xa5b7cc,
+    roughness: 0.52,
     metalness: 0.04,
   });
-  // Highlight left shooting arm sleeve for left-handed Aljim, cool trim for right-handed Brother
+  const jerseyMat = new THREE.MeshStandardMaterial({
+    color: isAljim ? 0xf4f6fa : 0x2f5da8,
+    roughness: 0.58,
+    metalness: 0.04,
+  });
+  const jerseyTrimMat = new THREE.MeshStandardMaterial({
+    color: isAljim ? 0xf25c19 : 0x93c5fd,
+    roughness: 0.45,
+    metalness: 0.06,
+  });
+  const shortsMat = new THREE.MeshStandardMaterial({
+    color: isAljim ? 0x1e222b : 0x1c3052,
+    roughness: 0.68,
+    metalness: 0.04,
+  });
+  // Highlight left shooting arm compression sleeve for left-handed Aljim, cool sleeve for right-handed Brother
   const sleeveMat = new THREE.MeshStandardMaterial({
     color: isAljim ? 0xf25c19 : 0x60a5fa,
+    roughness: 0.44,
+    metalness: 0.06,
+  });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: isAljim ? 0x1a1d24 : 0x1e293b,
+    roughness: 0.8,
+    metalness: 0.04,
+  });
+  const shoeUpperMat = new THREE.MeshStandardMaterial({
+    color: isAljim ? 0xf25c19 : 0x60a5fa,
     roughness: 0.42,
-    metalness: 0.08,
+    metalness: 0.1,
   });
-  const shoeMat = new THREE.MeshStandardMaterial({
-    color: isAljim ? 0xf25c19 : 0x94a3b8,
-    roughness: 0.4,
-    metalness: 0.12,
-  });
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: isAljim ? 0xf25c19 : 0x93c5fd,
-    roughness: 0.35,
-    metalness: 0.15,
+  const shoeSoleMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.5,
+    metalness: 0.05,
   });
 
-  // Unit cylinder scaled per limb (fast, zero allocations per frame)
-  const limbGeo = new THREE.CylinderGeometry(1, 0.88, 1, 14);
+  // Tapered limb geometry: +Y is the distal end (toward elbow/wrist/knee/ankle) -> anatomically tapered!
+  const limbTaperGeo = new THREE.CylinderGeometry(0.82, 1.08, 1, 14);
+  const limbEvenGeo = new THREE.CylinderGeometry(0.95, 0.95, 1, 14);
   const jointGeo = new THREE.SphereGeometry(1, 14, 12);
-  const handGeo = new THREE.SphereGeometry(0.044, 12, 10);
-  const shoeGeo = new THREE.BoxGeometry(0.095, 0.075, 0.24);
 
-  const makeLimb = (mat: THREE.Material) => {
-    const m = new THREE.Mesh(limbGeo, mat);
+  const makeLimb = (mat: THREE.Material, tapered = true) => {
+    const m = new THREE.Mesh(tapered ? limbTaperGeo : limbEvenGeo, mat);
     m.castShadow = true;
     group.add(m);
     return m;
@@ -659,58 +670,103 @@ function buildPlayerFigure(role: 'aljim' | 'brother'): PlayerMesh {
     return m;
   };
 
-  // Torso (jersey chest + athletic waist + hip shorts + shoulder bar)
-  const torsoGeo = new THREE.CylinderGeometry(0.165, 0.125, 0.50, 16);
-  const torsoMesh = new THREE.Mesh(torsoGeo, jerseyMat);
-  torsoMesh.castShadow = true;
-  group.add(torsoMesh);
+  // Sculpted athletic jersey torso with front chest stripe so facing direction is unmistakable
+  const torsoGroup = new THREE.Group();
+  const chestMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.128, 0.50, 18), jerseyMat);
+  chestMesh.scale.set(1.06, 1, 0.78); // Wider across shoulders, natural front-to-back chest depth!
+  chestMesh.castShadow = true;
+  torsoGroup.add(chestMesh);
 
-  const shortsMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.145, 0.18, 14), shortsMat);
-  shortsMesh.castShadow = true;
-  group.add(shortsMesh);
+  // Subtle front jersey band (on -Z face since +Z is backward in right-handed basis (R, U, -F)!)
+  const chestBand = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.025), jerseyTrimMat);
+  chestBand.position.set(0, 0.08, -0.122);
+  torsoGroup.add(chestBand);
+  group.add(torsoGroup);
 
-  const shoulderBar = makeLimb(jerseyMat);
-  const neckMesh = makeLimb(skinMat);
+  // Athletic basketball shorts + hip block
+  const shortsGroup = new THREE.Group();
+  const hipBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.152, 0.21, 16), shortsMat);
+  hipBlock.scale.set(1.04, 1, 0.84);
+  hipBlock.castShadow = true;
+  shortsGroup.add(hipBlock);
+  group.add(shortsGroup);
 
-  // Head + directional brow/visor cue so head fakes and eyes-up hesitations read cleanly
+  const shoulderBar = makeLimb(jerseyMat, false);
+  const neckMesh = makeLimb(skinMat, false);
+
+  // Sculpted head with athletic hair cap + subtle front headband & nose cue
   const headGroup = new THREE.Group();
-  const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.112, 18, 14), skinMat);
+  const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.108, 18, 14), skinMat);
+  headSphere.scale.set(0.92, 1.06, 0.98);
   headSphere.castShadow = true;
   headGroup.add(headSphere);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.032, 0.05), visorMat);
-  visor.position.set(0, 0.015, 0.098);
-  headGroup.add(visor);
+
+  // Hair cap on top/back (-Z is back inside headGroup since lookAt aims +Z forward!)
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.111, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    hairMat,
+  );
+  hairCap.scale.set(0.93, 1.05, 1.0);
+  hairCap.position.set(0, 0.01, -0.012);
+  headGroup.add(hairCap);
+
+  // Athletic headband + subtle nose bridge pointing forward (+Z) so eyes-up / head fakes read instantly
+  const headband = new THREE.Mesh(new THREE.TorusGeometry(0.101, 0.012, 8, 22), jerseyTrimMat);
+  headband.rotation.x = Math.PI / 2;
+  headband.position.set(0, 0.036, 0);
+  headGroup.add(headband);
+
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.038, 8), skinMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, -0.005, 0.112);
+  headGroup.add(nose);
   group.add(headGroup);
 
-  // Arms: Aljim's LEFT shooting arm wears the orange shooter's sleeve!
-  const lUpper = makeLimb(isAljim ? sleeveMat : skinMat);
-  const lFore = makeLimb(isAljim ? sleeveMat : skinMat);
-  const rUpper = makeLimb(!isAljim ? sleeveMat : skinMat);
-  const rFore = makeLimb(!isAljim ? sleeveMat : skinMat);
+  // Arms: Aljim's LEFT shooting arm wears the orange shooter's sleeve; upper arm & forearm taper cleanly!
+  const lUpper = makeLimb(isAljim ? sleeveMat : skinMat, true);
+  const lFore = makeLimb(isAljim ? sleeveMat : skinMat, true);
+  const rUpper = makeLimb(!isAljim ? sleeveMat : skinMat, true);
+  const rFore = makeLimb(!isAljim ? sleeveMat : skinMat, true);
 
-  const lThigh = makeLimb(shortsMat);
-  const rThigh = makeLimb(shortsMat);
-  const lShin = makeLimb(skinMat);
-  const rShin = makeLimb(skinMat);
+  // Legs: shorts sleeves over upper thighs, athletic skin calves tapering down to ankles
+  const lThigh = makeLimb(shortsMat, true);
+  const rThigh = makeLimb(shortsMat, true);
+  const lShin = makeLimb(skinMat, true);
+  const rShin = makeLimb(skinMat, true);
 
   const lsCap = makeJoint(0.056, jerseyMat);
   const rsCap = makeJoint(0.056, jerseyMat);
-  const leCap = makeJoint(0.044, isAljim ? sleeveMat : skinMat);
-  const reCap = makeJoint(0.044, !isAljim ? sleeveMat : skinMat);
-  const lkCap = makeJoint(0.054, skinMat);
-  const rkCap = makeJoint(0.054, skinMat);
+  const leCap = makeJoint(0.042, isAljim ? sleeveMat : skinMat);
+  const reCap = makeJoint(0.042, !isAljim ? sleeveMat : skinMat);
+  const lkCap = makeJoint(0.052, skinMat);
+  const rkCap = makeJoint(0.052, skinMat);
 
-  const lHand = new THREE.Mesh(handGeo, skinMat);
-  const rHand = new THREE.Mesh(handGeo, skinMat);
-  lHand.castShadow = true;
-  rHand.castShadow = true;
-  group.add(lHand, rHand);
+  // Sculpted palms oriented along forearm so wrist flick / gooseneck & guide hand read clearly
+  const makeHand = () => {
+    const h = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.088, 0.028), skinMat);
+    palm.castShadow = true;
+    h.add(palm);
+    group.add(h);
+    return h;
+  };
+  const lHand = makeHand();
+  const rHand = makeHand();
 
-  const lShoe = new THREE.Mesh(shoeGeo, shoeMat);
-  const rShoe = new THREE.Mesh(shoeGeo, shoeMat);
-  lShoe.castShadow = true;
-  rShoe.castShadow = true;
-  group.add(lShoe, rShoe);
+  // Realistic basketball sneakers (white midsole + colored upper)
+  const makeShoe = () => {
+    const s = new THREE.Group();
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.026, 0.255), shoeSoleMat);
+    sole.position.set(0, -0.025, 0);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.058, 0.225), shoeUpperMat);
+    upper.position.set(0, 0.012, -0.008);
+    upper.castShadow = true;
+    s.add(sole, upper);
+    group.add(s);
+    return s;
+  };
+  const lShoe = makeShoe();
+  const rShoe = makeShoe();
 
   // Ground contact shadow disc under pelvis
   const shadow = new THREE.Mesh(
@@ -726,7 +782,7 @@ function buildPlayerFigure(role: 'aljim' | 'brother'): PlayerMesh {
   shadow.position.y = 0.004;
   group.add(shadow);
 
-  const orientFoot = (shoe: THREE.Mesh, heel: V3, toe: V3) => {
+  const orientFoot = (shoe: THREE.Group, heel: V3, toe: V3) => {
     tmpA.set(heel[0], heel[1], heel[2]);
     tmpB.set(toe[0], toe[1], toe[2]);
     tmpMid.addVectors(tmpA, tmpB).multiplyScalar(0.5);
@@ -735,32 +791,42 @@ function buildPlayerFigure(role: 'aljim' | 'brother'): PlayerMesh {
     shoe.lookAt(tmpB.x, tmpMid.y, tmpB.z);
   };
 
+  const orientHand = (hand: THREE.Group, elbow: V3, wrist: V3) => {
+    hand.position.set(wrist[0], wrist[1], wrist[2]);
+    tmpDir.set(wrist[0] - elbow[0], wrist[1] - elbow[1], wrist[2] - elbow[2]);
+    if (tmpDir.lengthSq() > 1e-5) {
+      tmpDir.normalize();
+      tmpQuat.setFromUnitVectors(UP_VEC, tmpDir);
+      hand.quaternion.copy(tmpQuat);
+    }
+  };
+
   const update = (s: Solved) => {
-    // Torso center & orientation from torso Frame3
+    // Torso center & VALID right-handed basis (R, U, -F) since R x U = -F!
     tmpMid.set(
       (s.pelvis[0] + s.chest[0]) * 0.5,
       (s.pelvis[1] + s.chest[1]) * 0.5,
       (s.pelvis[2] + s.chest[2]) * 0.5,
     );
-    torsoMesh.position.copy(tmpMid);
+    torsoGroup.position.copy(tmpMid);
     tmpRight.set(s.torso.R[0], s.torso.R[1], s.torso.R[2]).normalize();
     tmpUp.set(s.torso.U[0], s.torso.U[1], s.torso.U[2]).normalize();
-    tmpFwd.set(s.torso.F[0], s.torso.F[1], s.torso.F[2]).normalize();
-    tmpMat4.makeBasis(tmpRight, tmpUp, tmpFwd);
-    torsoMesh.quaternion.setFromRotationMatrix(tmpMat4);
+    tmpBack.set(-s.torso.F[0], -s.torso.F[1], -s.torso.F[2]).normalize();
+    tmpMat4.makeBasis(tmpRight, tmpUp, tmpBack);
+    torsoGroup.quaternion.setFromRotationMatrix(tmpMat4);
 
-    // Pelvis shorts block
-    shortsMesh.position.set(s.pelvis[0], s.pelvis[1] - 0.03, s.pelvis[2]);
+    // Pelvis shorts block with valid right-handed basis
+    shortsGroup.position.set(s.pelvis[0], s.pelvis[1] - 0.04, s.pelvis[2]);
     tmpRight.set(s.pelvisFrame.R[0], s.pelvisFrame.R[1], s.pelvisFrame.R[2]).normalize();
     tmpUp.set(s.pelvisFrame.U[0], s.pelvisFrame.U[1], s.pelvisFrame.U[2]).normalize();
-    tmpFwd.set(s.pelvisFrame.F[0], s.pelvisFrame.F[1], s.pelvisFrame.F[2]).normalize();
-    tmpMat4.makeBasis(tmpRight, tmpUp, tmpFwd);
-    shortsMesh.quaternion.setFromRotationMatrix(tmpMat4);
+    tmpBack.set(-s.pelvisFrame.F[0], -s.pelvisFrame.F[1], -s.pelvisFrame.F[2]).normalize();
+    tmpMat4.makeBasis(tmpRight, tmpUp, tmpBack);
+    shortsGroup.quaternion.setFromRotationMatrix(tmpMat4);
 
-    orientLimb(shoulderBar, s.ls, s.rs, 0.056);
-    orientLimb(neckMesh, s.chest, s.neck, 0.046);
+    orientLimb(shoulderBar, s.ls, s.rs, 0.052);
+    orientLimb(neckMesh, s.chest, s.neck, 0.044);
 
-    // Head facing headFwd
+    // Head facing headFwd (+Z of headGroup points toward headFwd via lookAt)
     headGroup.position.set(s.head[0], s.head[1], s.head[2]);
     headGroup.lookAt(
       s.head[0] + s.headFwd[0],
@@ -768,16 +834,16 @@ function buildPlayerFigure(role: 'aljim' | 'brother'): PlayerMesh {
       s.head[2] + s.headFwd[2],
     );
 
-    // Limbs
-    orientLimb(lUpper, s.ls, s.le, 0.048);
-    orientLimb(lFore, s.le, s.lh, 0.039);
-    orientLimb(rUpper, s.rs, s.re, 0.048);
-    orientLimb(rFore, s.re, s.rh, 0.039);
+    // Anatomically tapered limbs
+    orientLimb(lUpper, s.ls, s.le, 0.046);
+    orientLimb(lFore, s.le, s.lh, 0.036);
+    orientLimb(rUpper, s.rs, s.re, 0.046);
+    orientLimb(rFore, s.re, s.rh, 0.036);
 
     orientLimb(lThigh, s.lhip, s.lk, 0.068);
     orientLimb(rThigh, s.rhip, s.rk, 0.068);
-    orientLimb(lShin, s.lk, s.la, 0.052);
-    orientLimb(rShin, s.rk, s.ra, 0.052);
+    orientLimb(lShin, s.lk, s.la, 0.047);
+    orientLimb(rShin, s.rk, s.ra, 0.047);
 
     lsCap.position.set(s.ls[0], s.ls[1], s.ls[2]);
     rsCap.position.set(s.rs[0], s.rs[1], s.rs[2]);
@@ -786,8 +852,8 @@ function buildPlayerFigure(role: 'aljim' | 'brother'): PlayerMesh {
     lkCap.position.set(s.lk[0], s.lk[1], s.lk[2]);
     rkCap.position.set(s.rk[0], s.rk[1], s.rk[2]);
 
-    lHand.position.set(s.lh[0], s.lh[1], s.lh[2]);
-    rHand.position.set(s.rh[0], s.rh[1], s.rh[2]);
+    orientHand(lHand, s.le, s.lh);
+    orientHand(rHand, s.re, s.rh);
 
     orientFoot(lShoe, s.lheel, s.ltoe);
     orientFoot(rShoe, s.rheel, s.rtoe);
@@ -1153,7 +1219,9 @@ export class CourtStage {
       this.brother.setVisible(false);
     }
 
-    // Update basketball
+    // Update basketball (hidden during bodyweight-only prep steps like 2-foot snap-downs)
+    this.ballMesh.visible = ball.visible;
+    this.ballShadow.visible = ball.visible;
     this.ballMesh.position.set(ball.p[0], ball.p[1], ball.p[2]);
     this.ballMesh.rotation.set(ball.rot[0], ball.rot[1], ball.rot[2]);
     this.ballMesh.scale.set(ball.scale[0], ball.scale[1], ball.scale[2]);
