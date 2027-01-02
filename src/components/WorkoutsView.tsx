@@ -23,9 +23,11 @@ import {
   Undo2,
   User,
   Users,
+  Video,
   X,
 } from './AppIcons.tsx';
 import {
+  ALJIM_WORKOUT_ID,
   getDrillDescription,
   getLightDaySkipIds,
   getTodayWeeklyPlanDay,
@@ -44,6 +46,7 @@ import {
 import { useElapsedSeconds } from '../hooks/useTrackerStore.ts';
 import { useWakeLock } from '../hooks/useWakeLock.ts';
 import { AddDrillForm } from './AddDrillForm.tsx';
+import { AljimDemoModal, AljimInlineDemo, hasAljimAnimation } from './AljimDemoHost.tsx';
 import {
   MOOD_TAGS,
   type DrillLog,
@@ -131,7 +134,11 @@ export function WorkoutsView({
   >({});
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<string, boolean>>({});
   const [showActiveWeeklyPlan, setShowActiveWeeklyPlan] = useState(false);
+  const [demoModalDrill, setDemoModalDrill] = useState<TemplateDrill | null>(null);
   const [focusMode, setFocusMode] = useState(true);
+  const isAljimTemplate =
+    activeTemplate.id === ALJIM_WORKOUT_ID ||
+    activeTemplate.name.toLowerCase().includes('aljim');
   const [focusDrillId, setFocusDrillId] = useState<string | null>(null);
   const wakeLocked = useWakeLock(!showRoutinePicker && (timer.status === 'running' || focusMode));
   const [undoCounts, setUndoCounts] = useState<Record<string, number>>({});
@@ -1085,8 +1092,8 @@ export function WorkoutsView({
                 </button>
               </div>
 
-              {/* Plain-English "How to do this drill" Guide */}
-              {drillGuide && (
+              {/* Plain-English "How to do this drill" Guide + Aljim 3D Court Demo */}
+              {(drillGuide || (isAljimTemplate && hasAljimAnimation(drill))) && (
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-well)]/80 px-3.5 py-2.5">
                   <button
                     type="button"
@@ -1094,7 +1101,7 @@ export function WorkoutsView({
                     aria-expanded={showDrillGuide}
                     className="flex w-full min-h-[44px] -my-1.5 items-center justify-between gap-2 text-left"
                   >
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-primary)]">
                       <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>
                         How to do it
@@ -1106,15 +1113,33 @@ export function WorkoutsView({
                             }`
                           : ''}
                       </span>
+                      {isAljimTemplate && hasAljimAnimation(drill) && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-primary)]/40 bg-[var(--accent-subtle)] px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-[var(--accent-primary)]">
+                          <Video className="h-2.5 w-2.5" aria-hidden="true" />
+                          <span>3D Court</span>
+                        </span>
+                      )}
                     </span>
                     <span className="text-xs font-semibold text-[var(--text-muted)]">
                       {showDrillGuide ? 'Hide' : 'Show'}
                     </span>
                   </button>
                   {showDrillGuide && (
-                    <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
-                      {drillGuide}
-                    </p>
+                    <div className="mt-1.5 space-y-2.5">
+                      {drillGuide && (
+                        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                          {drillGuide}
+                        </p>
+                      )}
+                      {isAljimTemplate && hasAljimAnimation(drill) && !demoModalDrill && (
+                        <AljimInlineDemo
+                          drill={drill}
+                          partnerMode={activePartnerMode}
+                          partnerLabel={activeTemplate.partnerLabel}
+                          onExpand={() => setDemoModalDrill(drill)}
+                        />
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -1487,6 +1512,18 @@ export function WorkoutsView({
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">
+                                {isAljimTemplate && hasAljimAnimation(drill) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDemoModalDrill(drill)}
+                                    title={`Watch 3D court demo for ${drill.name}`}
+                                    aria-label={`Watch 3D court demo for ${drill.name}`}
+                                    className="btn-tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-well)] px-2.5 text-xs font-bold text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+                                  >
+                                    <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>3D Demo</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1819,6 +1856,22 @@ export function WorkoutsView({
           </button>
         </div>
       </div>
+
+      {/* Expanded / List-Mode 3D Demo Modal (Aljim Workout only) */}
+      {isAljimTemplate && (
+        <AljimDemoModal
+          drill={demoModalDrill}
+          guide={
+            demoModalDrill
+              ? getDrillDescription(demoModalDrill, draft.partnerMode ?? 'solo')
+              : undefined
+          }
+          partnerMode={draft.partnerMode ?? 'solo'}
+          partnerLabel={activeTemplate.partnerLabel}
+          onPartnerModeChange={onPartnerModeChange}
+          onClose={() => setDemoModalDrill(null)}
+        />
+      )}
     </div>
   );
 }
